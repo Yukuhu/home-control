@@ -4027,5 +4027,44 @@
             <sha256 value="3b38ba6b152b096162e883b3f10ef1c40a8f37cf9d9392a34cab8fd580a98ffa" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="org.junit" name="junit-bom" version="6.1.3">
+         <artifact name="junit-bom-6.1.3.module">
+            <sha256 value="9f5d57dadcfa07f7b38efcfb22b052ece188922a1df76b5a98e44a1df7a7701b" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-bom-6.1.3.pom">
+            <sha256 value="a9000043610a3e90c852e779a6b1a8eb724a9f312cf5f7ddd57862b010c65dc8" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.sonarqube" name="org.sonarqube.gradle.plugin" version="7.6.0.18749">
+         <artifact name="org.sonarqube.gradle.plugin-7.6.0.18749.pom">
+            <sha256 value="48d3a43bfd92e96418c0702bb119909c03d55e695b9705551974278428c1d736" origin="Verified against Gradle Plugin Portal" />
+         </artifact>
+      </component>
+      <component group="org.sonarsource.parent" name="parent" version="88.0.0.3367">
+         <artifact name="parent-88.0.0.3367.pom">
+            <sha256 value="ffa0f186b1b918184e3bdfc7b6f8ab91c66a1bb340d75f420b78e915f343f647" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.sonarsource.scanner.gradle" name="sonarqube-gradle-plugin" version="7.6.0.18749">
+         <artifact name="sonarqube-gradle-plugin-7.6.0.18749.jar">
+            <sha256 value="3e6afbf5ddb1956e963794d31cd19924c6f0174b61ce17e7f04e0896273b03cf" origin="Verified against Gradle Plugin Portal" />
+         </artifact>
+         <artifact name="sonarqube-gradle-plugin-7.6.0.18749.module">
+            <sha256 value="a404511b0efb471ae62637a7b1f3fe661b50e04e70d457c2a15f78b90f41fdfc" origin="Verified against Gradle Plugin Portal" />
+         </artifact>
+      </component>
+      <component group="org.sonarsource.scanner.lib" name="sonar-scanner-java-library-parent" version="4.3.0.11766">
+         <artifact name="sonar-scanner-java-library-parent-4.3.0.11766.pom">
+            <sha256 value="9d894da03af1e105da3221ae8cf82235b07165439485fff527c32e7b3d92fdf4" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.sonarsource.scanner.lib" name="sonar-scanner-java-library-shaded" version="4.3.0.11766">
+         <artifact name="sonar-scanner-java-library-shaded-4.3.0.11766.jar">
+            <sha256 value="809cfab8c20a1b67d0af423d768a46fee85934a1fcffaf15cc1fa4201b575a69" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="sonar-scanner-java-library-shaded-4.3.0.11766.pom">
+            <sha256 value="4f16a837097f9c0d0145db330799345f762f6ada5e5acda14ecc545606eb2f6d" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
