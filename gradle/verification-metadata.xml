@@ -4009,5 +4009,23 @@
             <sha256 value="9888222d6b025b7acccf720cb64aab13ee3767fdf5939ec72878fcb9b9f52a7d" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="org.apache" name="apache" version="40">
+         <artifact name="apache-40.pom">
+            <sha256 value="9c79f575a59ab5b622f591169411a4fdcfab71f8dc0440beaed87ac6b9b941f7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-lang3" version="3.22.0">
+         <artifact name="commons-lang3-3.22.0.jar">
+            <sha256 value="2ea88052c8662bf51874f4159467ba24b040b22dfd54d2596e11936896c76192" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="commons-lang3-3.22.0.pom">
+            <sha256 value="f2d1b011aa010af1b40c7c7ac3067914ca101f13da7f9cf6fc6771c8a9e82518" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="107">
+         <artifact name="commons-parent-107.pom">
+            <sha256 value="3b38ba6b152b096162e883b3f10ef1c40a8f37cf9d9392a34cab8fd580a98ffa" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
