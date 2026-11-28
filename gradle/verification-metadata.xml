@@ -4009,6 +4009,48 @@
             <sha256 value="9888222d6b025b7acccf720cb64aab13ee3767fdf5939ec72878fcb9b9f52a7d" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="com.diffplug.spotless" name="com.diffplug.spotless.gradle.plugin" version="8.12.0">
+         <artifact name="com.diffplug.spotless.gradle.plugin-8.12.0.pom">
+            <sha256 value="9bcefd9ed1fc28207d95154e70f9320795299d4b8cb46dec4b17ac59540382d5" origin="Verified against Gradle Plugin Portal" />
+         </artifact>
+      </component>
+      <component group="com.diffplug.spotless" name="spotless-lib" version="4.12.0">
+         <artifact name="spotless-lib-4.12.0.jar">
+            <sha256 value="ef1b90784d99b5a2ba4f72d26eba61375a8e94d544d36f144067d945fad01eb2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spotless-lib-4.12.0.module">
+            <sha256 value="81a1bc15883c16b6b85c806f0e29d2f9ac820cea3c104bb6883e9d284d68cb06" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.diffplug.spotless" name="spotless-lib-extra" version="4.12.0">
+         <artifact name="spotless-lib-extra-4.12.0.jar">
+            <sha256 value="735c7b5805cc7ed30308219b9771ff89b7853592a7d6b07eededc32db392e1f6" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spotless-lib-extra-4.12.0.module">
+            <sha256 value="f10efeaa5cf5fef914ee18a1b49b4a1e7b574bcda35fb6cff3807ba4be6a9a6e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.diffplug.spotless" name="spotless-plugin-gradle" version="8.12.0">
+         <artifact name="spotless-plugin-gradle-8.12.0.jar">
+            <sha256 value="7e3c89fa609deffd42c2dc755506052b1d23689b1b844018f19b83ddf2395c3b" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spotless-plugin-gradle-8.12.0.module">
+            <sha256 value="41cf685e84942cbe59ec2d8ff03d6ccaf2f0fd1b2f3883aae690c6eae840b3ae" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.eclipse.jgit" name="org.eclipse.jgit" version="7.8.1.202611041320-r">
+         <artifact name="org.eclipse.jgit-7.8.1.202611041320-r.jar">
+            <sha256 value="acca09a77e74440fd24af72c8af4c496e42650d8092a4691a2935d9ce21d05d7" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="org.eclipse.jgit-7.8.1.202611041320-r.pom">
+            <sha256 value="1abebea820b219ea5fcf0093b76ec80edc2dc3bfa66d8f0cdb3da2c68507b00b" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.eclipse.jgit" name="org.eclipse.jgit-parent" version="7.8.1.202611041320-r">
+         <artifact name="org.eclipse.jgit-parent-7.8.1.202611041320-r.pom">
+            <sha256 value="73f666a9b58dce5db8485ab38625f5f8563139325bff6587772c9d2b4b4f31f1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
       <component group="org.apache" name="apache" version="40">
          <artifact name="apache-40.pom">
             <sha256 value="9c79f575a59ab5b622f591169411a4fdcfab71f8dc0440beaed87ac6b9b941f7" origin="Verified against Maven Central" />
