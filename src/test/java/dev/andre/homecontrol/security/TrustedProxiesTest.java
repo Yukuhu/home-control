@@ -146,6 +146,27 @@ class TrustedProxiesTest {
     }
 
     @Test
+    void theRenamedForwardedStrategyCannotBypassTrustedProxies() {
+        List<String> proxy = List.of("192.168.1.5");
+        for (String strategy : List.of("framework", "web-server")) {
+            MockEnvironment configured = settings("server.request.header.forwarded.strategy", strategy)
+                    .withProperty("server.forward-headers-strategy", "none");
+            assertThatThrownBy(() -> new TrustedProxies(proxy, configured))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("SERVER_REQUEST_HEADER_FORWARDED_STRATEGY");
+        }
+        new TrustedProxies(proxy, settings("server.request.header.forwarded.strategy", "none"));
+    }
+
+    @Test
+    void theRenamedForwardedStrategyStillWarnsWithoutTrustedProxies(CapturedOutput output) {
+        new TrustedProxies(List.of(), settings("server.request.header.forwarded.strategy", "framework"));
+
+        assertThat(output).contains("SERVER_REQUEST_HEADER_FORWARDED_STRATEGY")
+                .contains("HOME_CONTROL_TRUSTED_PROXIES");
+    }
+
+    @Test
     void theAppShipsWithSpringsForwardedHeaderSupportOff() throws Exception {
         String yaml = new String(TrustedProxiesTest.class.getResourceAsStream("/application.yaml").readAllBytes(),
                 StandardCharsets.UTF_8);

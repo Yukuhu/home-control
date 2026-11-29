@@ -90,7 +90,9 @@ class EventStreamShutdownEndToEndTest {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(reader.lines())
                     .anySatisfy(line -> assertThat(line).startsWith(":").contains("keep-alive")));
             // An empty install's snapshot is just its empty list of rails; everything after it is the keep-alive.
-            assertThat(reader.lines()).filteredOn(line -> line.startsWith("data:")).containsExactly("data:{\"rails\":[]}");
+            assertThat(reader.lines()).filteredOn(line -> line.startsWith("data:"))
+                    .extracting(line -> line.substring("data:".length()).replaceFirst("^ ", ""))
+                    .containsExactly("{\"rails\":[]}");
         } finally {
             http.shutdownNow();
             app.close();

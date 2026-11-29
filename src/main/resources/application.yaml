@@ -3,6 +3,10 @@ server:
   # Spring Boot's forwarded-header support believes X-Forwarded headers from every private address, and would switch
   # itself on in some cloud environments; HOME_CONTROL_TRUSTED_PROXIES names the proxies to believe instead.
   forward-headers-strategy: none
+  tomcat:
+    servlet:
+      # Keep the absolute redirects used by the login and OAuth flows before Spring Boot 4.2.
+      use-relative-redirects: false
   servlet:
     session:
       timeout: 30d

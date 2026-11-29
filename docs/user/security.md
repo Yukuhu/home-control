@@ -57,8 +57,11 @@ commas). Its `X-Forwarded-For` then names each browser, and its `X-Forwarded-Pro
 browser's wrong guesses lock every browser out. Only the
 listed addresses are believed: a browser that reaches the app directly cannot claim to be
 another. Configure the proxy to replace `X-Forwarded-For` rather than pass on what the browser
-sent, and do not set `SERVER_FORWARD_HEADERS_STRATEGY`, which believes these headers from
-anyone; the app refuses to start with both.
+sent, and do not enable `SERVER_FORWARD_HEADERS_STRATEGY` or its Spring Boot 4.2 name,
+`SERVER_REQUEST_HEADER_FORWARDED_STRATEGY`, which believe these headers from anyone; the app
+refuses to combine either with trusted proxies. The bundled configuration keeps the legacy
+strategy set to `none` for existing installations. Spring Boot rejects configurations that
+set both strategy names, even when both values are `none`.
 
 ## Allowed hosts and origins
 
