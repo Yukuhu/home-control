@@ -1,5 +1,5 @@
 [versions]
-spring-boot = "4.1.2"
+spring-boot = "4.2.0"
 # Raised above the Tomcat Spring Boot manages (11.0.27 in Spring Boot 4.1.2), so Tomcat's security releases arrive
 # as soon as Dependabot proposes them. It was added for three critical vulnerabilities in 11.0.24 (CVE-2026-65182,
 # CVE-2026-65905, CVE-2026-68525). Remove this once Spring Boot manages this version or later.
