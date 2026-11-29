@@ -9,6 +9,7 @@ import org.springframework.core.env.PropertyResolver;
 
 import java.net.InetAddress;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -34,18 +35,21 @@ final class TrustedProxies implements WebServerFactoryCustomizer<TomcatServletWe
      */
     TrustedProxies(List<String> proxies, PropertyResolver settings) {
         this.addresses = proxies == null ? List.of() : List.copyOf(proxies);
-        String strategy = settings.getProperty("server.forward-headers-strategy", "none").strip();
-        boolean springForwards = !strategy.isEmpty() && !"none".equalsIgnoreCase(strategy);
-        if (addresses.isEmpty()) {
-            if (springForwards) {
-                log.warn("SERVER_FORWARD_HEADERS_STRATEGY={} believes X-Forwarded headers from every client, who can"
-                        + " so pick its own login limit; name the reverse proxy in HOME_CONTROL_TRUSTED_PROXIES and"
-                        + " remove that setting", strategy);
+        for (var setting : Map.of(
+                "server.forward-headers-strategy", "SERVER_FORWARD_HEADERS_STRATEGY",
+                "server.request.header.forwarded.strategy", "SERVER_REQUEST_HEADER_FORWARDED_STRATEGY").entrySet()) {
+            String strategy = settings.getProperty(setting.getKey(), "none").strip();
+            if (!strategy.isEmpty() && !"none".equalsIgnoreCase(strategy)) {
+                if (!addresses.isEmpty()) {
+                    throw refusal(setting.getKey() + " (" + setting.getValue() + ")");
+                }
+                log.warn("{}={} believes X-Forwarded headers from every client, who can"
+                                + " so pick its own login limit; name the reverse proxy in HOME_CONTROL_TRUSTED_PROXIES and"
+                                + " remove that setting", setting.getValue(), strategy);
             }
-            return;
         }
-        if (springForwards) {
-            throw refusal("server.forward-headers-strategy (SERVER_FORWARD_HEADERS_STRATEGY)");
+        if (addresses.isEmpty()) {
+            return;
         }
         for (String header : List.of("server.tomcat.remoteip.remote-ip-header",
                 "server.tomcat.remoteip.protocol-header")) {
