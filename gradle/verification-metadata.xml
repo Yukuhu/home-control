@@ -4121,5 +4121,778 @@
             <sha256 value="aeae4f24688e1dd7ebee648ab2b12be685cbe33e9c72bc1439730a794d6e2d5b" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="ch.qos.logback" name="logback-classic" version="1.6.6">
+         <artifact name="logback-classic-1.6.6.jar">
+            <sha256 value="5230217ccba7a9d31dda1dd878e5606037a7972282c7d3f8eac1efa80e9463d9" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="logback-classic-1.6.6.pom">
+            <sha256 value="e3c14a0a5ab76cb0ffebd08ed19a5766964c52195ede15bdd5408707142d9cc1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="ch.qos.logback" name="logback-core" version="1.6.6">
+         <artifact name="logback-core-1.6.6.jar">
+            <sha256 value="5458415d5d58a97ab670632f9b2bdac2d6f7e0e11455b45dd4e64e90d12670ab" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="logback-core-1.6.6.pom">
+            <sha256 value="741545bf1c537ad4f9328ff96cddbc53e9a0f1da8476655590ba071a2f1fe284" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="ch.qos.logback" name="logback-parent" version="1.6.6">
+         <artifact name="logback-parent-1.6.6.pom">
+            <sha256 value="6ee29ad89247ddf2ac2acc7f2015a5fff6cfc24dfceada474fec029d2f9416fc" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml" name="classmate" version="1.8.0">
+         <artifact name="classmate-1.8.0.jar">
+            <sha256 value="87356fc32fbb01f8cffd826281abe4f0677d9643c7e2912de11b11789a43aa62" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="classmate-1.8.0.pom">
+            <sha256 value="6bdb69951d72631f7c913d21bb5051375ff94991c7528aeb5c458146803e7de2" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml" name="oss-parent" version="69">
+         <artifact name="oss-parent-69.pom">
+            <sha256 value="3856d584aaa1c8e33ce94c67244f71f6f70538a259ffe8e781761b9faaad875f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml" name="oss-parent" version="80">
+         <artifact name="oss-parent-80.pom">
+            <sha256 value="a7e7359a3e78c5554b732a121b02ef510954de4902ac6dcac018c94af7acd122" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-bom" version="2.19.2">
+         <artifact name="jackson-bom-2.19.2.pom">
+            <sha256 value="22006be70fd018099e99c6c27ac0982320f3a0f3c2ce053c55703579a5eea303" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-bom" version="2.21.8">
+         <artifact name="jackson-bom-2.21.8.pom">
+            <sha256 value="972da60a83c46d0384950d87314282741f25591307eaedbb75e0891dc362caf3" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-bom" version="2.22.4">
+         <artifact name="jackson-bom-2.22.4.pom">
+            <sha256 value="a3c00688a7bf8e128451137b68f90d9137957a372756083d74555a47241d1636" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-parent" version="2.19.3">
+         <artifact name="jackson-parent-2.19.3.pom">
+            <sha256 value="23d186c8d8cd06015d022c710c715423d660d49e2973b15870b029cc26018682" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.jayway.jsonpath" name="json-path" version="3.0.0">
+         <artifact name="json-path-3.0.0.jar">
+            <sha256 value="e4e49440701674ace75af44a98840d9e13f53b34aab280446707661318405dc8" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="json-path-3.0.0.module">
+            <sha256 value="3b7b979f01838c8b4fbd9c67e7992384dd3c35499ed4720d24daf034f24322e9" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="commons-logging" name="commons-logging" version="1.4.0">
+         <artifact name="commons-logging-1.4.0.jar">
+            <sha256 value="d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="commons-logging-1.4.0.pom">
+            <sha256 value="92d9c735808eda632a214c7f2c1640266cfc7269c3a63fd2346e15c988aeb11e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.micrometer" name="micrometer-bom" version="1.18.0">
+         <artifact name="micrometer-bom-1.18.0.pom">
+            <sha256 value="310146ab73a54ee81527e3d6b968fdb9e97fdddcd2c5f5f46621f032385f7d52" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.micrometer" name="micrometer-commons" version="1.18.0">
+         <artifact name="micrometer-commons-1.18.0.jar">
+            <sha256 value="5cdeac0b935d3d669f5f10c7e5eca4150dc20c4f31681efb9052d2a384b2f8b0" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="micrometer-commons-1.18.0.pom">
+            <sha256 value="075b17cecd8bfc7d202a171766a1cebcae84f270cedd4c2166c45cabf30b2b9a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.micrometer" name="micrometer-observation" version="1.18.0">
+         <artifact name="micrometer-observation-1.18.0.jar">
+            <sha256 value="b79fc1c35c67623ec4c40c5a6b50409c2c8085bc8d3b82267be09b96b9ccec77" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="micrometer-observation-1.18.0.pom">
+            <sha256 value="78adb42c6e0bfadc1b1396c67efa4b4309e94e0e7c51b31a11de2bd8733c4e64" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.micrometer" name="micrometer-tracing-bom" version="1.8.0">
+         <artifact name="micrometer-tracing-bom-1.8.0.pom">
+            <sha256 value="e60a31674ca72de80238a23e3d740a820c9ce736916d9092153f604c57160fef" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-bom" version="4.1.140.Final">
+         <artifact name="netty-bom-4.1.140.Final.pom">
+            <sha256 value="e5e816305277729674adf0b4f44bab6777081dbfc2f69106f0dfe3f52f35d2ff" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.netty" name="netty-bom" version="4.2.20.Final">
+         <artifact name="netty-bom-4.2.20.Final.pom">
+            <sha256 value="1d2ea914bf72747378b8a67846bc6a09c27d5f99643ed10fcfa6543e1c28eb2c" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.opentelemetry" name="opentelemetry-bom" version="1.68.0">
+         <artifact name="opentelemetry-bom-1.68.0.module">
+            <sha256 value="e0ab637b2569ef8dbda5c7b465cfa0473e46b9137a71926e186b65fa8c6f80c2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="opentelemetry-bom-1.68.0.pom">
+            <sha256 value="fa47929386d676b94d3a315465cd026c643b0123d48cdf6c2f70cba09819a4d9" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.projectreactor" name="reactor-bom" version="2024.0.18">
+         <artifact name="reactor-bom-2024.0.18.module">
+            <sha256 value="5454aeb16e8f2dad3627d412de6de196e0115f34f15ccec2604c55340d0939d4" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="reactor-bom-2024.0.18.pom">
+            <sha256 value="8f12574e2eb2bf57c58db684b04d2c24ef122be9b00add3e46eaee271026b39e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.projectreactor" name="reactor-bom" version="2026.0.0">
+         <artifact name="reactor-bom-2026.0.0.module">
+            <sha256 value="4548de133afc1d4dcf65c72c0ead893f6dc8a2395eb26f147213490bd3f150c5" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="reactor-bom-2026.0.0.pom">
+            <sha256 value="e85926b33cc7cec8f3a0dd9037ca5703ed77955f3c5149d397aa9e61114da34e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.prometheus" name="client_java_parent" version="1.10.0">
+         <artifact name="client_java_parent-1.10.0.pom">
+            <sha256 value="3f7759497f1888c6ac1cbb386e7386096736ba85d8f9bbb43ac2d71b6b91fc1f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="io.prometheus" name="prometheus-metrics-bom" version="1.10.0">
+         <artifact name="prometheus-metrics-bom-1.10.0.pom">
+            <sha256 value="28d0e8e279fef106ecd691ee18cb0469ac68876d906bb71115265427ea0b879e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="net.bytebuddy" name="byte-buddy" version="1.18.17">
+         <artifact name="byte-buddy-1.18.17.jar">
+            <sha256 value="bb78cc9d290d13e27e86fe89fb171521516a33c9822a528c0f151bece5790276" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="byte-buddy-1.18.17.pom">
+            <sha256 value="5d6b783554dfa54130a49a5542c7c3e6477705dd7c1c70015f4a3e71d9446afc" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="net.bytebuddy" name="byte-buddy-agent" version="1.18.17">
+         <artifact name="byte-buddy-agent-1.18.17.jar">
+            <sha256 value="4d72f491b272f461d9476018aada019fa366ddb07a6feece9340bb5b5ab64bdd" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="byte-buddy-agent-1.18.17.pom">
+            <sha256 value="33da0bc56f848fa1630f378936e36abde96644fa4cd1022ceffc7d15b59dd417" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="net.bytebuddy" name="byte-buddy-parent" version="1.18.17">
+         <artifact name="byte-buddy-parent-1.18.17.pom">
+            <sha256 value="e6bd87f5f53dbf700accac8da8696251cfc6651068d315191da6de4f9b7395d6" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="net.minidev" name="accessors-smart" version="2.6.1">
+         <artifact name="accessors-smart-2.6.1.jar">
+            <sha256 value="05d0bbc1ca20163b8ed60a45596d95ed526a71732c47e5cc58e6454d6a5c9694" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="accessors-smart-2.6.1.pom">
+            <sha256 value="74b19cd18519afd9d0e2026e6b4492764d882b5b65930bc9ecee5543476514b1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="net.minidev" name="json-smart" version="2.6.1">
+         <artifact name="json-smart-2.6.1.jar">
+            <sha256 value="30f83e94e2ed0fe0e090b5d00fcae8bc0c95aa6883d3b9601ea67fc51418237e" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="json-smart-2.6.1.pom">
+            <sha256 value="a74bd487718e07d3e30b26de1ca2775e70b51b8c1235b6fa7cfb619f2611d6de" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache" name="apache" version="38">
+         <artifact name="apache-38.pom">
+            <sha256 value="9b0a5f28ddfb4b7500a37022bee8245efdd044fb9a3d79fb827550923eccc4b5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.activemq" name="activemq-bom" version="6.3.3">
+         <artifact name="activemq-bom-6.3.3.pom">
+            <sha256 value="d037c06f6cc98ad6d908ddc3f469dd4747b9cadc5387d59002294f505a2b9348" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.artemis" name="artemis-bom" version="2.57.0">
+         <artifact name="artemis-bom-2.57.0.pom">
+            <sha256 value="d7097dc873c8907122dfcfb62a4ad348e79354d50d179a90c89c35e427ecf171" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.artemis" name="artemis-project" version="2.57.0">
+         <artifact name="artemis-project-2.57.0.pom">
+            <sha256 value="f80c6d6c77d7435de396863ed1a605fc0b0482cdb57d6ebd5508c935b4d01ca1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="102">
+         <artifact name="commons-parent-102.pom">
+            <sha256 value="1a3775fa4b265910941ca7f09c6b0df4b30f61e301f03dbebbfd35c49ca740af" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.groovy" name="groovy-bom" version="5.1.3">
+         <artifact name="groovy-bom-5.1.3.module">
+            <sha256 value="5bf2dc2ed8bb3700481fee7328fd783b96b5fc4dde515f259c07e85d41fa678f" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="groovy-bom-5.1.3.pom">
+            <sha256 value="481e79dd51cb00e58123b0a1c4c67dcc60a264ba7cb09fb6084c2b90f76675cc" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.logging.log4j" name="log4j" version="2.26.1">
+         <artifact name="log4j-2.26.1.pom">
+            <sha256 value="ea4705725fd94bf5debe2911d4ea7af20898603f68354e64b2461a0f249e445d" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.logging.log4j" name="log4j-api" version="2.26.1">
+         <artifact name="log4j-api-2.26.1.jar">
+            <sha256 value="f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="log4j-api-2.26.1.module">
+            <sha256 value="5ed93f6fb5334bf7ee52943d1a654bc3a1f3f10765ae2fd4bbd387333be6678a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.logging.log4j" name="log4j-bom" version="2.26.1">
+         <artifact name="log4j-bom-2.26.1.pom">
+            <sha256 value="4415ad189dd04db54958a43e23b37cc397a1edee9e888214b8bd47fbe819072e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.logging.log4j" name="log4j-to-slf4j" version="2.26.1">
+         <artifact name="log4j-to-slf4j-2.26.1.jar">
+            <sha256 value="6b10bc838a3c773b3fd02979c7ef4e7a443371fa89bda4415d89099bbee224df" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="log4j-to-slf4j-2.26.1.module">
+            <sha256 value="f798227e7812ba321383207df40dd7ff953edea69c0225537e0a823d68128259" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.attoparser" name="attoparser" version="2.0.10.RELEASE">
+         <artifact name="attoparser-2.0.10.RELEASE.jar">
+            <sha256 value="8e85ebd7cd6a3e894c8745fe30779943c1d0a6214201f9a053238fc82e9893fa" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="attoparser-2.0.10.RELEASE.pom">
+            <sha256 value="6550fbedf339176132b794f0c4fd1dca580fd7ead0cd6e15a343143fbb9db738" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.eclipse.jetty" name="jetty-bom" version="12.1.15">
+         <artifact name="jetty-bom-12.1.15.pom">
+            <sha256 value="b2f3532462ddeaf30189686e4ab622f229f41d0023eafee66ebd9c620f3591db" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.eclipse.jetty.ee11" name="jetty-ee11-bom" version="12.1.15">
+         <artifact name="jetty-ee11-bom-12.1.15.pom">
+            <sha256 value="08316929e3b2b6c6d5ba32b7e18d93784eb5f597847b0a9b232e3880c8b82eb1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.hibernate.validator" name="hibernate-validator" version="9.1.6.Final">
+         <artifact name="hibernate-validator-9.1.6.Final.jar">
+            <sha256 value="cfd28c001c726db7a4ff68c25c8cfe4cf85af067cb068fca539c33d492339ff6" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="hibernate-validator-9.1.6.Final.pom">
+            <sha256 value="b19a14aaee44172f8c6b5aa915a4d2a907e6518dbf3b2df6bba4e37a78711e84" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.infinispan" name="infinispan-bom" version="16.3.1">
+         <artifact name="infinispan-bom-16.3.1.pom">
+            <sha256 value="b01b85470cef141070a2ffcf78b27bd93419e73ae3034dc10c7d399a8ddf0b87" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-bom" version="2.4.21">
+         <artifact name="kotlin-bom-2.4.21.pom">
+            <sha256 value="920c42c670554502517c2cf04659e9532f86a88603f0f2add267808e48f33d7f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-bom" version="1.11.0">
+         <artifact name="kotlinx-coroutines-bom-1.11.0.pom">
+            <sha256 value="f65860bce58a2bfadf05fdc516d38333421f0e387fef87e24449c0394c80d254" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.jupiter" name="junit-jupiter" version="6.1.3">
+         <artifact name="junit-jupiter-6.1.3.jar">
+            <sha256 value="6b0a14075c74221de53047e363860b7d19fce802bebc152df2c35c4089c6c379" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-jupiter-6.1.3.module">
+            <sha256 value="ca7b7dd4508d57a9dc105102aa93fb5bc960b2095601534b9311f951ffb39979" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.jupiter" name="junit-jupiter-api" version="6.1.3">
+         <artifact name="junit-jupiter-api-6.1.3.jar">
+            <sha256 value="555d6cf20fa1710884dd01b86cc5785397ba73e21ada2d4b784f5f1a14dcafc4" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-jupiter-api-6.1.3.module">
+            <sha256 value="ad9909c1fa88a579b2821a091a196c45a84bcd0f4fc7357990fdc73d3801c8a5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.jupiter" name="junit-jupiter-engine" version="6.1.3">
+         <artifact name="junit-jupiter-engine-6.1.3.jar">
+            <sha256 value="414559e78bbfa3bdb2eab009ac3ab1e22369ac31117c270a0bd666da115c5c6c" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-jupiter-engine-6.1.3.module">
+            <sha256 value="626a29f286c36d0f6f36409644371e12a3fe2bfcbb881e13f8265ac9de96bb77" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.jupiter" name="junit-jupiter-params" version="6.1.3">
+         <artifact name="junit-jupiter-params-6.1.3.jar">
+            <sha256 value="05c51cedba2c06a9770707391e006cee825876937dea580b94a265ce145d4939" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-jupiter-params-6.1.3.module">
+            <sha256 value="9ec7795f4aeb92578fb4d43b6a73c324fff216ca971f3910335073882c78a167" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.platform" name="junit-platform-commons" version="6.1.3">
+         <artifact name="junit-platform-commons-6.1.3.jar">
+            <sha256 value="a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-platform-commons-6.1.3.module">
+            <sha256 value="a6f1218616341b599f6aa029a3768c6f956ab1d3216ed7250e4be5d79adfce7d" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.platform" name="junit-platform-engine" version="6.1.3">
+         <artifact name="junit-platform-engine-6.1.3.jar">
+            <sha256 value="21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-platform-engine-6.1.3.module">
+            <sha256 value="70f5020adb4c91575025499a804b266e8fc2d027aa6e78febfa372be3a88cef5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit.platform" name="junit-platform-launcher" version="6.1.3">
+         <artifact name="junit-platform-launcher-6.1.3.jar">
+            <sha256 value="1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-platform-launcher-6.1.3.module">
+            <sha256 value="62d2198a3a779c54316bbe839e51623b3a6bd111e672d586dd9a3bbb222569e6" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.mockito" name="mockito-bom" version="5.24.0">
+         <artifact name="mockito-bom-5.24.0.pom">
+            <sha256 value="69d46a47d89b4897cda8d2238db2caa777f0eb27f9a86333d78658d6234c6fd0" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.mockito" name="mockito-core" version="5.24.0">
+         <artifact name="mockito-core-5.24.0.jar">
+            <sha256 value="97a1f835ad84075255aa37809e4379eff541273c02c6201cbad49bd5950932cd" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="mockito-core-5.24.0.pom">
+            <sha256 value="718074bfcba3592e3283a1cbcff2eb0163dddd742e2ed22d54a78eafedadc062" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.mockito" name="mockito-junit-jupiter" version="5.24.0">
+         <artifact name="mockito-junit-jupiter-5.24.0.jar">
+            <sha256 value="904d4ba9769284739dd720eceffe3792a67e9c0e78d8a50ad46925283386e048" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="mockito-junit-jupiter-5.24.0.pom">
+            <sha256 value="40b153c904cc535cc18cd8f679aad01d77b7278917fb70a163f573f5907d5e17" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.mongodb" name="mongodb-driver-bom" version="5.13.0">
+         <artifact name="mongodb-driver-bom-5.13.0.pom">
+            <sha256 value="3d91cbc1df2e447950d5ba2527595793a4be8f5b73580eee7afd17a0af260ba5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.neo4j.bolt" name="neo4j-bolt-connection-bom" version="12.1.0">
+         <artifact name="neo4j-bolt-connection-bom-12.1.0.pom">
+            <sha256 value="229e6ace7fb726b0b7593bc38844e62ac89d6b4ce733b7b2034471baaf27ccec" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.neo4j.driver" name="neo4j-java-driver-bom" version="6.3.0">
+         <artifact name="neo4j-java-driver-bom-6.3.0.pom">
+            <sha256 value="697c8793796908e007162de0f9fe7fd4238c29707cf24789ffb56de4e0f39f9e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.seleniumhq.selenium" name="selenium-bom" version="4.51.0">
+         <artifact name="selenium-bom-4.51.0.pom">
+            <sha256 value="8c9b0baff6c169e4dc8ab94edc87c9baeaa1a962a6099129a797b551e24f89ec" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-aop" version="7.1.0">
+         <artifact name="spring-aop-7.1.0.jar">
+            <sha256 value="30832db7b40fe67a264b8a07734c731826d39c5cf7f3094371031ef2cd57932d" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-aop-7.1.0.module">
+            <sha256 value="a86bea4341a818fdf4bbad920fd8de1ee2ac95b2e78045182168e2e20001b6df" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-beans" version="7.1.0">
+         <artifact name="spring-beans-7.1.0.jar">
+            <sha256 value="1bca5ec9840bd3d1d3b528170161c2eb263cb2614fdf07be433a023d826d4e8a" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-beans-7.1.0.module">
+            <sha256 value="78a86ebe1dafe4adee0faae5370b484224561acb8695a5bd0b616027b1e8ee5f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-context" version="7.1.0">
+         <artifact name="spring-context-7.1.0.jar">
+            <sha256 value="f55ed294901b43de40a74742dd3c900241540bbcd729c561c3679f76735ddc33" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-context-7.1.0.module">
+            <sha256 value="cc2029a3f7f3f80ef87e613f28f743d931675f645bd0685e228bf4c2741902e1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-core" version="7.1.0">
+         <artifact name="spring-core-7.1.0.jar">
+            <sha256 value="f4781a7ef0eba4aa520a35d877bef72db7aa64cc7c9fe692d3bb4d1898aa778a" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-core-7.1.0.module">
+            <sha256 value="bedd4377df323cf80099f2cfcf7cfa457036665a076932e3560ce2af22a9699f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-expression" version="7.1.0">
+         <artifact name="spring-expression-7.1.0.jar">
+            <sha256 value="8f17a06baf7087911469dbcccc723ba4744cf4e5a0af0dc55af5dcb713a9d20e" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-expression-7.1.0.module">
+            <sha256 value="743adef4aa6e341c9b7c6745d2186ddce9caa5a0d6a9ae035675675d22ed8510" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-framework-bom" version="6.2.19">
+         <artifact name="spring-framework-bom-6.2.19.module">
+            <sha256 value="b74f782c6af5824440b7443c13b2d799a55a05397de6c249f2b4eca7977d46c2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-framework-bom-6.2.19.pom">
+            <sha256 value="f07babdd95d4816109e4e545326a76bf09b5a2da980faeb2332554aaa4f8713d" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-framework-bom" version="7.1.0">
+         <artifact name="spring-framework-bom-7.1.0.module">
+            <sha256 value="e104350623427c4155dc8022341a6e9b5e5064238d9f93f7dceee7cc3fabe111" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-framework-bom-7.1.0.pom">
+            <sha256 value="8f2a2c585e72bf2c8ed4c6609c3e4022f5e88428345e3ba71abc0819db4256db" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-test" version="7.1.0">
+         <artifact name="spring-test-7.1.0.jar">
+            <sha256 value="052d1526801edee13a6a04d48ab4d6d3cb08facea39f5772675f12496d6ad1a2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-test-7.1.0.module">
+            <sha256 value="eae20faf60892e33c0124b273e9b6f6714befc61eb4433217ab31441f4b760c2" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-web" version="7.1.0">
+         <artifact name="spring-web-7.1.0.jar">
+            <sha256 value="ef4359e641b60aeeb5d3d2cdb0de7d0bad1f37a5f2e47c51b908539475d5f833" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-web-7.1.0.module">
+            <sha256 value="c58c5ea830e5c6fe0acad178789bfdf5a0cf1744aa21e1e3a4ca88ebdfb5a4e2" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework" name="spring-webmvc" version="7.1.0">
+         <artifact name="spring-webmvc-7.1.0.jar">
+            <sha256 value="0bff1971b95adae9a26d8f292a717912a4f9a3e0b077349f9aae7b23449255ee" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-webmvc-7.1.0.module">
+            <sha256 value="8c7ed2ece76dd15b0c3087234e48d42b5865acf34fb899d1d03d4d33c77af0d6" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.amqp" name="spring-amqp-bom" version="4.2.0">
+         <artifact name="spring-amqp-bom-4.2.0.module">
+            <sha256 value="4b819a712b7705eb0bc3a64e86f12db1cd20414454fb5f410b8c034b860119b0" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-amqp-bom-4.2.0.pom">
+            <sha256 value="74c60a04ec1ddf7c700a7d4941f59ba7e74a7d6414f43134b860e286a5bf2cb6" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.batch" name="spring-batch-bom" version="6.1.0">
+         <artifact name="spring-batch-bom-6.1.0.pom">
+            <sha256 value="02eb524a3428158ba548376a9271c969a73b557eaa21ee32a4f16420f9969a03" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="org.springframework.boot.gradle.plugin" version="4.2.0">
+         <artifact name="org.springframework.boot.gradle.plugin-4.2.0.pom">
+            <sha256 value="9363a0e0920bf3099618a95122e114ab82cf289cd871390e1fd91ad32092dd5c" origin="Verified against Gradle Plugin Portal" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot" version="4.2.0">
+         <artifact name="spring-boot-4.2.0.jar">
+            <sha256 value="8c74737b2d6cc9fd3f7c8d0f7677fdef8e7b18ba484de571f867720e09f30661" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-4.2.0.module">
+            <sha256 value="d194a47cdfa9f7d4c2c9bd268d4e2f796c3414e9bfa14f3afc1077167ff2d8f9" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-autoconfigure" version="4.2.0">
+         <artifact name="spring-boot-autoconfigure-4.2.0.jar">
+            <sha256 value="08457337540344ea3878ed3d20d9a576f8392b4850b3147ca42e13d10f59d488" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-autoconfigure-4.2.0.module">
+            <sha256 value="7dc06b232720769c826f8b7b3efba0aca606cbe034c88eaee4f241ebc570cbd1" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-buildpack-platform" version="4.2.0">
+         <artifact name="spring-boot-buildpack-platform-4.2.0.jar">
+            <sha256 value="fb00572e15c2bddde769ce9dafbdeb38d319406c81a4eec02cb27e76d9b452bd" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-buildpack-platform-4.2.0.module">
+            <sha256 value="8f33a43d7c2b053e09c3ab5c37d1d5c3060fe935d37c669bec502b99b4e448b3" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-dependencies" version="4.2.0">
+         <artifact name="spring-boot-dependencies-4.2.0.pom">
+            <sha256 value="804e5814943891a723f74537ac9b5d5ce710ccce7a76dc643b231a1e4c62fd91" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-gradle-plugin" version="4.2.0">
+         <artifact name="spring-boot-gradle-plugin-4.2.0.jar">
+            <sha256 value="b1dacd5b61ddd7fa45ffd06d76b9224cfc5e3f023504077c82f2b85359ae0f44" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-gradle-plugin-4.2.0.module">
+            <sha256 value="c6e41f3788a5d201c95ef99a48984492d9078849c5f02798a5e86d194143afab" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-http-converter" version="4.2.0">
+         <artifact name="spring-boot-http-converter-4.2.0.jar">
+            <sha256 value="f2bdcbeb09bd53321e9d334c8d599af8f0bdfb65caa85b51c1480398d119123f" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-http-converter-4.2.0.module">
+            <sha256 value="d7480e000d605ef18d06ae5d5e3664a42f38adfbcf2bc4e347aaea49fbe52acc" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-jackson" version="4.2.0">
+         <artifact name="spring-boot-jackson-4.2.0.jar">
+            <sha256 value="5a4a0b02353f299e92b100779b9ae40faa4b1a7a1b8ee7a6d0831536b72d4b5b" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-jackson-4.2.0.module">
+            <sha256 value="cf3abb2c3d37793daee9c5d3e165e9e0ef12029e04584ea79fa753c1bf6f6339" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-loader-tools" version="4.2.0">
+         <artifact name="spring-boot-loader-tools-4.2.0.jar">
+            <sha256 value="9f8051384d4cf71609872718542e0b8467358c033190f94db4a45b2f208be94d" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-loader-tools-4.2.0.module">
+            <sha256 value="2c5f37674e62d6b31146726cbcff06a75116dc88fd45fd4681b058d0a2259a8e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-servlet" version="4.2.0">
+         <artifact name="spring-boot-servlet-4.2.0.jar">
+            <sha256 value="2a9bda03dcc1e6ba278b0481a7c68cf51db4db2923339c00504cfa85892ff921" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-servlet-4.2.0.module">
+            <sha256 value="778660c974a00286cefa4894708a2931571b92af45a8f079cc3070825a1196af" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter" version="4.2.0">
+         <artifact name="spring-boot-starter-4.2.0.jar">
+            <sha256 value="12d4d94b182555a6efe91bf69f1e5d8d1c94ea36e224e0a4c7339a987c3d0549" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-4.2.0.module">
+            <sha256 value="ef4e1d19d610bd9e1996906a671d070c853c85425bef5a9602b40d88c2c377d5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-jackson" version="4.2.0">
+         <artifact name="spring-boot-starter-jackson-4.2.0.jar">
+            <sha256 value="78faa8d3f7bbc9ea7188afaa7b5a9dded210f73f7a4ff3bdf3c286a25a6c52b2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-jackson-4.2.0.module">
+            <sha256 value="5d2f9c9192e7df111647d9d7efdd5683b4ac7726a163af6ee6ba36cbf79348d4" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-logging" version="4.2.0">
+         <artifact name="spring-boot-starter-logging-4.2.0.jar">
+            <sha256 value="c0202b51c553043be6c0b9398ad4ece630180fec7b14bdff836a50e3b8c60779" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-logging-4.2.0.module">
+            <sha256 value="46d728a64e9ed56f3e476439ec2d6a85f6c831044f18f5bd283148399178309f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-test" version="4.2.0">
+         <artifact name="spring-boot-starter-test-4.2.0.jar">
+            <sha256 value="53bff439c6d918255428ee50ac62d201564f64a90da8ee164e8d6bcb3c93bb26" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-test-4.2.0.module">
+            <sha256 value="92ee4092cd38f61539375299c4cee1d59db8dc3ac2e430c4f9f1c2a32f64e118" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-thymeleaf" version="4.2.0">
+         <artifact name="spring-boot-starter-thymeleaf-4.2.0.jar">
+            <sha256 value="2a31f541a2931588cd82e4543cacc536decb4c381ee8e49705b2356dcdfc10b6" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-thymeleaf-4.2.0.module">
+            <sha256 value="63be6487aab21f25d95c5d2bf26be4368f09762930e593fdb5bb96a12f371479" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-tomcat" version="4.2.0">
+         <artifact name="spring-boot-starter-tomcat-4.2.0.jar">
+            <sha256 value="26a39b43ece94508f67cf2551fa588f142e52a636698b5e22ed2dcb3a3f33153" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-tomcat-4.2.0.module">
+            <sha256 value="28ec1651459f3792b93a25898b6a7d27c94a6cb6ebb17c14a6909db938cd5255" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-tomcat-runtime" version="4.2.0">
+         <artifact name="spring-boot-starter-tomcat-runtime-4.2.0.jar">
+            <sha256 value="d90fa8b91ddb0a88845383daf4bd3597c5be1c82fca10e4cb8633444baf5bd4f" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-tomcat-runtime-4.2.0.module">
+            <sha256 value="351e6f7186d88635083e61e0fd9b9ec2d9e67c91b90c865ca10e63fd125cdc97" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-validation" version="4.2.0">
+         <artifact name="spring-boot-starter-validation-4.2.0.jar">
+            <sha256 value="3b8b9d5e19a62e59e9f852fc4a300d5acded7f67e9ba67dd159c27eab53d6d6c" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-validation-4.2.0.module">
+            <sha256 value="2e6a8c1b7b034dea89a3b6a112f816fe909ad3c9ed651513f1e6b56ce50d8f91" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-starter-web" version="4.2.0">
+         <artifact name="spring-boot-starter-web-4.2.0.jar">
+            <sha256 value="e0470894a7941bdc43568b7bd6b7347953fa760081c5d0affa8e9d0f09b39ede" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-starter-web-4.2.0.module">
+            <sha256 value="ae6e871f7b8ef1e79952cac797dea1c044e8808e3996886db32c81308d4d8c7a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-test" version="4.2.0">
+         <artifact name="spring-boot-test-4.2.0.jar">
+            <sha256 value="052136ac95da493e5f320cceb9158cb76ca862cdfbc795d2f215be820ec2543b" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-test-4.2.0.module">
+            <sha256 value="260a741849a536c209b62696c77f96d0f94b13c15cda0ebc50bb979b4530caa4" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-test-autoconfigure" version="4.2.0">
+         <artifact name="spring-boot-test-autoconfigure-4.2.0.jar">
+            <sha256 value="41648749f2a6cf5d9156b3ce236180828946be808eb5d83cc5a559c6eb62a855" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-test-autoconfigure-4.2.0.module">
+            <sha256 value="6ab50a14948040fdbb36828c7eeda424ec6ec92528c569c304ce05d59d0020f3" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-thymeleaf" version="4.2.0">
+         <artifact name="spring-boot-thymeleaf-4.2.0.jar">
+            <sha256 value="12751f41ecaa736cb0ee474e2b0566f37600a572c5a8253004914ac88e90663f" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-thymeleaf-4.2.0.module">
+            <sha256 value="a9b6f6a88e420ae389143d3ac7db4953991192d62e430238382ecfeca4d1dfd3" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-tomcat" version="4.2.0">
+         <artifact name="spring-boot-tomcat-4.2.0.jar">
+            <sha256 value="ed43f79debac1dab730c1a7488d3ef65adf251a2f98fc8c78494222d1966eb1b" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-tomcat-4.2.0.module">
+            <sha256 value="4c6466c3bcaeea483a1fbe78106278a288db17498fa074b6048c9166908bdefe" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-validation" version="4.2.0">
+         <artifact name="spring-boot-validation-4.2.0.jar">
+            <sha256 value="21906e9ec2a6dd2178beeaefc0443122612b808bd2291d5298830c51c7e68bd4" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-validation-4.2.0.module">
+            <sha256 value="7465113ea66458467d8e68a01e4636f348f357a6b4ac2c600fa0662a8eb5dfb8" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-web-server" version="4.2.0">
+         <artifact name="spring-boot-web-server-4.2.0.jar">
+            <sha256 value="38f2cfe620bc71a7bccc830427cb49d1e668503702f84c7aa29a3bc21bf3b1bf" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-web-server-4.2.0.module">
+            <sha256 value="b35f091b1b190d727175df381737a9b011cf2652c91f848920f0da1a380c5827" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-webmvc" version="4.2.0">
+         <artifact name="spring-boot-webmvc-4.2.0.jar">
+            <sha256 value="77b45cde534b64eac289f5b6916ea9a840d2ca1872d22cd41ea683eabab39fce" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-webmvc-4.2.0.module">
+            <sha256 value="ec389444c674517aa78c101d35539eeffcb3810a94deb8b1c4bd656301584383" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.boot" name="spring-boot-webmvc-test" version="4.2.0">
+         <artifact name="spring-boot-webmvc-test-4.2.0.jar">
+            <sha256 value="360c483edc3e08a848b40b577f8e292cf38be0939d0d8de0cd502593c38ad453" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-boot-webmvc-test-4.2.0.module">
+            <sha256 value="1ae89bce2c6831d51465096d2af3cd3ce6e01f4f1058123369282c46bed6939a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.data" name="spring-data-bom" version="2026.1.0">
+         <artifact name="spring-data-bom-2026.1.0.pom">
+            <sha256 value="8beddeb39e646799ad023b8f44be1b29d3a8918f3742a8987fc38c38698c450c" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.integration" name="spring-integration-bom" version="7.2.0">
+         <artifact name="spring-integration-bom-7.2.0.module">
+            <sha256 value="1328b5da797012cbb4e7640e4a1d93b14ef41d6d8d2b73159666dcf165310121" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-integration-bom-7.2.0.pom">
+            <sha256 value="c0f6d234c4d542b64c9f5a8dbf4bde825b5894203af6dfa09181357d33366ce7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.restdocs" name="spring-restdocs-bom" version="4.1.0">
+         <artifact name="spring-restdocs-bom-4.1.0.pom">
+            <sha256 value="1baf06e100d0c2f5d704ce1bdf7aa3147e1a9ea0afc55ee624df95ef51b026bb" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.security" name="spring-security-bom" version="7.2.0">
+         <artifact name="spring-security-bom-7.2.0.module">
+            <sha256 value="b129830e8b79f018ff9d6b58a1de0fd8255b01d1bbaefafb81de4a71af334cb6" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-security-bom-7.2.0.pom">
+            <sha256 value="0599e0ef2a74b4c81289722766dd1c40cc99eeb3b0cba8e24d2a13a67087b9c5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.session" name="spring-session-bom" version="4.2.0">
+         <artifact name="spring-session-bom-4.2.0.module">
+            <sha256 value="2bafb8967c4e1a95717a22729e23e8c9aa478774a609ea30623979e8009032f2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="spring-session-bom-4.2.0.pom">
+            <sha256 value="d4a0f8547468ab526494bb915415f3c5c13a27471bbc88ba0431c5480abcd46f" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.springframework.ws" name="spring-ws-bom" version="5.1.0">
+         <artifact name="spring-ws-bom-5.1.0.pom">
+            <sha256 value="a183cdd9a1bd3dd48e8a94fa4dfe9825dadbca92636b9b15feb20f64c25904b3" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.thymeleaf" name="thymeleaf" version="3.1.7.RELEASE">
+         <artifact name="thymeleaf-3.1.7.RELEASE.jar">
+            <sha256 value="3b10820d4b81f227c26a77426b376197fe2d2572dbae8007a7c48227a3cb5c02" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="thymeleaf-3.1.7.RELEASE.pom">
+            <sha256 value="9e874a0f7a5980495b4e33d8ddf55e0b2f2b9754d7133968cde884a016eac42a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.thymeleaf" name="thymeleaf-lib" version="3.1.7.RELEASE">
+         <artifact name="thymeleaf-lib-3.1.7.RELEASE.pom">
+            <sha256 value="dc5262e8215a7ea4edb80c6579e2eac94d8ffceb203a5f72bec78be8c4fb5700" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.thymeleaf" name="thymeleaf-parent" version="3.1.7.RELEASE">
+         <artifact name="thymeleaf-parent-3.1.7.RELEASE.pom">
+            <sha256 value="5dcb4b422e5570b087cff1bcedfc358e9e8dd36bd73d0432769b2763cbd26dbc" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.thymeleaf" name="thymeleaf-spring6" version="3.1.7.RELEASE">
+         <artifact name="thymeleaf-spring6-3.1.7.RELEASE.jar">
+            <sha256 value="97e5a6608549755ace566ced0e7ad8995f3753e7fc54da6d8e004af4e1b4a0fb" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="thymeleaf-spring6-3.1.7.RELEASE.pom">
+            <sha256 value="50a2ae62c0ed59aed7f64b4c060622c0dbfee11fe50facbfd12901c994975e7c" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.unbescape" name="unbescape" version="1.1.8.RELEASE">
+         <artifact name="unbescape-1.1.8.RELEASE.jar">
+            <sha256 value="b02195dca9c3b83dcc74234f25ed7eedceacf8f75904f984bc54fc4bb0e926d0" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="unbescape-1.1.8.RELEASE.pom">
+            <sha256 value="30af56bfb7234fae2e2454e00e597edacc7f7d8bf3344df5fe4f8b498434ff05" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.xmlunit" name="xmlunit-core" version="2.14.0">
+         <artifact name="xmlunit-core-2.14.0.jar">
+            <sha256 value="93f975e2bb1e35db5a88c687e7899fd850e7c6d883a2afa011adcd7a671eb724" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="xmlunit-core-2.14.0.pom">
+            <sha256 value="365195f80eee5bb5b7a8bc2f78e7a98386a9905e4a0fa7a252eaacc36ed534f0" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.xmlunit" name="xmlunit-parent" version="2.14.0">
+         <artifact name="xmlunit-parent-2.14.0.pom">
+            <sha256 value="4b7b8b1e7f6baaabad3fa4a7f99ebde02226c8809672e59417bcb5bc21668b3a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson" name="jackson-bom" version="3.1.8">
+         <artifact name="jackson-bom-3.1.8.pom">
+            <sha256 value="7d30fd957d415689e8684c887a742d11236d5166813ac87302dffa4787ea81c8" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
