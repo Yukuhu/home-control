@@ -4923,5 +4923,49 @@
             <sha256 value="4d21e3f8d28eb30982e4753972c8c47cae97f7eb20dfccc0f5509e1c60ae636e" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="com.fasterxml" name="oss-parent" version="81">
+         <artifact name="oss-parent-81.pom">
+            <sha256 value="60d146cc543ea96e3df6eb544527365d7a9e6fba1c93307192c19c8ebd46b1a7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-parent" version="2.23">
+         <artifact name="jackson-parent-2.23.pom">
+            <sha256 value="d76a8ea1b84a07ec38cad9a7f040984535e5cda96c78143c4b572a181e7d8862" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson.core" name="jackson-annotations" version="2.23">
+         <artifact name="jackson-annotations-2.23.jar">
+            <sha256 value="e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-annotations-2.23.module">
+            <sha256 value="d2cc8e323f7a0be7a4bcd6aadec5c5e77436bee1d29a84599f2021128aa7f8e9" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson" name="jackson-base" version="3.3.0">
+         <artifact name="jackson-base-3.3.0.pom">
+            <sha256 value="96fa09d8efb7a4ca623184b92b73dab7f94bbc80cd6a276c69590c6a69770754" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson" name="jackson-bom" version="3.3.0">
+         <artifact name="jackson-bom-3.3.0.pom">
+            <sha256 value="2b9878a22e7e8b60d5ee2ea8d3260b63992face0dc0ccfb54717a62a662155a4" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson.core" name="jackson-core" version="3.3.0">
+         <artifact name="jackson-core-3.3.0.jar">
+            <sha256 value="1496eda4c353276416bd4f672fb3f98be95fb4c86707e8ffcebe04425d63aa63" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-core-3.3.0.module">
+            <sha256 value="49f33468e4a0acf35047ea7b240882ab7f947f4de6a1de5e680761f85ba6d74d" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson.core" name="jackson-databind" version="3.3.0">
+         <artifact name="jackson-databind-3.3.0.jar">
+            <sha256 value="856b7348bd08efe5791cf617cc3bed21f5f4a02569507c61e946666d13c33ba4" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-databind-3.3.0.module">
+            <sha256 value="3c2ffc17259f6a5d41c3846d29769a101fc0c045fc7998706f92e79f509c95e7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
