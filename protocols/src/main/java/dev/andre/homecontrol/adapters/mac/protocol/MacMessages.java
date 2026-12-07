@@ -71,17 +71,29 @@ final class MacMessages {
         if (type == null || !type.isString()) {
             return new MacInbound.Ignored("no type");
         }
-        return switch (type.asString()) {
+        try {
+            return read(type.asString(), root, text);
+        } catch (JacksonException e) {
+            return new MacInbound.Ignored("unreadable");
+        }
+    }
+
+    private static MacInbound read(String type, JsonNode root, String text) {
+        return switch (type) {
             case "pairPrompt" -> new MacInbound.PairPrompt(text(root, "name"));
             case "paired" -> new MacInbound.PairedMessage(new Paired(text(root, "clientKey"), text(root, "name")));
             case "rejected" -> new MacInbound.Rejected(text(root, "reasonCode"), text(root, "reason"));
             case "welcome" -> welcome(root);
             case "state" -> new MacInbound.StateMessage(state(root));
-            case "pong" -> root.path("id").isIntegralNumber()
-                    ? new MacInbound.Pong(root.get("id").asLong())
-                    : new MacInbound.Ignored("pong without id");
+            case "pong" -> pong(root.path("id"));
             default -> new MacInbound.Ignored("unknown type");
         };
+    }
+
+    private static MacInbound pong(JsonNode id) {
+        return id.isNumber() && id.canConvertToExactIntegral() && id.canConvertToLong()
+                ? new MacInbound.Pong(id.asLong())
+                : new MacInbound.Ignored("pong without id");
     }
 
     private static MacInbound welcome(JsonNode root) {
@@ -110,13 +122,13 @@ final class MacMessages {
         return value.isString() ? value.asString() : null;
     }
 
-    /** A finite number, else null: a huge literal reads as Infinity. */
+    /** A finite number, else null: a huge literal reads as Infinity, or is out of range for a double. */
     private static Double seconds(JsonNode node, String field) {
         JsonNode value = node.path(field);
         if (!value.isNumber()) {
             return null;
         }
-        double seconds = value.asDouble();
+        double seconds = value.asDouble(Double.NaN);
         return Double.isFinite(seconds) ? seconds : null;
     }
 }
