@@ -194,12 +194,12 @@ test jobs: only verification against committed metadata may unblock them.
   `MockHttpServletRequest` in `RequestLoginContext`).
   A fake of a web API (Jellyfin, TMDB, Google, TheSportsDB, calendars, workflows) is a thin wrapper over
   `FakeHttpServer` that keeps the service's own vocabulary; a fake of a socket protocol (UPnP, Tizen, Cast, Android
-  TV, mpv) stays protocol-specific. A test that needs a request to stay open until it has checked something holds
-  the answer with `FakeHttpServer.hold` and a `CountDownLatch` (the calendar and TheSportsDB fakes wrap it); the
-  request is recorded on arrival, so the test can wait for it.
+  TV, mpv, Mac Media Center's `FakeMacServer`) stays protocol-specific. A test that needs a request to stay open
+  until it has checked something holds the answer with `FakeHttpServer.hold` and a `CountDownLatch` (the calendar
+  and TheSportsDB fakes wrap it); the request is recorded on arrival, so the test can wait for it.
 - Recorded device and API responses live in `fixtures/<device or source>/` on the test classpath: the protocols'
-  own (`cast`, `ics`, `sonos`, `ssdp`, `tizen`, `upnp`, `webos`) in `protocols/src/testFixtures/resources/`, the
-  content sources' in `src/test/resources/`. Read one with `Fixtures.read("upnp/didl-track.xml")` or
+  own (`cast`, `ics`, `mac`, `sonos`, `ssdp`, `tizen`, `upnp`, `webos`) in `protocols/src/testFixtures/resources/`,
+  the content sources' in `src/test/resources/`. Read one with `Fixtures.read("upnp/didl-track.xml")` or
   `Fixtures.bytes(…)`: a module's tests run in the module's directory, so a path relative to it finds only that
   module's files.
 - Waiting for something asynchronous uses Awaitility (`await().atMost(...)`), never `Thread.sleep`. A fake may
@@ -210,9 +210,9 @@ test jobs: only verification against committed metadata may unblock them.
   of the intervals it watches. Tests assert outcomes (the exception, its message, the order of events), never an upper
   bound on elapsed time unless that time is the behaviour under test (`EventStreamShutdownEndToEndTest`).
 - A device session composes the toolkit in `adapters.support`: a `SessionLoop` (one virtual thread), a
-  `StatePublisher`, a `ConnectionSlot` and, for Cast, Android TV and webOS, a `Reconnector`. The publisher drops a
-  state that repeats the last one in everything the UI shows, so a test counts connection attempts at the fake
-  (`connections()`), or counts CONNECTING states only where each follows a DISCONNECTED one.
+  `StatePublisher`, a `ConnectionSlot` and, for Cast, Android TV, webOS and Mac Media Center, a `Reconnector`. The
+  publisher drops a state that repeats the last one in everything the UI shows, so a test counts connection attempts
+  at the fake (`connections()`), or counts CONNECTING states only where each follows a DISCONNECTED one.
 - `close()` interrupts the session's loop, and on a virtual thread that aborts a blocking socket call. A test that
   needs a step to finish after `close()`, as a step that had already finished would, holds it in a step that ignores
   the interrupt (`UpnpSessionTest.awaitIgnoringInterrupts`, `SonosSessionTest.HeldClock`).
@@ -221,10 +221,10 @@ test jobs: only verification against committed metadata may unblock them.
   one of these, or only the reason the device gave.
 - A test never shares a file or a fixed port with another test JVM: files go in `@TempDir` or
   `Files.createTempDirectory`, and servers bind port 0.
-- On a plain `ws://` connection, the JDK's WebSocket client loses an orderly close (FIN) that arrives while its
-  listener still handles a frame; over TLS the close is reported. A test that drops a plain WebSocket connection
-  either lets the session's liveness check notice it (`WebOsSessionTest.startedWithLivenessCheck`) or drops with a
-  reset (`FakeWebSocketServer.resetAll()`).
+- The JDK's WebSocket client can lose an orderly close (FIN) that arrives while its listener still handles a frame,
+  on a plain `ws://` connection and over TLS alike. A test that drops a WebSocket connection either lets the
+  session's liveness check notice it (`WebOsSessionTest.startedWithLivenessCheck`; over TLS, as `MacSessionTest` and
+  `MacEndToEndTest` do) or drops with a reset (`FakeWebSocketServer.resetAll()`).
 
 ## Test configuration
 

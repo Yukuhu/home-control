@@ -20,7 +20,7 @@ Every setting, as a Spring property or an environment variable.
 | `home-control.tizen.enabled` | `true` | Samsung Tizen module (`HOME_CONTROL_TIZEN_ENABLED`) |
 | `home-control.tizen.client-name` | `Home Control` | Name shown in the Samsung Allow prompt |
 | `home-control.tizen.poll-interval` | `5s` | How often Samsung state is polled |
-| `home-control.mac.enabled` | `false` | Mac Media Center module, preview (`HOME_CONTROL_MAC_ENABLED`) |
+| `home-control.mac.enabled` | `false` | Mac Media Center module, preview; the Mac app is not released yet (`HOME_CONTROL_MAC_ENABLED`) |
 | `home-control.mac.pairing-timeout` | `60s` | How long pairing waits for someone to press OK on the Mac |
 | `home-control.mac.liveness-interval` | `15s` | How often a connected Mac is checked; no answer means it is gone |
 | `home-control.mac.reconnect-max-delay` | `5s` | Longest wait between reconnect attempts to a Mac |

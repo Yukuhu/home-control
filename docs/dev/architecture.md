@@ -140,7 +140,7 @@ a class takes longer while it shares the CPUs, so compare runs with the same num
 
 Context starts are Spring Boot's `Started …` log lines in the test results, nested test classes included. The 43
 recorded before Phase 1.3d-3 left out two nested ones. Each JVM now starts one web slice, one modules-off context and
-one full-application context. The rest are the nine tests listed in `SharedContextRulesTest.OWN_CONTEXT` and the
+one full-application context. The rest are the ten tests listed in `SharedContextRulesTest.OWN_CONTEXT` and the
 two applications `EventStreamShutdownEndToEndTest` starts and closes itself. (`BluetoothClassLoadingTest` starts the
 application in a JVM of its own, which these counts leave out.) The `test` task's wall time did not fall with the
 context starts.

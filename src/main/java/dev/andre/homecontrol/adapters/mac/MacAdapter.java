@@ -19,9 +19,10 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Mac Media Centers over protocol v1 (design §14.1). Devices are added by address on the setup page through
- * {@link MacPairing}; there is no discovery. The client key is a device secret named by a reference in the device's
- * adapter settings, next to the certificate fingerprint pinned at pairing. The registry is only read here.
+ * Mac Media Centers over protocol v1 (ADR 0009; Mac Media Center design §14.1, in the MMC repository). Devices are
+ * added by address on the setup page through {@link MacPairing}; there is no discovery. The client key is a device
+ * secret named by a reference in the device's adapter settings, next to the certificate fingerprint pinned at
+ * pairing. The registry is only read here.
  */
 public class MacAdapter implements DeviceAdapter {
 

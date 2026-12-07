@@ -8,9 +8,9 @@
 
 **Tech Stack:** Java 25, Spring Boot 4.1.1, Jackson 3 (`tools.jackson.*`), JDK `java.net.http` WebSocket via `adapters.net.TextWebSocket`, JUnit 5, AssertJ, Awaitility, Mockito (app tests only).
 
-**Spec:** `/home/andre/Mac-Media-Center/docs/superpowers/specs/2026-12-06-mac-media-center-design.md` (§9.3, §13, §14.1, §15, §21) and the wire format `/home/andre/Mac-Media-Center/docs/protocol/v1/README.md` with its fixtures in `/home/andre/Mac-Media-Center/docs/protocol/v1/fixtures/`.
+**Spec:** the Mac Media Center repository's `docs/superpowers/specs/2026-12-06-mac-media-center-design.md` (§9.3, §13, §14.1, §15, §21) and the wire format in its `docs/protocol/v1/README.md` with its fixtures in `docs/protocol/v1/fixtures/`.
 
-**Repository and branch:** `/home/andre/shield`, in a new worktree `/home/andre/shield/.worktrees/mac-adapter` on branch `feat/mac-adapter`. All paths below are relative to that worktree. **Do not push, merge or open a pull request**: every `feat:` merged to `main` publishes a release to every HC user; the owner decides when.
+**Repository and branch:** Home Control (this repository), in a new worktree `.worktrees/mac-adapter` on branch `feat/mac-adapter`. All paths below are relative to that worktree. **Do not push, merge or open a pull request**: every `feat:` merged to `main` publishes a release to every HC user; the owner decides when.
 
 **Out of scope (later plans):** the feed and request ports, `MacFeedPublisher` and `MacRequests` (design §14.2–14.4), the `WEB_PAGES` capability and new app homes (§14.8), the volume and power link (§14.6), the Jellyfin pieces (§14.5, §14.9), text input (§14.7) and packaging HC for macOS (§14.10). Design §14.1 lists some of these under the adapter; this plan builds only the control part.
 
@@ -18,11 +18,11 @@
 - **Recommended:** with the owner's OK, `git fetch` and branch from the up-to-date `origin/main` (`git worktree add .worktrees/mac-adapter -b feat/mac-adapter origin/main` in Step 1). Then do one pass re-checking the line references cited in this plan and the three hand-kept test lists (`FeaturesMatchCapabilitiesTest`, `ModulesOffSmokeTest`, `SharedContextRulesTest.OWN_CONTEXT`) before Task 1's tests.
 - **Or** stay on local `main` knowingly and rebase onto the current remote before the branch is merged.
 
-**Code map:** `/home/andre/Mac-Media-Center/docs/research/2026-12-06/hc-map/*.md` lists the exact signatures of every existing class named here (webOS adapter, core contracts, `adapters.net`, test fixtures, Setup).
+**Code map:** the Mac Media Center repository's `docs/research/2026-12-06/hc-map/*.md` lists the exact signatures of every existing class named here (webOS adapter, core contracts, `adapters.net`, test fixtures, Setup).
 
 ## Global Constraints
 
-- Follow `/home/andre/shield/AGENTS.md`: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `build:`); stage only the files you changed (`git add <paths>`, never `git add -A`); a change is done when the build is green.
+- Follow `AGENTS.md`: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `build:`); stage only the files you changed (`git add <paths>`, never `git add -A`); a change is done when the build is green.
 - Build and test with the local JDK 25: `./gradlew --no-daemon -q <task>` (verified working on this machine; `scripts/gradle.sh <task>` is the container equivalent). Ignore `[warning][os,container]` lines in the output.
 - A class in `protocols` or `core` is tested with its module's task (`:protocols:test`, `:core:test`); a bare `test --tests` that matches nothing in the app fails.
 - Module: `Module.MAC("mac", false, null)`; property `home-control.mac.enabled`, default `false` in `Module`, `MacProperties` and `application.yaml`.
@@ -32,7 +32,7 @@
 - Client key: a device secret named `device.mac.<keyRef>.client-key`, through `PairingKeys`. Certificate fingerprint: the plain adapter setting `certificateFingerprint` (as `AndroidTvSettings` stores its pin). The adapter settings hold only `keyRef` and `certificateFingerprint`.
 - `adapters.mac.protocol` uses only plain values (strings, numbers, its own records); it may not reference `dev.andre.homecontrol.core` (`ArchitectureTest.protocolPackagesStandAlone`). Mapping between core types and wire strings lives in `adapters.mac`.
 - Protocol package tests live in `protocols/src/test/java/dev/andre/homecontrol/adapters/mac/protocol/`; the shared fake lives in `protocols/src/testFixtures/java/dev/andre/homecontrol/adapters/mac/protocol/`.
-- Fixtures: byte-identical copies of `/home/andre/Mac-Media-Center/docs/protocol/v1/fixtures/*.json` in `protocols/src/testFixtures/resources/fixtures/mac/v1/`, read with `Fixtures.read("mac/v1/<name>")`. The fake answers from these files; tests compare against them.
+- Fixtures: byte-identical copies of the Mac Media Center repository's `docs/protocol/v1/fixtures/*.json` in `protocols/src/testFixtures/resources/fixtures/mac/v1/`, read with `Fixtures.read("mac/v1/<name>")`. The fake answers from these files; tests compare against them.
 - Defaults (`MacProperties`): connect timeout 3 s, request timeout 5 s, pairing timeout 60 s, reconnect initial delay 1 s, reconnect max delay 5 s, liveness interval 15 s.
 - Tests wait with Awaitility, never `Thread.sleep`; sessions take a `MacTimings` record with 50–500 ms intervals in tests; no fixed ports (port 0, `@TempDir`); every test finishes within the 60 s default timeout.
 - Never log or put in an exception message: a client key, or a link (a link's query can carry credentials).
@@ -51,7 +51,7 @@
 ### Task 1: Branch, module switch, device kind and properties
 
 **Files:**
-- Create worktree: `/home/andre/shield/.worktrees/mac-adapter` (branch `feat/mac-adapter`)
+- Create worktree: a worktree `.worktrees/mac-adapter` (branch `feat/mac-adapter`)
 - Create: `docs/superpowers/plans/2026-12-06-hc-mac-adapter.md` (a copy of this plan)
 - Create: `protocols/src/testFixtures/resources/fixtures/mac/v1/*.json` (copies of the 17 fixtures)
 - Modify: `core/src/main/java/dev/andre/homecontrol/core/DeviceKind.java:5`
@@ -69,12 +69,12 @@
 - [ ] **Step 1: Create the worktree and copy the plan and fixtures**
 
 ```bash
-cd /home/andre/shield && git worktree add .worktrees/mac-adapter -b feat/mac-adapter <base>   # origin/main or main, per the prerequisite
+cd <home-control> && git worktree add .worktrees/mac-adapter -b feat/mac-adapter <base>   # origin/main or main, per the prerequisite
 cd .worktrees/mac-adapter
 mkdir -p docs/superpowers/plans protocols/src/testFixtures/resources/fixtures/mac/v1
-cp /home/andre/Mac-Media-Center/docs/superpowers/plans/2026-12-06-hc-mac-adapter.md docs/superpowers/plans/
-cp /home/andre/Mac-Media-Center/docs/protocol/v1/fixtures/*.json protocols/src/testFixtures/resources/fixtures/mac/v1/
-diff -r /home/andre/Mac-Media-Center/docs/protocol/v1/fixtures protocols/src/testFixtures/resources/fixtures/mac/v1
+cp <mac-media-center>/docs/superpowers/plans/2026-12-06-hc-mac-adapter.md docs/superpowers/plans/
+cp <mac-media-center>/docs/protocol/v1/fixtures/*.json protocols/src/testFixtures/resources/fixtures/mac/v1/
+diff -r <mac-media-center>/docs/protocol/v1/fixtures protocols/src/testFixtures/resources/fixtures/mac/v1
 ```
 Expected: `diff` prints nothing.
 
