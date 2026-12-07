@@ -15,6 +15,7 @@ public enum Module {
     UPNP("upnp", true, null),
     SONOS("sonos", true, null),
     BLUETOOTH("bluetooth", false, null),
+    MAC("mac", false, null),
     JELLYFIN("jellyfin", true, null),
     YOUTUBE("youtube", true, null),
     TMDB("tmdb", true, null),
