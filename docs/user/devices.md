@@ -154,6 +154,34 @@ at growing intervals of up to 5 minutes — each retry may put the Allow prompt 
 screen. Only choosing **Deny** on the TV makes a Samsung device **UNPAIRED**. If the prompt keeps
 reappearing, choose Allow once or pair the TV again from **Setup**.
 
+## Mac Media Center (preview)
+
+A Mac connected to the TV and running Mac Media Center is added by its address and paired by
+pressing OK on the Mac's remote. The module is **off by default**; switch it on with
+`HOME_CONTROL_MAC_ENABLED=true`.
+
+- Open **Setup**, open **Add another smart TV by address**, choose **Mac Media Center** as the
+  TV type and enter the Mac's IP address.
+- The Mac asks whether to allow Home Control. Press OK on the Mac's remote; the setup page waits
+  up to 60 seconds and then opens the dashboard for the new device. Declining stores nothing.
+- Reserve the Mac's address in your router (a DHCP reservation). A paired Mac is only ever
+  reached at the address it was paired at; Home Control does not follow it to a new one. If the
+  address changes anyway, forget the old device on **Setup** and pair the Mac at its new address.
+- The Mac listens on port 47800 and is reached over TLS only; a firewall between Home Control
+  and the Mac must allow that port. At pairing Home Control remembers the Mac's certificate and
+  from then on talks only to a Mac that presents the same one. The Mac's pairing key is kept in
+  `data/secrets.json`, like the TVs' keys.
+
+What works: remote keys (d-pad, OK, Back, Home, media keys), links (the Mac decides which app
+opens each one), and the app in front and what is playing (title, position, duration).
+
+Not yet: volume, and Home Control's rows on the TV screen.
+
+**A new Mac identity means pairing again.** When the Mac gets a new identity (Mac Media Center's
+data was deleted, or the Mac was set up again) or forgets this server, the device shows
+**UNPAIRED** and Home Control stops trying to reach it. Pair it again from **Setup** at the same
+address; the device keeps its place.
+
 ## Wi-Fi speakers (DLNA/UPnP and Sonos)
 
 Speakers (and TVs or AV receivers with a DLNA renderer inside) are found over SSDP — UDP 1900
