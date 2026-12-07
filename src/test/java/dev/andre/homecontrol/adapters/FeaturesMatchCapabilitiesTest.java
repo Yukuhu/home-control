@@ -6,6 +6,8 @@ import dev.andre.homecontrol.adapters.bluetooth.BluetoothSpeakerAdapter;
 import dev.andre.homecontrol.adapters.bluetooth.BluetoothSpeakerSession;
 import dev.andre.homecontrol.adapters.cast.CastAdapter;
 import dev.andre.homecontrol.adapters.cast.CastSession;
+import dev.andre.homecontrol.adapters.mac.MacAdapter;
+import dev.andre.homecontrol.adapters.mac.MacSession;
 import dev.andre.homecontrol.adapters.sonos.SonosAdapter;
 import dev.andre.homecontrol.adapters.sonos.SonosSession;
 import dev.andre.homecontrol.adapters.tizen.TizenAdapter;
@@ -53,7 +55,8 @@ class FeaturesMatchCapabilitiesTest {
                 arguments(CastAdapter.class, CastSession.class),
                 arguments(SonosAdapter.class, SonosSession.class),
                 arguments(UpnpAdapter.class, UpnpSession.class),
-                arguments(BluetoothSpeakerAdapter.class, BluetoothSpeakerSession.class));
+                arguments(BluetoothSpeakerAdapter.class, BluetoothSpeakerSession.class),
+                arguments(MacAdapter.class, MacSession.class));
     }
 
     @ParameterizedTest(name = "{1}")
