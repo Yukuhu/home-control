@@ -77,6 +77,7 @@ class SharedContextRulesTest {
             "WebOsEndToEndTest", "TizenEndToEndTest", "SpeakersEndToEndTest", // SSDP on, TV modules off
             "BluetoothSpeakerEndToEndTest", "BluetoothJellyfinEndToEndTest",  // a @Primary fake BlueZ and mpv
             "WorkflowEndToEndTest",           // a recording device adapter
+            "MacEndToEndTest",                // Mac module on
             "TheSportsDbOff", "WorkflowOnlySetupTest");                       // mixed module combinations
 
     private static final DescribedPredicate<JavaClass> A_SPRING_BOOT_TEST = DescribedPredicate.describe(
