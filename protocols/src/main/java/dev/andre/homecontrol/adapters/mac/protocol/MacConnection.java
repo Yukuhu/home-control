@@ -1,0 +1,270 @@
+package dev.andre.homecontrol.adapters.mac.protocol;
+
+import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
+import dev.andre.homecontrol.adapters.net.DeviceUris;
+import dev.andre.homecontrol.adapters.net.PinnedTls;
+import dev.andre.homecontrol.adapters.net.TextWebSocket;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+
+/**
+ * One protocol v1 connection to a Mac Media Center at {@code wss://host:port/hc}. Blocking API with one request at a
+ * time: {@code hello} or {@code pair} once, then {@code ping} from one caller; {@code key} and {@code openLink} only
+ * send. Never call it from a {@link Listener} callback. Frames are never logged: they carry the client key and links.
+ */
+public final class MacConnection implements AutoCloseable {
+
+    public static final String PATH = "/hc";
+
+    /**
+     * Called on the HTTP client's threads (a close found by a failed send is reported on the sender's thread); never
+     * send from inside it. A {@link #close()} from this side is not reported.
+     */
+    public interface Listener {
+        void onState(MacState state);
+
+        void onClosed(String reason);
+    }
+
+    /** What a waiting request reads: an answer from the Mac, or the end of the connection behind its last answer. */
+    private sealed interface Answer {
+        record Received(MacInbound message) implements Answer {
+        }
+
+        record Closed(String reason) implements Answer {
+        }
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(MacConnection.class);
+
+    private final MacOptions options;
+    private final Listener listener;
+    private final BlockingQueue<Answer> answers = new LinkedBlockingQueue<>();
+    private final AtomicLong pingIds = new AtomicLong();
+    // Assigned only inside open(), before the connection is returned; TextWebSocket synchronizes itself.
+    @SuppressWarnings("java:S3077")
+    private volatile TextWebSocket socket;
+    private volatile String closedReason;
+
+    private MacConnection(MacOptions options, Listener listener) {
+        this.options = options;
+        this.listener = listener;
+    }
+
+    /** A certificate other than the pinned one is {@link MacPairingException.Reason#CERTIFICATE_CHANGED}. */
+    public static MacConnection open(HttpClient http, String host, MacOptions options, Listener listener)
+            throws IOException {
+        MacConnection connection = new MacConnection(options, listener);
+        TextWebSocket.Listener frames = new TextWebSocket.Listener() {
+            @Override
+            public void onText(String text) {
+                connection.received(text);
+            }
+
+            @Override
+            public void onClosed(String reason) {
+                connection.closedByTheMac(reason);
+            }
+        };
+        try {
+            connection.socket = TextWebSocket.connect(http, DeviceUris.of("wss", host, options.port(), PATH),
+                    options.connectTimeout(), frames);
+        } catch (IOException e) {
+            if (PinnedTls.isCertificateMismatch(e)) {
+                MacPairingException changed = new MacPairingException(MacPairingException.Reason.CERTIFICATE_CHANGED,
+                        "The Mac at " + host + " presents a different certificate from the one recorded at pairing");
+                changed.initCause(e);
+                throw changed;
+            }
+            throw e;
+        }
+        return connection;
+    }
+
+    /** Connects as a paired client: {@code hello.clientKey()} is required. */
+    public Welcome hello(Hello hello) throws IOException {
+        if (hello.clientKey() == null || hello.clientKey().isBlank()) {
+            throw new IllegalArgumentException("A paired hello carries the client key");
+        }
+        send(MacMessages.hello(hello));
+        MacInbound answer = next(options.requestTimeout(), MacInbound.Pong.class::isInstance);
+        return switch (answer) {
+            case null -> throw new DeviceTimeoutException(
+                    "The Mac did not answer hello " + within(options.requestTimeout()));
+            case MacInbound.WelcomeMessage(Welcome welcome) when welcome.features().contains(Hello.FEATURE_CONTROL) ->
+                    welcome;
+            case MacInbound.WelcomeMessage _ ->
+                    throw new MacProtocolException("The Mac does not offer " + Hello.FEATURE_CONTROL);
+            case MacInbound.Rejected rejected when "unpaired".equals(rejected.reasonCode()) ->
+                    throw new MacPairingException(MacPairingException.Reason.UNPAIRED,
+                            "The Mac no longer knows this Home Control");
+            case MacInbound.Rejected rejected -> throw new MacProtocolException(refusal(rejected));
+            default -> throw unexpected(answer, "hello");
+        };
+    }
+
+    /**
+     * Asks the Mac to pair: {@code hello.clientKey()} must be null. Waits the request timeout for the prompt to open,
+     * then {@code promptTimeout} for the user to answer it.
+     */
+    public Paired pair(Hello hello, Duration promptTimeout) throws IOException {
+        if (hello.clientKey() != null) {
+            throw new IllegalArgumentException("A pairing hello carries no client key");
+        }
+        send(MacMessages.hello(hello));
+        MacInbound answer = next(options.requestTimeout(), MacInbound.Pong.class::isInstance);
+        switch (answer) {
+            case null -> throw new DeviceTimeoutException(
+                    "The Mac did not answer the pairing request " + within(options.requestTimeout()));
+            case MacInbound.PairPrompt _ -> answer = next(promptTimeout, MacInbound.Pong.class::isInstance);
+            case MacInbound.Rejected rejected -> throw pairingRefused(rejected);
+            default -> throw unexpected(answer, "the pairing request");
+        }
+        return switch (answer) {
+            case null -> throw new MacPairingException(MacPairingException.Reason.TIMED_OUT,
+                    "Nobody answered the pairing request on the Mac " + within(promptTimeout));
+            case MacInbound.PairedMessage(Paired paired)
+                    when paired.clientKey() != null && !paired.clientKey().isBlank() -> paired;
+            case MacInbound.PairedMessage _ -> throw new MacProtocolException("The Mac sent no client key");
+            case MacInbound.Rejected rejected -> throw pairingRefused(rejected);
+            default -> throw unexpected(answer, "the pairing prompt");
+        };
+    }
+
+    public void key(String key, String press) throws IOException {
+        send(MacMessages.key(key, press));
+    }
+
+    /** The link is never repeated in an exception or a log: its query may carry credentials. */
+    public void openLink(String uri) throws IOException {
+        send(MacMessages.openLink(uri));
+    }
+
+    /** Fails with {@link DeviceTimeoutException} when the matching {@code pong} does not come in time. */
+    public void ping() throws IOException {
+        long id = pingIds.incrementAndGet();
+        send(MacMessages.ping(id));
+        // Anything but this ping's pong is skipped, a late pong to an earlier ping that timed out included.
+        Predicate<MacInbound> notThisPong =
+                answer -> !(answer instanceof MacInbound.Pong(long answered) && answered == id);
+        if (next(options.requestTimeout(), notThisPong) == null) {
+            throw new DeviceTimeoutException("The Mac did not answer a ping " + within(options.requestTimeout()));
+        }
+    }
+
+    private void send(String text) throws IOException {
+        String closed = closedReason;
+        if (closed != null) {
+            throw new IOException(closed);
+        }
+        socket.send(text);
+    }
+
+    /**
+     * The next answer that {@code skip} does not match, or null when none comes within {@code timeout}. Reaching the
+     * end of the connection fails the request; an answer the Mac sent before closing still comes first.
+     */
+    private MacInbound next(Duration timeout, Predicate<MacInbound> skip) throws IOException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        try {
+            while (true) {
+                Answer answer = answers.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                switch (answer) {
+                    case null -> {
+                        return null;
+                    }
+                    case Answer.Closed(String reason) -> throw new IOException(reason);
+                    case Answer.Received(MacInbound message) when skip.test(message) -> log.debug(
+                            "Skipping a {} from the Mac", message.getClass().getSimpleName());
+                    case Answer.Received(MacInbound message) -> {
+                        return message;
+                    }
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting for the Mac", e);
+        }
+    }
+
+    private void received(String text) {
+        switch (MacMessages.parse(text)) {
+            case MacInbound.StateMessage(MacState state) -> {
+                try {
+                    listener.onState(state);
+                } catch (RuntimeException e) {
+                    log.warn("Applying a Mac state update failed", e);
+                }
+            }
+            case MacInbound.Ignored(String why) -> log.debug("Ignoring a message from the Mac: {}", why);
+            case MacInbound answer -> answers.add(new Answer.Received(answer));
+        }
+    }
+
+    private void closedByTheMac(String reason) {
+        failEverythingWaiting("The Mac closed the connection: " + reason);
+        listener.onClosed(reason);
+    }
+
+    /** Queued behind the answers already received: a {@code rejected} just before a close still reaches its waiter. */
+    private void failEverythingWaiting(String reason) {
+        closedReason = reason;
+        answers.add(new Answer.Closed(reason));
+    }
+
+    private static MacProtocolException pairingRefused(MacInbound.Rejected rejected) {
+        return switch (rejected.reasonCode()) {
+            case "declined" -> new MacPairingException(MacPairingException.Reason.DECLINED,
+                    "Pairing was declined on the Mac");
+            case "timedOut" -> new MacPairingException(MacPairingException.Reason.TIMED_OUT,
+                    "Nobody answered the pairing request on the Mac");
+            case "busy" -> new MacPairingException(MacPairingException.Reason.BUSY,
+                    "The Mac is already showing a pairing request");
+            case null, default -> new MacProtocolException(refusal(rejected));
+        };
+    }
+
+    /** The Mac's own words for an unknown refusal; they are meant for logs and hold no secret. */
+    private static String refusal(MacInbound.Rejected rejected) {
+        if (rejected.reason() != null && !rejected.reason().isBlank()) {
+            return rejected.reason();
+        }
+        return rejected.reasonCode() == null ? "The Mac refused without a reason"
+                : "The Mac refused (" + rejected.reasonCode() + ")";
+    }
+
+    private static MacProtocolException unexpected(MacInbound answer, String request) {
+        return new MacProtocolException("The Mac answered " + request + " with an unexpected "
+                + answer.getClass().getSimpleName());
+    }
+
+    private static String within(Duration timeout) {
+        long seconds = timeout.toSeconds();
+        if (seconds == 0) {
+            return "within " + timeout.toMillis() + " ms";
+        }
+        return "within " + seconds + (seconds == 1 ? " second" : " seconds");
+    }
+
+    /**
+     * Fails a request still waiting at once, then closes the socket. Closing from this side is never reported to the
+     * listener, so a request in flight would otherwise wait out its whole timeout and then fail as unanswered.
+     */
+    @Override
+    public void close() {
+        failEverythingWaiting("The connection to the Mac was closed");
+        TextWebSocket open = socket;
+        if (open != null) {
+            open.close();
+        }
+    }
+}
