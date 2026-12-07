@@ -34,10 +34,21 @@ class ApplicationYamlTest {
     void bluetoothStaysOffInTheProductionFile() throws IOException {
         // Reads the production file directly, unmerged: an override added to the test file must not make
         // this pass vacuously, and exporting HOME_CONTROL_BLUETOOTH_ENABLED must not make it fail.
+        assertThat(productionFile().getProperty("home-control.bluetooth.enabled")).isEqualTo(false);
+    }
+
+    @Test
+    void macStaysOffInTheProductionFile() throws IOException {
+        PropertySource<?> production = productionFile();
+        assertThat(production.getProperty("home-control.mac.enabled")).isEqualTo(false);
+        assertThat(production.getProperty("home-control.mac.port")).isEqualTo(47800);
+    }
+
+    private static PropertySource<?> productionFile() throws IOException {
         List<PropertySource<?>> sources = new YamlPropertySourceLoader()
                 .load("application.yaml", new ClassPathResource("application.yaml"));
         assertThat(sources).hasSize(1);
-        assertThat(sources.getFirst().getProperty("home-control.bluetooth.enabled")).isEqualTo(false);
+        return sources.getFirst();
     }
 
     /**

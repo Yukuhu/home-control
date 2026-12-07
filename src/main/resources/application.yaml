@@ -87,6 +87,20 @@ home-control:
     # Samsung pushes no state: power and the app in front are polled.
     poll-interval: 5s
     wake-grace: 3s
+  mac:
+    # Mac Media Center (preview). Off until the first public MMC release.
+    enabled: false
+    # The MMC's fixed control port (wss, path /hc); the user cannot change it on the Mac.
+    port: 47800
+    connect-timeout: 3s
+    request-timeout: 5s
+    # How long the setup page waits for someone to press OK on the Mac.
+    pairing-timeout: 60s
+    reconnect-initial-delay: 1s
+    # Short, because the Mac cannot call Home Control back after it restarts.
+    reconnect-max-delay: 5s
+    # The MMC is asked for a pong this often; silence means it is gone.
+    liveness-interval: 15s
   upnp:
     # DLNA/UPnP media renderers found over SSDP (needs host networking).
     enabled: true
