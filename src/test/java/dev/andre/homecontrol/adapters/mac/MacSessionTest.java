@@ -385,6 +385,32 @@ class MacSessionTest {
                 .doesNotContain(DeviceStatus.UNPAIRED, DeviceStatus.CONNECTED);
     }
 
+    /**
+     * A Mac that answers but refuses (here: it does not offer control.v1) is retried like an unreachable one, but says
+     * why once per failure streak, so it is not retried silently. The fake answers only the next hello so, and the
+     * listener asks it again as each attempt starts: CONNECTING is published on the loop before the hello is sent.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aMacThatAnswersButRefusesIsRetriedWithOneWarning(CapturedOutput output) {
+        String withoutControl = """
+                {"type":"welcome","protocol":1,"mmc":{"version":"9","name":"M"},"features":[]}""";
+        session(paired(), TIMINGS, state -> {
+            if (state.status() == DeviceStatus.CONNECTING) {
+                mac.welcomeWith(withoutControl);
+            }
+            states.accept(state);
+        }).start();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> mac.connections() >= 3);
+
+        assertThat(states.all()).extracting(DeviceState::status)
+                .doesNotContain(DeviceStatus.UNPAIRED, DeviceStatus.CONNECTED);
+        assertThat(output.getAll().lines().filter(line -> line.contains(
+                "Living Room Mac answered but refused the connection: The Mac does not offer control.v1")))
+                .hasSize(1);
+    }
+
     @Test
     void aMacThatStopsAnsweringPingsIsReconnected() {
         startedWithLivenessCheck();

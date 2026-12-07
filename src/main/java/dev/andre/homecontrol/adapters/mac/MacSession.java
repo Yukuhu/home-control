@@ -4,6 +4,7 @@ import dev.andre.homecontrol.adapters.mac.protocol.Hello;
 import dev.andre.homecontrol.adapters.mac.protocol.MacConnection;
 import dev.andre.homecontrol.adapters.mac.protocol.MacNowPlaying;
 import dev.andre.homecontrol.adapters.mac.protocol.MacPairingException;
+import dev.andre.homecontrol.adapters.mac.protocol.MacProtocolException;
 import dev.andre.homecontrol.adapters.mac.protocol.MacState;
 import dev.andre.homecontrol.adapters.net.PinnedTls;
 import dev.andre.homecontrol.adapters.support.Backoff;
@@ -66,6 +67,9 @@ public class MacSession implements DeviceHandle {
     private HttpClient http; // guarded by clientLock
     private String httpPin; // guarded by clientLock
     private boolean closed; // guarded by clientLock
+
+    /** A refusal was logged at WARN since the last successful connect. Only {@link #connect} uses it, on the loop. */
+    private boolean refusalWarned;
 
     // Package-private, built only by the adapter: eight distinct collaborators, nothing to group.
     @SuppressWarnings("java:S107")
@@ -157,6 +161,7 @@ public class MacSession implements DeviceHandle {
             }
             // Power, app and now playing come only from state messages; the first may already have been applied.
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED));
+            refusalWarned = false;
             return Reconnector.Outcome.CONNECTED;
         } catch (MacPairingException e) {
             // UNPAIRED (hello) or CERTIFICATE_CHANGED (open): connecting again cannot help.
@@ -164,6 +169,18 @@ public class MacSession implements DeviceHandle {
             log.warn("{} cannot be controlled: {}; pair it again on the setup page", device.name(), e.getMessage());
             publisher.publish(DeviceState.unpaired());
             return Reconnector.Outcome.STOP;
+        } catch (MacProtocolException e) {
+            // The Mac answered and refused, or broke the protocol: retried, but said once per streak, not silently.
+            // The message holds no key or link.
+            closeQuietly(opened);
+            if (refusalWarned) {
+                log.debug("Could not connect to {}: {}", device.name(), e.getMessage());
+            } else {
+                log.warn("{} answered but refused the connection: {}; still retrying", device.name(), e.getMessage());
+                refusalWarned = true;
+            }
+            publisher.update(MacSession::disconnected);
+            return Reconnector.Outcome.RETRY;
         } catch (IOException e) {
             closeQuietly(opened);
             log.debug("Could not connect to {}: {}", device.name(), e.getMessage());
