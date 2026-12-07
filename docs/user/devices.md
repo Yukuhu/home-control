@@ -156,6 +156,9 @@ reappearing, choose Allow once or pair the TV again from **Setup**.
 
 ## Mac Media Center (preview)
 
+Mac Media Center itself is not released yet. This section is for testing with a development
+build; the module stays off by default until the Mac app's first public release.
+
 A Mac connected to the TV and running Mac Media Center is added by its address and paired by
 pressing OK on the Mac's remote. The module is **off by default**; switch it on with
 `HOME_CONTROL_MAC_ENABLED=true`.
@@ -172,15 +175,18 @@ pressing OK on the Mac's remote. The module is **off by default**; switch it on 
   from then on talks only to a Mac that presents the same one. The Mac's pairing key is kept in
   `data/secrets.json`, like the TVs' keys.
 
-What works: remote keys (d-pad, OK, Back, Home, media keys), links (the Mac decides which app
-opens each one), and the app in front and what is playing (title, position, duration).
+What Home Control supports: remote keys (d-pad, OK, Back, Home, media keys), links (the Mac
+decides which app opens each one), and the app in front and what is playing (title, position,
+duration).
 
 Not yet: volume, and Home Control's rows on the TV screen.
 
 **A new Mac identity means pairing again.** When the Mac gets a new identity (Mac Media Center's
 data was deleted, or the Mac was set up again) or forgets this server, the device shows
 **UNPAIRED** and Home Control stops trying to reach it. Pair it again from **Setup** at the same
-address; the device keeps its place.
+address; the device keeps its place. The Mac's pairing prompt shows the address of the server
+asking to pair: if you did not reset or reinstall Mac Media Center, check that it is Home
+Control's address before pressing OK.
 
 ## Wi-Fi speakers (DLNA/UPnP and Sonos)
 
