@@ -90,6 +90,22 @@ class MacMessagesTest {
     }
 
     @Test
+    void aHugeIntegerReadsAsNullAndKeepsTheRestOfTheState() {
+        assertThat(MacMessages.parse("{\"type\":\"state\",\"currentApp\":\"youtube\",\"power\":\"on\","
+                + "\"nowPlaying\":{\"state\":\"playing\",\"position\":1" + "0".repeat(400) + ",\"duration\":5}}"))
+                .isEqualTo(new MacInbound.StateMessage(new MacState("youtube", true,
+                        new MacNowPlaying(null, "playing", null, 5.0))));
+    }
+
+    @Test
+    void aPongIdIsAWholeNumberThatFits() {
+        assertThat(MacMessages.parse("{\"type\":\"pong\",\"id\":99999999999999999999}"))
+                .isInstanceOf(MacInbound.Ignored.class);
+        assertThat(MacMessages.parse("{\"type\":\"pong\",\"id\":7.0}")).isEqualTo(new MacInbound.Pong(7));
+        assertThat(MacMessages.parse("{\"type\":\"pong\",\"id\":7.5}")).isInstanceOf(MacInbound.Ignored.class);
+    }
+
+    @Test
     void unknownTypesAndGarbageAreIgnored() throws IOException {
         assertThat(MacMessages.parse(fixture("unknown-type.json"))).isInstanceOf(MacInbound.Ignored.class);
         assertThat(MacMessages.parse("not json")).isInstanceOf(MacInbound.Ignored.class);
