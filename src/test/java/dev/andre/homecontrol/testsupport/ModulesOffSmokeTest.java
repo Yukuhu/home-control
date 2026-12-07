@@ -5,6 +5,7 @@ import dev.andre.homecontrol.adapters.androidtv.PairingService;
 import dev.andre.homecontrol.adapters.androidtv.CertificateStore;
 import dev.andre.homecontrol.adapters.bluetooth.BluetoothSpeakerAdapter;
 import dev.andre.homecontrol.adapters.cast.CastAdapter;
+import dev.andre.homecontrol.adapters.mac.MacAdapter;
 import dev.andre.homecontrol.adapters.sonos.SonosAdapter;
 import dev.andre.homecontrol.adapters.tizen.TizenAdapter;
 import dev.andre.homecontrol.adapters.upnp.UpnpAdapter;
@@ -30,7 +31,7 @@ class ModulesOffSmokeTest extends ModulesOffTest {
                 YouTubeSetupService.class, TmdbContentSource.class, PinnedShortcuts.class, SportsContentSource.class,
                 WorkflowStore.class, CastAdapter.class,
                 WebOsAdapter.class, TizenAdapter.class, UpnpAdapter.class, SonosAdapter.class,
-                BluetoothSpeakerAdapter.class))
+                BluetoothSpeakerAdapter.class, MacAdapter.class))
                 .isNotEmpty()
                 .allSatisfy(type -> assertThat(context.getBeanNamesForType(type)).as(type.getSimpleName()).isEmpty());
     }
