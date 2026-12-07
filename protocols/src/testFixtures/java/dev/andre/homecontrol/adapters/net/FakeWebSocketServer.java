@@ -122,7 +122,12 @@ public final class FakeWebSocketServer implements AutoCloseable {
     }
 
     public static FakeWebSocketServer tls(Handler handler) throws IOException {
-        return new FakeWebSocketServer(TestTls.serverContext("fake-tv.invalid").getServerSocketFactory(), handler, true);
+        return tls(handler, "fake-tv.invalid");
+    }
+
+    /** As {@link #tls(Handler)}, presenting a self-signed certificate for {@code CN=<commonName>}. */
+    public static FakeWebSocketServer tls(Handler handler, String commonName) throws IOException {
+        return new FakeWebSocketServer(TestTls.serverContext(commonName).getServerSocketFactory(), handler, true);
     }
 
     private FakeWebSocketServer(ServerSocketFactory factory, Handler handler, boolean tls) throws IOException {

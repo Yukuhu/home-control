@@ -17,6 +17,7 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -29,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class TestTls {
 
-    private static final Map<String, KeyManager[]> KEYS = new ConcurrentHashMap<>();
+    private static final Map<String, Identity> KEYS = new ConcurrentHashMap<>();
 
     private TestTls() {
     }
@@ -38,21 +39,33 @@ public final class TestTls {
     public static SSLContext serverContext(String commonName) {
         try {
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(KEYS.computeIfAbsent(commonName, TestTls::selfSigned), null, new SecureRandom());
+            context.init(identity(commonName).keyManagers(), null, new SecureRandom());
             return context;
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Could not build a TLS context for " + commonName, e);
         }
     }
 
-    private static KeyManager[] selfSigned(String commonName) {
+    /** The certificate {@link #serverContext(String)} presents for that common name. */
+    public static X509Certificate certificate(String commonName) {
+        return identity(commonName).certificate();
+    }
+
+    private static Identity identity(String commonName) {
+        return KEYS.computeIfAbsent(commonName, TestTls::selfSigned);
+    }
+
+    private record Identity(KeyManager[] keyManagers, X509Certificate certificate) {
+    }
+
+    private static Identity selfSigned(String commonName) {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048, new SecureRandom());
             KeyPair keys = generator.generateKeyPair();
             X500Name subject = new X500Name("CN=" + commonName);
             Instant now = Instant.now();
-            Certificate certificate = new JcaX509CertificateConverter().getCertificate(
+            X509Certificate certificate = new JcaX509CertificateConverter().getCertificate(
                     new JcaX509v3CertificateBuilder(subject, new BigInteger(64, new SecureRandom()),
                             Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))),
                             subject, keys.getPublic())
@@ -63,7 +76,7 @@ public final class TestTls {
             store.setKeyEntry("server", keys.getPrivate(), password, new Certificate[]{certificate});
             KeyManagerFactory factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             factory.init(store, password);
-            return factory.getKeyManagers();
+            return new Identity(factory.getKeyManagers(), certificate);
         } catch (GeneralSecurityException | OperatorCreationException | IOException e) {
             throw new IllegalStateException("Could not build a certificate for " + commonName, e);
         }

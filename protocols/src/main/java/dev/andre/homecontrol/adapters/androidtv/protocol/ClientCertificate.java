@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.androidtv.protocol;
 
+import dev.andre.homecontrol.adapters.net.PinnedTls;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
@@ -9,12 +10,10 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 
 /** A self-signed RSA identity. Once paired, this certificate IS the credential. */
 public record ClientCertificate(KeyPair keyPair, X509Certificate certificate) {
@@ -53,11 +52,6 @@ public record ClientCertificate(KeyPair keyPair, X509Certificate certificate) {
 
     /** SHA-256 of the encoded certificate as uppercase hex; how a device is pinned. */
     public static String fingerprintOf(X509Certificate certificate) {
-        try {
-            return HexFormat.of().withUpperCase().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
-        } catch (Exception e) {
-            throw new IllegalStateException("Could not fingerprint the certificate", e);
-        }
+        return PinnedTls.fingerprintOf(certificate);
     }
 }
