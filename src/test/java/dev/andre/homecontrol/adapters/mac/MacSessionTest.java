@@ -314,30 +314,46 @@ class MacSessionTest {
 
         awaitStatus(DeviceStatus.UNPAIRED);
 
-        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).until(() -> mac.connections() == 0);
-        assertThat(output.getAll()).contains("pair it again on the setup page");
+        // A refused certificate never completes a handshake, so the fake counts no connection either way: one attempt,
+        // one warning and no more show that the session stopped.
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2))
+                .until(() -> attempts() == 1 && pairAgainWarnings(output) == 1 && mac.connections() == 0);
         var home = new Action.PressKey(RemoteKey.HOME);
         assertThatThrownBy(() -> session.execute(home))
                 .isInstanceOf(DeviceOfflineException.class)
                 .hasMessage("Living Room Mac must be paired again before it can be controlled");
     }
 
+    /** Without a usable pairing each try publishes the same UNPAIRED state, so only the warning counts the tries. */
     @Test
-    void aMalformedPinIsUnpaired() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void aMalformedPinIsUnpaired(CapturedOutput output) {
         session(Map.of("clientKey", FakeMacServer.CLIENT_KEY, "certificateFingerprint", "abc"), TIMINGS).start();
 
         awaitStatus(DeviceStatus.UNPAIRED);
 
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).until(() -> mac.connections() == 0);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2))
+                .until(() -> pairAgainWarnings(output) == 1 && mac.connections() == 0);
     }
 
     @Test
-    void withoutAKeyOrPinItNeverConnects() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void withoutAKeyOrPinItNeverConnects(CapturedOutput output) {
         session(Map.of(), TIMINGS).start();
 
         awaitStatus(DeviceStatus.UNPAIRED);
 
-        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).until(() -> mac.connections() == 0);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2))
+                .until(() -> pairAgainWarnings(output) == 1 && mac.connections() == 0);
+    }
+
+    /** Connection attempts so far: each one publishes CONNECTING. */
+    private long attempts() {
+        return states.all().stream().filter(state -> state.status() == DeviceStatus.CONNECTING).count();
+    }
+
+    private static long pairAgainWarnings(CapturedOutput output) {
+        return output.getAll().lines().filter(line -> line.contains("pair it again on the setup page")).count();
     }
 
     @Test
