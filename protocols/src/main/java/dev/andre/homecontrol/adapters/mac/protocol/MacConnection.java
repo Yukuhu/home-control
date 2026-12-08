@@ -79,6 +79,8 @@ public final class MacConnection implements AutoCloseable {
             connection.socket = TextWebSocket.connect(http, DeviceUris.of("wss", host, options.port(), PATH),
                     options.connectTimeout(), frames);
         } catch (IOException e) {
+            // No socket is open yet; a connection that is not handed to the caller is closed all the same.
+            connection.close();
             if (PinnedTls.isCertificateMismatch(e)) {
                 MacPairingException changed = new MacPairingException(MacPairingException.Reason.CERTIFICATE_CHANGED,
                         "The Mac at " + host + " presents a different certificate from the one recorded at pairing");

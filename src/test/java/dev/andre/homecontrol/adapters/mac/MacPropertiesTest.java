@@ -21,8 +21,15 @@ class MacPropertiesTest {
 
     @Test
     void aMaxDelayBelowTheInitialDelayIsRefused() {
-        assertThatThrownBy(() -> new MacProperties(false, 47800, Duration.ofSeconds(3), Duration.ofSeconds(5),
-                Duration.ofSeconds(60), Duration.ofSeconds(2), Duration.ofSeconds(1), Duration.ofSeconds(15)))
+        Duration connectTimeout = Duration.ofSeconds(3);
+        Duration requestTimeout = Duration.ofSeconds(5);
+        Duration pairingTimeout = Duration.ofSeconds(60);
+        Duration initialDelay = Duration.ofSeconds(2);
+        Duration maxDelay = Duration.ofSeconds(1);
+        Duration livenessInterval = Duration.ofSeconds(15);
+
+        assertThatThrownBy(() -> new MacProperties(false, 47800, connectTimeout, requestTimeout, pairingTimeout,
+                initialDelay, maxDelay, livenessInterval))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reconnect-max-delay");
     }

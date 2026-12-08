@@ -61,7 +61,7 @@ final class MacMessages {
         JsonNode root;
         try {
             root = JSON.readTree(text);
-        } catch (JacksonException e) {
+        } catch (JacksonException _) {
             return new MacInbound.Ignored("not JSON");
         }
         if (root == null || !root.isObject()) {
@@ -72,13 +72,13 @@ final class MacMessages {
             return new MacInbound.Ignored("no type");
         }
         try {
-            return read(type.asString(), root, text);
-        } catch (JacksonException e) {
+            return read(type.asString(), root);
+        } catch (JacksonException _) {
             return new MacInbound.Ignored("unreadable");
         }
     }
 
-    private static MacInbound read(String type, JsonNode root, String text) {
+    private static MacInbound read(String type, JsonNode root) {
         return switch (type) {
             case "pairPrompt" -> new MacInbound.PairPrompt(text(root, "name"));
             case "paired" -> new MacInbound.PairedMessage(new Paired(text(root, "clientKey"), text(root, "name")));
