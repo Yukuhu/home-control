@@ -36,8 +36,10 @@ Control pings on an interval and reconnects when the Mac stops answering.
 The `mac` module is off by default until the first public MMC release. Then protocol v1 is frozen, and each
 version stays compatible with the previous one (N and N-1).
 
-The source of truth for the wire format and its fixtures is the MMC repository's `docs/protocol/v1`. Home Control
-keeps byte-identical copies of the fixtures for its tests.
+The source of truth for the wire format and its fixtures is
+[`docs/protocol/v1`](https://github.com/Yukuhu/Mac-Media-Center/tree/main/docs/protocol/v1) in the
+[Mac Media Center repository](https://github.com/Yukuhu/Mac-Media-Center). Home Control keeps byte-identical copies of
+the fixtures for its tests.
 
 ## Consequences
 

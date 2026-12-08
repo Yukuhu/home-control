@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 25, Spring Boot 4.1.1, Jackson 3 (`tools.jackson.*`), JDK `java.net.http` WebSocket via `adapters.net.TextWebSocket`, JUnit 5, AssertJ, Awaitility, Mockito (app tests only).
 
-**Spec:** the Mac Media Center repository's `docs/superpowers/specs/2026-12-06-mac-media-center-design.md` (§9.3, §13, §14.1, §15, §21) and the wire format in its `docs/protocol/v1/README.md` with its fixtures in `docs/protocol/v1/fixtures/`.
+**Spec:** the [Mac Media Center repository](https://github.com/Yukuhu/Mac-Media-Center)'s `docs/superpowers/specs/2026-12-06-mac-media-center-design.md` (§9.3, §13, §14.1, §15, §21) and the wire format in its `docs/protocol/v1/README.md` with its fixtures in `docs/protocol/v1/fixtures/`.
 
 **Repository and branch:** Home Control (this repository), in a new worktree `.worktrees/mac-adapter` on branch `feat/mac-adapter`. All paths below are relative to that worktree. **Do not push, merge or open a pull request**: every `feat:` merged to `main` publishes a release to every HC user; the owner decides when.
 
@@ -18,7 +18,7 @@
 - **Recommended:** with the owner's OK, `git fetch` and branch from the up-to-date `origin/main` (`git worktree add .worktrees/mac-adapter -b feat/mac-adapter origin/main` in Step 1). Then do one pass re-checking the line references cited in this plan and the three hand-kept test lists (`FeaturesMatchCapabilitiesTest`, `ModulesOffSmokeTest`, `SharedContextRulesTest.OWN_CONTEXT`) before Task 1's tests.
 - **Or** stay on local `main` knowingly and rebase onto the current remote before the branch is merged.
 
-**Code map:** the Mac Media Center repository's `docs/research/2026-12-06/hc-map/*.md` lists the exact signatures of every existing class named here (webOS adapter, core contracts, `adapters.net`, test fixtures, Setup).
+**Code map:** a map of the exact signatures of every existing class named here (webOS adapter, core contracts, `adapters.net`, test fixtures, Setup), taken at `0ddaa8cd`, was used while writing this plan; it was a working note and is not published.
 
 ## Global Constraints
 
