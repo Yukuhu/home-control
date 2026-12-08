@@ -81,7 +81,7 @@ class PinnedTlsTest {
         assertThat(capturing.lastFingerprint()).isEmpty();
 
         try (FakeWebSocketServer server = FakeWebSocketServer.tls(FakeWebSocketServer.Connection::send, "mac-b.invalid");
-             TextWebSocket _ = TextWebSocket.connect(capturing.httpClient(),
+             var _ = TextWebSocket.connect(capturing.httpClient(),
                      URI.create(server.url("/")), TIMEOUT, listener)) {
             assertThat(capturing.lastFingerprint())
                     .contains(PinnedTls.fingerprintOf(TestTls.certificate("mac-b.invalid")));
