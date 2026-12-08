@@ -8,6 +8,7 @@ import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.PromptPairingResult;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.Fixtures;
 import dev.andre.homecontrol.testsupport.InMemoryDeviceSecrets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -220,6 +221,18 @@ class MacPairingTest {
 
         assertThat(result).isEqualTo(
                 new PromptPairingResult.Failed("The Mac refused the pairing: The Mac sent no client key; try again"));
+        nothingWasStored();
+    }
+
+    /** The Mac could not save the new pairing: no key was kept on the Mac, so none is stored here either. */
+    @Test
+    void aPairingTheMacCouldNotSaveSaysSo() throws IOException {
+        mac.pairWith(Fixtures.read("mac/v1/rejected-failed.json"));
+
+        PromptPairingResult result = pairing().pair("127.0.0.1", "Living Room Mac");
+
+        assertThat(result).isEqualTo(new PromptPairingResult.Failed(
+                "The Mac refused the pairing: The Mac could not save the pairing; try again"));
         nothingWasStored();
     }
 
