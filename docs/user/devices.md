@@ -156,7 +156,8 @@ reappearing, choose Allow once or pair the TV again from **Setup**.
 
 ## Mac Media Center (preview)
 
-Mac Media Center itself is not released yet. This section is for testing with a development
+Mac Media Center itself is not released yet: [its repository](https://github.com/Yukuhu/Mac-Media-Center)
+holds the protocol core and a command-line simulator, but no Mac app. This section is for testing with a development
 build; the module stays off by default until the Mac app's first public release.
 
 A Mac connected to the TV and running Mac Media Center is added by its address and paired by
