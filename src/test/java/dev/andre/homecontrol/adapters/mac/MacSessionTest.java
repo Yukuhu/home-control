@@ -39,7 +39,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -273,11 +272,11 @@ class MacSessionTest {
         Throwable whileDisconnected = catchThrowable(() -> session.execute(link));
 
         assertThat(whenTheSendFails).isInstanceOf(DeviceOfflineException.class)
-                .hasMessage("Living Room Mac could not be reached to open a link");
+                .hasMessage("Living Room Mac could not be reached to open a link")
+                .hasMessageNotContainingAny("s3cret", "x.invalid");
         assertThat(whileDisconnected).isInstanceOf(DeviceOfflineException.class)
-                .hasMessage("Living Room Mac is not connected");
-        assertThat(Stream.of(whenTheSendFails, whileDisconnected).map(Throwable::getMessage))
-                .allSatisfy(message -> assertThat(message).doesNotContain("s3cret").doesNotContain("x.invalid"));
+                .hasMessage("Living Room Mac is not connected")
+                .hasMessageNotContainingAny("s3cret", "x.invalid");
         assertThat(output.getAll()).doesNotContain("s3cret").doesNotContain("x.invalid");
     }
 
