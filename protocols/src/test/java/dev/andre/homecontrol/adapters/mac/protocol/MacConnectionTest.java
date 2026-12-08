@@ -325,6 +325,18 @@ class MacConnectionTest {
         assertThatThrownBy(() -> control.hello(PAIRED)).isExactlyInstanceOf(MacProtocolException.class);
     }
 
+    /** A Mac with a Home Control already connected refuses the second: a protocol error, not an unpairing. */
+    @Test
+    void aSecondHomeControlIsRefusedAsInUse() throws IOException {
+        mac.welcomeWith(fixture("rejected-in-use.json"));
+        MacConnection connection = open();
+
+        assertThatThrownBy(() -> connection.hello(PAIRED))
+                .isExactlyInstanceOf(MacProtocolException.class)
+                .isNotInstanceOf(MacPairingException.class)
+                .hasMessage("Another Home Control is connected to this Mac");
+    }
+
     @Test
     void anAnswerOfTheWrongKindIsAProtocolError() throws IOException {
         mac.welcomeWith(fixture("pair-prompt.json"));
