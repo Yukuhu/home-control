@@ -3,6 +3,8 @@ package dev.andre.homecontrol.sources.youtube;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
+import dev.andre.homecontrol.core.playback.ContentItem;
+import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.junit.jupiter.api.AfterEach;
@@ -269,5 +271,20 @@ class YouTubeContentSourceTest {
                 .isInstanceOf(YouTubeException.class)
                 .extracting(e -> ((YouTubeException) e).kind())
                 .isEqualTo(ContentSourceException.Kind.QUOTA_EXHAUSTED);
+    }
+
+    @Test
+    void aDeviceFetchesAThumbnailFromTheImageHostAsTheThumbnailControllerDoes() {
+        ContentItem video = new ContentItem("abcDEF12345", YouTubeVideo.SOURCE_ID, ContentKind.VIDEO, "A video", null,
+                URI.create("/sources/youtube/thumbnails/abcDEF12345"), List.of());
+        ContentItem oddId = new ContentItem("x", YouTubeVideo.SOURCE_ID, ContentKind.VIDEO, "A video", null,
+                URI.create("/sources/youtube/thumbnails/not-an-id"), List.of());
+        ContentItem absolute = new ContentItem("x", YouTubeVideo.SOURCE_ID, ContentKind.VIDEO, "A video", null,
+                URI.create("https://img.example.org/1.jpg"), List.of());
+
+        assertThat(source.deviceArtwork(video)).contains(URI.create(
+                fake.properties().thumbnailBaseUrl() + "/vi/abcDEF12345/mqdefault.jpg"));
+        assertThat(source.deviceArtwork(oddId)).isEmpty();
+        assertThat(source.deviceArtwork(absolute)).contains(URI.create("https://img.example.org/1.jpg"));
     }
 }

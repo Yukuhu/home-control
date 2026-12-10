@@ -32,4 +32,12 @@ class JellyfinPlayableTest {
         assertThat(new JellyfinPlayable.Vlc("item-1").kindLabel())
                 .isEqualTo("Open in VLC (from beginning; no Jellyfin progress tracking)");
     }
+
+    @Test
+    void fromTheStartIsTheSameItemWithoutItsResumePoint() {
+        assertThat(new JellyfinPlayable.Item("srv", "item-1", 600).fromStart())
+                .isEqualTo(new JellyfinPlayable.Item("srv", "item-1", 0));
+        JellyfinPlayable.Item fresh = new JellyfinPlayable.Item("srv", "item-1", 0);
+        assertThat(fresh.fromStart()).isSameAs(fresh);
+    }
 }
