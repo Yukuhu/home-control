@@ -1,8 +1,10 @@
 package dev.andre.homecontrol.core.content;
 
 import dev.andre.homecontrol.core.playback.ContentItem;
+import dev.andre.homecontrol.core.playback.ContentKind;
 import org.junit.jupiter.api.Test;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -58,5 +60,21 @@ class ContentSourceTest {
     @Test
     void railsStayFreshForFifteenMinutesByDefault() {
         assertThat(plain.defaultRefreshInterval()).isEqualTo(Duration.ofMinutes(15));
+    }
+
+    @Test
+    void aDeviceGetsOnlyAbsoluteWebArtworkAndNoBackdropByDefault() {
+        assertThat(plain.deviceArtwork(withArtwork("https://img.example.org/1.jpg")))
+                .contains(URI.create("https://img.example.org/1.jpg"));
+        assertThat(plain.deviceArtwork(withArtwork("http://img.example.org/1.jpg"))).isPresent();
+        assertThat(plain.deviceArtwork(withArtwork("/sources/plain/images/1"))).isEmpty();
+        assertThat(plain.deviceArtwork(withArtwork("file:///tmp/1.jpg"))).isEmpty();
+        assertThat(plain.deviceArtwork(withArtwork(null))).isEmpty();
+        assertThat(plain.deviceBackdrop(withArtwork("https://img.example.org/1.jpg"))).isEmpty();
+    }
+
+    private static ContentItem withArtwork(String artwork) {
+        return new ContentItem("1", "plain", ContentKind.MOVIE, "Title", null,
+                artwork == null ? null : URI.create(artwork), List.of());
     }
 }
