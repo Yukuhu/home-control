@@ -209,6 +209,14 @@ class ArchitectureTest {
             .because("adapters speak device protocols and nothing else");
 
     @ArchTest
+    static final ArchRule adaptersReachContentAndPlaybackThroughCorePorts = noClasses()
+            .that().resideInAPackage("dev.andre.homecontrol.adapters..")
+            .should().dependOnClassesThat().resideInAnyPackage("dev.andre.homecontrol.content..",
+                    "dev.andre.homecontrol.playback..")
+            .because("a device that asks for rows or plays (the Mac) goes through the ports in core, "
+                    + "never through the app's caches and services (ADR 0010)");
+
+    @ArchTest
     static final ArchRule webDoesNotDependOnAdapters = noClasses()
             .that().resideInAPackage("dev.andre.homecontrol.web..")
             .should().dependOnClassesThat().resideInAPackage("dev.andre.homecontrol.adapters..")
