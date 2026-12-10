@@ -2,6 +2,7 @@ package dev.andre.homecontrol.core.content;
 
 import dev.andre.homecontrol.core.playback.ContentItem;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -50,6 +51,22 @@ public interface ContentSource {
 
     /** A short note next to the on-demand search button, e.g. "17 of 20 YouTube searches left today". */
     default Optional<String> searchNote() {
+        return Optional.empty();
+    }
+
+    /**
+     * The item's artwork as a device on the network fetches it itself, never through this application (whose paths
+     * sit behind its login): by default an absolute {@code http} or {@code https} artwork, else none (ADR 0010).
+     */
+    default Optional<URI> deviceArtwork(ContentItem item) {
+        URI artwork = item.artwork();
+        return artwork != null && artwork.isAbsolute() && artwork.getHost() != null
+                && ("http".equalsIgnoreCase(artwork.getScheme()) || "https".equalsIgnoreCase(artwork.getScheme()))
+                ? Optional.of(artwork) : Optional.empty();
+    }
+
+    /** A wider picture of the item for a device to show behind it, fetched as {@link #deviceArtwork}; none by default. */
+    default Optional<URI> deviceBackdrop(ContentItem item) {
         return Optional.empty();
     }
 
