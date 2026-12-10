@@ -19,6 +19,12 @@ public sealed interface JellyfinPlayable extends SourceRef {
         public String unroutableReason() {
             return "Jellyfin is switched off on this server";
         }
+
+        /** The same item without its resume point. */
+        @Override
+        public Item fromStart() {
+            return resumeTicks == 0 ? this : new Item(serverId, itemId, 0);
+        }
     }
 
     /** An open, controllable Jellyfin app on the device (spec §5.3 rung 1). Created at play time by a resolver. */

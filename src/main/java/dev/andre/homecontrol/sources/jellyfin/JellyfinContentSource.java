@@ -5,7 +5,9 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
+import dev.andre.homecontrol.core.playback.ContentKind;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -53,6 +55,45 @@ public class JellyfinContentSource implements ContentSource {
     @Override
     public boolean available() {
         return setup.connection().isPresent();
+    }
+
+    /**
+     * The item's artwork from the device-facing server address, where a device fetches it anonymously as the Cast and
+     * stream paths do (ADR 0010), in place of this application's proxied path.
+     */
+    @Override
+    public Optional<URI> deviceArtwork(ContentItem item) {
+        URI artwork = item.artwork();
+        if (artwork == null || artwork.isAbsolute() || artwork.getRawPath() == null
+                || !artwork.getRawPath().startsWith(JellyfinItemMapper.IMAGE_PATH)) {
+            return Optional.empty();
+        }
+        // "<id>/Primary": the proxy's own shape, made from a checked Jellyfin id.
+        String[] parts = artwork.getRawPath().substring(JellyfinItemMapper.IMAGE_PATH.length()).split("/", -1);
+        if (parts.length != 2 || !"Primary".equals(parts[1])) {
+            return Optional.empty();
+        }
+        String query = artwork.getRawQuery() == null ? "" : "?" + artwork.getRawQuery();
+        return deviceImage(parts[0] + "/Images/Primary" + query);
+    }
+
+    /** A film's backdrop, from the same address; episodes and music have none of their own. */
+    @Override
+    public Optional<URI> deviceBackdrop(ContentItem item) {
+        if (item.kind() != ContentKind.MOVIE) {
+            return Optional.empty();
+        }
+        try {
+            JellyfinClient.id(item.id());
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
+        return deviceImage(item.id() + "/Images/Backdrop");
+    }
+
+    private Optional<URI> deviceImage(String path) {
+        return setup.settings().map(JellyfinSettings::deviceServerUrl)
+                .map(base -> URI.create(base.toString().replaceAll("/+$", "") + "/Items/" + path));
     }
 
     @Override

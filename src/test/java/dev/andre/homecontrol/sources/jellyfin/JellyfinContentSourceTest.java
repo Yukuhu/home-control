@@ -4,10 +4,12 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
+import dev.andre.homecontrol.core.playback.ContentKind;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -231,5 +233,52 @@ class JellyfinContentSourceTest {
                 .isInstanceOf(JellyfinException.class).hasMessage("Jellyfin is not connected");
         assertThatThrownBy(() -> source.search("bunny", 10))
                 .isInstanceOf(JellyfinException.class).hasMessage("Jellyfin is not connected");
+    }
+
+    private void deviceFacingAt(String deviceServerUrl) {
+        given(setup.settings()).willReturn(Optional.of(new JellyfinSettings(URI.create("http://internal:8096"),
+                URI.create(deviceServerUrl), "server", "nas", "10.11.2", "user-1", "user",
+                JellyfinSettings.AuthMode.API_KEY, "hc", "F007D354", Map.of())));
+    }
+
+    private static ContentItem withArtwork(String id, ContentKind kind, String artwork) {
+        return new ContentItem(id, "jellyfin", kind, "Title", null, artwork == null ? null : URI.create(artwork),
+                List.of());
+    }
+
+    @Test
+    void aDeviceFetchesArtworkFromTheDeviceFacingAddressNotThroughThisApplication() {
+        deviceFacingAt("https://nas.lan/jellyfin/");
+        String id = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+        assertThat(source.deviceArtwork(withArtwork(id, ContentKind.EPISODE,
+                JellyfinItemMapper.IMAGE_PATH + id + "/Primary?tag=abc%2B1")))
+                .contains(URI.create("https://nas.lan/jellyfin/Items/" + id + "/Images/Primary?tag=abc%2B1"));
+        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.MOVIE, null)))
+                .contains(URI.create("https://nas.lan/jellyfin/Items/" + id + "/Images/Backdrop"));
+    }
+
+    @Test
+    void onlyTheProxysOwnShapeIsTurnedIntoADeviceAddress() {
+        deviceFacingAt("http://nas.lan:8096");
+        String id = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+        assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE, null))).isEmpty();
+        assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE, "/elsewhere/" + id + "/Primary"))).isEmpty();
+        assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE,
+                JellyfinItemMapper.IMAGE_PATH + id + "/Thumb"))).isEmpty();
+        assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE, "https://cdn.example.org/1.jpg"))).isEmpty();
+        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.EPISODE, null))).as("episodes have none").isEmpty();
+        assertThat(source.deviceBackdrop(withArtwork("../x", ContentKind.MOVIE, null))).isEmpty();
+    }
+
+    @Test
+    void withoutSettingsThereIsNoDeviceAddress() {
+        given(setup.settings()).willReturn(Optional.empty());
+        String id = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+        assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE,
+                JellyfinItemMapper.IMAGE_PATH + id + "/Primary"))).isEmpty();
+        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.MOVIE, null))).isEmpty();
     }
 }

@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import tools.jackson.databind.JsonNode;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
@@ -25,6 +26,9 @@ public class YouTubeContentSource implements ContentSource {
             new RailDescriptor(YouTubeVideo.SOURCE_ID, SUBSCRIPTIONS, "New from your subscriptions");
     private static final RailDescriptor WATCH_LATER_RAIL =
             new RailDescriptor(YouTubeVideo.SOURCE_ID, WATCH_LATER, "Watch Later");
+
+    /** This application's thumbnail path ({@link YouTubeThumbnailController}). */
+    private static final String THUMBNAIL_PATH = "/sources/youtube/thumbnails/";
 
     private final YouTubeSetupService setup;
     private final SubscriptionsFeed feed;
@@ -50,6 +54,22 @@ public class YouTubeContentSource implements ContentSource {
         this.known = known;
         this.properties = properties;
         this.clock = clock;
+    }
+
+    /** The video's thumbnail from YouTube's own image host, as this application's proxy fetches it (ADR 0010). */
+    @Override
+    public Optional<URI> deviceArtwork(ContentItem item) {
+        URI artwork = item.artwork();
+        if (artwork == null || artwork.isAbsolute() || artwork.getRawPath() == null
+                || !artwork.getRawPath().startsWith(THUMBNAIL_PATH)) {
+            return ContentSource.super.deviceArtwork(item);
+        }
+        String id = artwork.getRawPath().substring(THUMBNAIL_PATH.length());
+        if (!YouTubeVideo.validId(id)) {
+            return Optional.empty();
+        }
+        // The address the thumbnail controller fetches for this application's own pages.
+        return Optional.of(YouTubeHttp.uri(properties.thumbnailBaseUrl(), "/vi/" + id + "/mqdefault.jpg", Map.of()));
     }
 
     @Override
