@@ -6,6 +6,10 @@ import java.util.List;
 public record Hello(String hcVersion, List<String> features, String deviceName, String clientKey) {
 
     public static final String FEATURE_CONTROL = "control.v1";
+    /** Home Control's rows ({@code feed.snapshot}, {@code feed.rail}). */
+    public static final String FEATURE_FEED = "feed.v1";
+    /** The Mac's requests ({@code play}, {@code preview}, {@code refresh}) and Home Control's answers. */
+    public static final String FEATURE_REQUESTS = "requests.v1";
 
     @Override
     public String toString() {

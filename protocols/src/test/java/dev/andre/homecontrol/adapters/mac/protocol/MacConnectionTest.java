@@ -35,7 +35,13 @@ class MacConnectionTest {
 
     private final List<MacState> states = new CopyOnWriteArrayList<>();
     private final List<String> closes = new CopyOnWriteArrayList<>();
+    private final List<MacRequest> requests = new CopyOnWriteArrayList<>();
     private final MacConnection.Listener listener = new MacConnection.Listener() {
+        @Override
+        public void onRequest(MacRequest request) {
+            requests.add(request);
+        }
+
         @Override
         public void onState(MacState state) {
             states.add(state);
@@ -88,9 +94,29 @@ class MacConnectionTest {
     }
 
     @Test
+    void theMacsRequestsReachTheListenerAndTheAnswersTheMac() throws Exception {
+        MacConnection connection = open();
+        connection.hello(PAIRED);
+        mac.pushRaw(fixture("play.json"));
+        mac.pushRaw(fixture("refresh.json"));
+        await().atMost(Duration.ofSeconds(5)).until(() -> requests.size() == 2);
+        assertThat(requests).containsExactly(
+                new MacRequest.Play(4, "jellyfin", "a1b2c3d4e5f60718293a4b5c6d7e8f90", false),
+                new MacRequest.Refresh(6, "jellyfin", "jellyfin.resume"));
+
+        // Requests never stand in for an answer: a ping after them still gets its pong.
+        connection.ping();
+        connection.answer(MacAnswer.PlayResult.played(4, "jellyfin-session", "Jellyfin"));
+        connection.feedRail(7, new MacFeedRail("youtube.new", "New on YouTube", "failed", "YouTube did not answer.",
+                null, List.of()));
+        assertThat(mac.nextFeedOrAnswer()).isEqualTo(MacMessages.JSON.readTree(fixture("play-result-ok.json")));
+        assertThat(mac.nextFeedOrAnswer()).isEqualTo(MacMessages.JSON.readTree(fixture("feed-rail.json")));
+    }
+
+    @Test
     void aKnownKeyIsWelcomedAndTheFirstStateFollows() throws IOException {
         assertThat(open().hello(PAIRED))
-                .isEqualTo(new Welcome(1, "0.1.0", FakeMacServer.NAME, List.of(Hello.FEATURE_CONTROL)));
+                .isEqualTo(new Welcome(1, "0.1.0", FakeMacServer.NAME, FakeMacServer.FEATURES));
 
         await().untilAsserted(() -> assertThat(states).containsExactly(MINIMAL));
     }
@@ -122,7 +148,7 @@ class MacConnectionTest {
 
         Hello withTheNewKey = new Hello("0.42.0", List.of(Hello.FEATURE_CONTROL), "Living Room Mac",
                 paired.clientKey());
-        assertThat(open().hello(withTheNewKey).features()).containsExactly(Hello.FEATURE_CONTROL);
+        assertThat(open().hello(withTheNewKey).features()).isEqualTo(FakeMacServer.FEATURES);
         assertThat(mac.connections()).isEqualTo(2);
     }
 

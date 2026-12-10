@@ -8,6 +8,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Protocol v1 wire format: JSON text frames {@code {"type":…}}. Writing is exact; reading is tolerant: unknown
@@ -16,6 +17,11 @@ import java.util.List;
 final class MacMessages {
 
     static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Protocol v1's rules for a source (and a route), an item and a row's key. */
+    private static final Pattern SOURCE = Pattern.compile("[a-z0-9.-]{1,32}");
+    private static final Pattern RAIL_KEY = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+    private static final int MAX_ITEM = 256;
 
     private MacMessages() {
     }
@@ -56,6 +62,91 @@ final class MacMessages {
         return JSON.writeValueAsString(message);
     }
 
+    static String feedSnapshot(long version, List<MacFeedRail> rails) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("type", "feed.snapshot");
+        message.put("version", version);
+        ArrayNode list = message.putArray("rails");
+        rails.forEach(rail -> list.add(rail(rail)));
+        return JSON.writeValueAsString(message);
+    }
+
+    static String feedRail(long version, MacFeedRail rail) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("type", "feed.rail");
+        message.put("version", version);
+        message.set("rail", rail(rail));
+        return JSON.writeValueAsString(message);
+    }
+
+    static String answer(MacAnswer answer) {
+        ObjectNode message = JSON.createObjectNode();
+        switch (answer) {
+            case MacAnswer.PlayResult result -> {
+                message.put("type", "playResult");
+                message.put("id", result.id());
+                message.put("ok", result.ok());
+                putIfPresent(message, "route", result.route());
+                putIfPresent(message, "service", result.service());
+                putIfPresent(message, "reasonCode", result.reasonCode());
+                putIfPresent(message, "reason", result.reason());
+            }
+            case MacAnswer.PreviewResult result -> {
+                message.put("type", "previewResult");
+                message.put("id", result.id());
+                message.put("playable", result.playable());
+                putIfPresent(message, "route", result.route());
+                putIfPresent(message, "label", result.label());
+            }
+            case MacAnswer.RefreshResult result -> {
+                message.put("type", "refreshResult");
+                message.put("id", result.id());
+                message.put("ok", result.ok());
+                putIfPresent(message, "reasonCode", result.reasonCode());
+                putIfPresent(message, "reason", result.reason());
+            }
+        }
+        return JSON.writeValueAsString(message);
+    }
+
+    private static ObjectNode rail(MacFeedRail rail) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("key", rail.key());
+        node.put("title", rail.title());
+        node.put("status", rail.status());
+        putIfPresent(node, "error", rail.error());
+        putIfPresent(node, "source", rail.source());
+        ArrayNode items = node.putArray("items");
+        rail.items().forEach(tile -> items.add(tile(tile)));
+        return node;
+    }
+
+    private static ObjectNode tile(MacFeedTile tile) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("source", tile.source());
+        node.put("item", tile.item());
+        node.put("kind", tile.kind());
+        node.put("title", tile.title());
+        putIfPresent(node, "subtitle", tile.subtitle());
+        putIfPresent(node, "artwork", tile.artwork());
+        putIfPresent(node, "backdrop", tile.backdrop());
+        if (tile.progress() != null) {
+            node.put("progress", tile.progress());
+        }
+        putIfPresent(node, "startsAt", tile.startsAt() == null ? null : tile.startsAt().toString());
+        putIfPresent(node, "endsAt", tile.endsAt() == null ? null : tile.endsAt().toString());
+        putIfPresent(node, "service", tile.service());
+        node.put("playableHere", tile.playableHere());
+        putIfPresent(node, "hintKey", tile.hintKey());
+        return node;
+    }
+
+    private static void putIfPresent(ObjectNode node, String field, String value) {
+        if (value != null) {
+            node.put(field, value);
+        }
+    }
+
     /** Never throws: anything it cannot read is {@link MacInbound.Ignored}. */
     static MacInbound parse(String text) {
         JsonNode root;
@@ -86,6 +177,7 @@ final class MacMessages {
             case "welcome" -> welcome(root);
             case "state" -> new MacInbound.StateMessage(state(root));
             case "pong" -> pong(root.path("id"));
+            case "play", "preview", "refresh" -> request(type, root);
             default -> new MacInbound.Ignored("unknown type");
         };
     }
@@ -94,6 +186,29 @@ final class MacMessages {
         return id.isNumber() && id.canConvertToExactIntegral() && id.canConvertToLong()
                 ? new MacInbound.Pong(id.asLong())
                 : new MacInbound.Ignored("pong without id");
+    }
+
+    /** A request that breaks protocol v1's rules is ignored, and the Mac's wait for its answer times out. */
+    private static MacInbound request(String type, JsonNode root) {
+        JsonNode id = root.path("id");
+        String source = text(root, "source");
+        if (!id.isNumber() || !id.canConvertToExactIntegral() || !id.canConvertToLong() || source == null
+                || !SOURCE.matcher(source).matches()) {
+            return new MacInbound.Ignored(type + " without a valid id or source");
+        }
+        if ("refresh".equals(type)) {
+            String rail = text(root, "rail");
+            return rail != null && RAIL_KEY.matcher(rail).matches()
+                    ? new MacInbound.RequestMessage(new MacRequest.Refresh(id.asLong(), source, rail))
+                    : new MacInbound.Ignored("refresh without a valid rail");
+        }
+        String item = text(root, "item");
+        if (item == null || item.isEmpty() || item.codePointCount(0, item.length()) > MAX_ITEM) {
+            return new MacInbound.Ignored(type + " without a valid item");
+        }
+        return new MacInbound.RequestMessage("play".equals(type)
+                ? new MacRequest.Play(id.asLong(), source, item, "start".equals(text(root, "from")))
+                : new MacRequest.Preview(id.asLong(), source, item));
     }
 
     private static MacInbound welcome(JsonNode root) {

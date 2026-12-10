@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +45,75 @@ class MacMessagesTest {
         assertThat(tree(MacMessages.ping(7))).isEqualTo(tree(fixture("ping.json")));
     }
 
+    private static final String ITEM = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+
+    @Test
+    void theRowsMatchTheirFixtures() throws IOException {
+        MacFeedRail resume = new MacFeedRail("jellyfin.resume", "Continue watching", "ready", null, "jellyfin", List.of(
+                new MacFeedTile("jellyfin", ITEM, "episode", "The Long Way Home", "S2 E4 · Harbour Lights",
+                        "http://jf.local:8096/Items/" + ITEM + "/Images/Primary",
+                        "http://jf.local:8096/Items/" + ITEM + "/Images/Backdrop", 0.62, null, null, "Jellyfin",
+                        "maybe", null)));
+        MacFeedRail live = new MacFeedRail("live.today", "Live today", "ready", null, null, List.of(
+                new MacFeedTile("sport", "match-2026-12-10-1930", "live", "Home Team – Away Team", "League match",
+                        "https://images.example.org/match-1930.jpg", null, null,
+                        Instant.parse("2026-12-10T19:30:00Z"), Instant.parse("2026-12-10T21:30:00Z"), "Sport", "yes",
+                        "startPage")));
+        MacFeedRail loading = new MacFeedRail("youtube.new", "New on YouTube", "loading", null, null, List.of());
+
+        assertThat(tree(MacMessages.feedSnapshot(7, List.of(resume, live, loading))))
+                .isEqualTo(tree(fixture("feed-snapshot.json")));
+        MacFeedRail failed = new MacFeedRail("youtube.new", "New on YouTube", "failed", "YouTube did not answer.", null,
+                List.of());
+        assertThat(tree(MacMessages.feedRail(7, failed))).isEqualTo(tree(fixture("feed-rail.json")));
+    }
+
+    @Test
+    void theAnswersMatchTheirFixtures() throws IOException {
+        assertThat(tree(MacMessages.answer(MacAnswer.PlayResult.played(4, "jellyfin-session", "Jellyfin"))))
+                .isEqualTo(tree(fixture("play-result-ok.json")));
+        assertThat(tree(MacMessages.answer(
+                MacAnswer.PlayResult.failed(4, "notPlayableHere", "This Mac can't play this stream."))))
+                .isEqualTo(tree(fixture("play-result-failed.json")));
+        assertThat(tree(MacMessages.answer(
+                new MacAnswer.PreviewResult(5, "yes", "jellyfin-session", "Resumes in Jellyfin on the Mac"))))
+                .isEqualTo(tree(fixture("preview-result.json")));
+        assertThat(tree(MacMessages.answer(MacAnswer.RefreshResult.done(6))))
+                .isEqualTo(tree(fixture("refresh-result-ok.json")));
+        assertThat(tree(MacMessages.answer(
+                MacAnswer.RefreshResult.failed(6, "unreachable", "Jellyfin did not answer."))))
+                .isEqualTo(tree(fixture("refresh-result-failed.json")));
+    }
+
+    @Test
+    void readsTheMacsRequests() throws IOException {
+        assertThat(MacMessages.parse(fixture("play.json")))
+                .isEqualTo(new MacInbound.RequestMessage(new MacRequest.Play(4, "jellyfin", ITEM, false)));
+        assertThat(MacMessages.parse(fixture("preview.json")))
+                .isEqualTo(new MacInbound.RequestMessage(new MacRequest.Preview(5, "jellyfin", ITEM)));
+        assertThat(MacMessages.parse(fixture("refresh.json")))
+                .isEqualTo(new MacInbound.RequestMessage(new MacRequest.Refresh(6, "jellyfin", "jellyfin.resume")));
+        assertThat(MacMessages.parse("{\"type\":\"play\",\"id\":8,\"source\":\"youtube\",\"item\":\"v1\",\"from\":\"start\"}"))
+                .isEqualTo(new MacInbound.RequestMessage(new MacRequest.Play(8, "youtube", "v1", true)));
+        // A request that breaks protocol v1's rules is ignored: the Mac times out waiting for its answer.
+        for (String broken : List.of(
+                "{\"type\":\"play\",\"source\":\"youtube\",\"item\":\"v1\"}",
+                "{\"type\":\"play\",\"id\":1.5,\"source\":\"youtube\",\"item\":\"v1\"}",
+                "{\"type\":\"play\",\"id\":1,\"source\":\"You Tube\",\"item\":\"v1\"}",
+                "{\"type\":\"preview\",\"id\":1,\"source\":\"youtube\",\"item\":\"\"}",
+                "{\"type\":\"preview\",\"id\":1,\"source\":\"youtube\",\"item\":\"" + "x".repeat(257) + "\"}",
+                "{\"type\":\"refresh\",\"id\":1,\"source\":\"youtube\",\"rail\":\"a b\"}",
+                "{\"type\":\"refresh\",\"id\":1,\"source\":\"youtube\"}")) {
+            assertThat(MacMessages.parse(broken)).as(broken).isInstanceOf(MacInbound.Ignored.class);
+        }
+    }
+
+    @Test
+    void aRequestNamesNeitherItsItemNorItsRowsContents() {
+        assertThat(new MacRequest.Play(4, "jellyfin", ITEM, true)).hasToString("Play[id=4, source=jellyfin, from the start]");
+        assertThat(new MacRequest.Preview(5, "jellyfin", ITEM).toString()).doesNotContain(ITEM);
+    }
+
     @Test
     void readsEveryMessageTheMacSends() throws IOException {
         assertThat(MacMessages.parse(fixture("pair-prompt.json")))
@@ -60,7 +130,8 @@ class MacMessagesTest {
                 .isEqualTo(new MacInbound.Rejected("timedOut", "Nobody answered the pairing request on the Mac."));
         assertThat(MacMessages.parse(fixture("welcome.json")))
                 .isEqualTo(new MacInbound.WelcomeMessage(
-                        new Welcome(1, "0.1.0", "Mac Media Center", List.of("control.v1"))));
+                        new Welcome(1, "0.1.0", "Mac Media Center",
+                                List.of("control.v1", "jellyfin.v1", "feed.v1", "requests.v1"))));
         assertThat(MacMessages.parse(fixture("state-full.json")))
                 .isEqualTo(new MacInbound.StateMessage(new MacState("youtube", true,
                         new MacNowPlaying("Big Buck Bunny", "playing", 12.5, 596.0))));
