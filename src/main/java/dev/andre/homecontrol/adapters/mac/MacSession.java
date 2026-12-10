@@ -5,7 +5,9 @@ import dev.andre.homecontrol.adapters.mac.protocol.MacConnection;
 import dev.andre.homecontrol.adapters.mac.protocol.MacNowPlaying;
 import dev.andre.homecontrol.adapters.mac.protocol.MacPairingException;
 import dev.andre.homecontrol.adapters.mac.protocol.MacProtocolException;
+import dev.andre.homecontrol.adapters.mac.protocol.MacRequest;
 import dev.andre.homecontrol.adapters.mac.protocol.MacState;
+import dev.andre.homecontrol.adapters.mac.protocol.Welcome;
 import dev.andre.homecontrol.adapters.net.PinnedTls;
 import dev.andre.homecontrol.adapters.support.Backoff;
 import dev.andre.homecontrol.adapters.support.ConnectionSlot;
@@ -24,11 +26,15 @@ import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.NowPlaying;
 import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.core.UnsupportedActionException;
+import dev.andre.homecontrol.core.content.HomeFeed;
+import dev.andre.homecontrol.core.playback.DevicePlayback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
+import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -71,16 +77,42 @@ public class MacSession implements DeviceHandle {
     /** A refusal was logged at WARN since the last successful connect. Only {@link #connect} uses it, on the loop. */
     private boolean refusalWarned;
 
+    /** Home Control's rows and playback for the Mac (ADR 0010), looked up per connection. */
+    private final MacContent content;
+    /** The rows and requests of the current connection, when the Mac listed their features; closed with it. */
+    private final AtomicReference<Extras> extras = new AtomicReference<>();
+
+    /** What runs beside the current connection; either may be null. */
+    private record Extras(MacConnection connection, MacFeed feed, MacRequests requests) implements AutoCloseable {
+        @Override
+        public void close() {
+            if (feed != null) {
+                feed.close();
+            }
+            if (requests != null) {
+                requests.close();
+            }
+        }
+    }
+
     // Package-private, built only by the adapter: eight distinct collaborators, nothing to group.
     @SuppressWarnings("java:S107")
     MacSession(Device device, MacProperties properties, MacTimings timings, String hcVersion, DeviceRegistry registry,
                DeviceSecrets secrets, Consumer<DeviceState> onChange, Runnable onClose) {
+        this(device, properties, timings, hcVersion, registry, secrets, MacContent.NONE, onChange, onClose);
+    }
+
+    // Package-private, built only by the adapter: nine distinct collaborators, nothing to group.
+    @SuppressWarnings("java:S107")
+    MacSession(Device device, MacProperties properties, MacTimings timings, String hcVersion, DeviceRegistry registry,
+               DeviceSecrets secrets, MacContent content, Consumer<DeviceState> onChange, Runnable onClose) {
         this.device = device;
         this.properties = properties;
         this.timings = timings;
         this.hcVersion = hcVersion;
         this.registry = registry;
         this.secrets = secrets;
+        this.content = content;
         this.onClose = onClose;
         this.publisher = new StatePublisher(device.id(), DeviceState.initial(), onChange);
         this.loop = new SessionLoop("mac-" + device.id());
@@ -155,10 +187,21 @@ public class MacSession implements DeviceHandle {
         try {
             opened = MacConnection.open(client, device.host(), properties.options(), listener(attempt));
             attempt.set(opened);
-            opened.hello(new Hello(hcVersion, List.of(Hello.FEATURE_CONTROL), device.name(), settings.clientKey()));
+            HomeFeed feed = content.feed().get();
+            DevicePlayback playback = content.playback().get();
+            List<String> features = new ArrayList<>(List.of(Hello.FEATURE_CONTROL));
+            if (feed != null) {
+                features.add(Hello.FEATURE_FEED);
+                if (playback != null) {
+                    features.add(Hello.FEATURE_REQUESTS);
+                }
+            }
+            Welcome welcome = opened.hello(new Hello(hcVersion, List.copyOf(features), device.name(),
+                    settings.clientKey()));
             if (!connection.set(opened)) {
                 return Reconnector.Outcome.STOP; // closed while saying hello; the slot closed the connection
             }
+            startExtras(opened, welcome, feed, playback);
             // Power, app and now playing come only from state messages; the first may already have been applied.
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED));
             refusalWarned = false;
@@ -221,11 +264,46 @@ public class MacSession implements DeviceHandle {
         }
     }
 
+    /**
+     * Runs on the loop, once the connection is current: the rows and the requests, each only when both sides listed its
+     * feature (protocol v1). Replaces what ran beside an earlier connection.
+     */
+    private void startExtras(MacConnection opened, Welcome welcome, HomeFeed feed, DevicePlayback playback) {
+        MacFeed rows = feed != null && welcome.features().contains(Hello.FEATURE_FEED)
+                ? new MacFeed(device.id(), device.name(), feed, playback, opened) : null;
+        MacRequests requests = feed != null && playback != null && welcome.features().contains(Hello.FEATURE_REQUESTS)
+                ? new MacRequests(device.id(), device.name(), feed, playback, opened, Clock.systemUTC()) : null;
+        Extras previous = extras.getAndSet(new Extras(opened, rows, requests));
+        if (previous != null) {
+            previous.close();
+        }
+        if (rows != null) {
+            rows.start();
+        }
+    }
+
+    /** Ends what ran beside {@code which}, if it still does. */
+    private void stopExtras(MacConnection which) {
+        Extras current = extras.get();
+        if (current != null && current.connection() == which && extras.compareAndSet(current, null)) {
+            current.close();
+        }
+    }
+
     private MacConnection.Listener listener(AtomicReference<MacConnection> attempt) {
         return new MacConnection.Listener() {
             @Override
             public void onState(MacState state) {
                 publisher.update(current -> mirrored(current, state));
+            }
+
+            /** Handed to the requests of this connection, which answer on threads of their own. */
+            @Override
+            public void onRequest(MacRequest request) {
+                Extras current = extras.get();
+                if (current != null && current.connection() == attempt.get() && current.requests() != null) {
+                    current.requests().take(request);
+                }
             }
 
             @Override
@@ -269,6 +347,7 @@ public class MacSession implements DeviceHandle {
         if (which == null || !connection.takeIf(which)) {
             return;
         }
+        stopExtras(which);
         log.info("Lost the connection to {} ({}); reconnecting", device.name(), reason);
         publisher.update(MacSession::disconnected);
         reconnector.lost();
@@ -308,6 +387,10 @@ public class MacSession implements DeviceHandle {
 
     @Override
     public void close() {
+        Extras running = extras.getAndSet(null);
+        if (running != null) {
+            running.close();
+        }
         publisher.close();
         loop.close();
         connection.close();

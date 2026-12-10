@@ -6,6 +6,9 @@ import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSecrets;
+import dev.andre.homecontrol.core.content.HomeFeed;
+import dev.andre.homecontrol.core.playback.DevicePlayback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,9 +19,12 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(MacProperties.class)
 public class MacConfiguration {
 
+    /** The rows and playback reach the Mac only through the core ports, when the application has them (ADR 0010). */
     @Bean
-    public MacAdapter macAdapter(MacProperties properties, DeviceRegistry registry, DeviceSecrets secrets) {
-        return new MacAdapter(properties, registry, secrets);
+    public MacAdapter macAdapter(MacProperties properties, DeviceRegistry registry, DeviceSecrets secrets,
+                                 ObjectProvider<HomeFeed> feed, ObjectProvider<DevicePlayback> playback) {
+        return new MacAdapter(properties, registry, secrets,
+                new MacContent(feed::getIfAvailable, playback::getIfAvailable));
     }
 
     @Bean

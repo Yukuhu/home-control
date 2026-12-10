@@ -35,12 +35,19 @@ public class MacAdapter implements DeviceAdapter {
     private final DeviceSecrets secrets;
     private final PairingKeys keys;
     private final SessionRegistry<MacSession> sessions = new SessionRegistry<>();
+    private final MacContent content;
 
     public MacAdapter(MacProperties properties, DeviceRegistry registry, DeviceSecrets secrets) {
+        this(properties, registry, secrets, MacContent.NONE);
+    }
+
+    /** With {@code content}, a Mac that lists {@code feed.v1} and {@code requests.v1} gets the rows and may play. */
+    MacAdapter(MacProperties properties, DeviceRegistry registry, DeviceSecrets secrets, MacContent content) {
         this.properties = properties;
         this.registry = registry;
         this.secrets = secrets;
         this.keys = MacSettings.keys(secrets);
+        this.content = content;
     }
 
     @Override
@@ -67,7 +74,7 @@ public class MacAdapter implements DeviceAdapter {
     @Override
     public DeviceHandle connect(Device device, Consumer<DeviceState> onChange) {
         MacSession session = sessions.open(device.id(), onClose -> new MacSession(device, properties,
-                MacTimings.from(properties), HC_VERSION, registry, secrets, onChange, onClose));
+                MacTimings.from(properties), HC_VERSION, registry, secrets, content, onChange, onClose));
         session.start();
         return session;
     }
