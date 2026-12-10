@@ -15,5 +15,6 @@ promises. Superseded decisions stay, marked as such.
 | [0007](0007-theme-packages.md) | Installable presentation packages with permanent built-in themes | Accepted | 2026-10-02 |
 | [0008](0008-automatic-dependency-checksums.md) | Automatic dependency checksum updates in the existing PR | Accepted | 2026-10-04 |
 | [0009](0009-mac-media-center-protocol.md) | Mac Media Center control protocol | Accepted | 2026-12-06 |
+| [0010](0010-mac-feed-and-requests.md) | A paired Mac reads the rows and plays on itself | Proposed | 2026-12-10 |
 
 New decisions copy the header of 0001 (date, status, context) and take the next number.
