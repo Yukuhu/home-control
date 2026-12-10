@@ -156,9 +156,9 @@ reappearing, choose Allow once or pair the TV again from **Setup**.
 
 ## Mac Media Center (preview)
 
-Mac Media Center itself is not released yet: [its repository](https://github.com/Yukuhu/Mac-Media-Center)
-holds the protocol core and a command-line simulator, but no Mac app. This section is for testing with a development
-build; the module stays off by default until the Mac app's first public release.
+Mac Media Center itself has no public release yet: [its repository](https://github.com/Yukuhu/Mac-Media-Center)
+builds the Mac app and a command-line simulator. This section is for testing with a development build; the module
+stays off by default until the Mac app's first public release.
 
 A Mac connected to the TV and running Mac Media Center is added by its address and paired by
 pressing OK on the Mac's remote. The module is **off by default**; switch it on with
@@ -180,7 +180,14 @@ What Home Control supports: remote keys (d-pad, OK, Back, Home, media keys), lin
 decides which app opens each one), and the app in front and what is playing (title, position,
 duration).
 
-Not yet: volume, and Home Control's rows on the TV screen.
+Home Control's rows on the TV: the Mac's home screen shows the dashboard's rows in the same order, and OK on a tile
+plays it on that Mac, never on another device. A held OK offers the other choices the Mac has, such as playing from
+the start. Artwork comes straight from each source (Jellyfin's address for devices, YouTube's image host); a tile
+without such artwork shows its title only. The Mac can read every row, YouTube subscriptions included, and start
+playback on itself: whoever holds its pairing key can do the same, so forget a Mac you no longer use on **Setup**.
+
+Not yet: volume, and playing Jellyfin titles on the Mac (Home Control does not link the Mac's own Jellyfin
+sign-in yet, so those tiles say they can't play there).
 
 **A new Mac identity means pairing again.** When the Mac gets a new identity (Mac Media Center's
 data was deleted, or the Mac was set up again) or forgets this server, the device shows

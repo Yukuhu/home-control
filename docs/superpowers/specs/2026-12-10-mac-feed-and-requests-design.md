@@ -1,7 +1,7 @@
 # The Mac's rows and requests: `feed.v1` and `requests.v1` in Home Control
 
-**Status:** to be built on a branch, for the owner to review; not pushed until the owner says so (a `feat:` on `main`
-releases to every Home Control user). Home Control's side of the Mac Media Center design §13 and §14.2–14.4 (in the
+**Status:** built on a branch, as described here, for the owner to review; not pushed until the owner says so (a
+`feat:` on `main` releases to every Home Control user). Home Control's side of the Mac Media Center design §13 and §14.2–14.4 (in the
 [Mac Media Center repository](https://github.com/Yukuhu/Mac-Media-Center), `docs/superpowers/specs/
 2026-12-06-mac-media-center-design.md`), whose Mac side is built: `docs/superpowers/specs/2026-12-10-home-feed-design.md`
 and `2026-12-10-home-feed-part-2-design.md` there. Everything marked **[designer's call]** may still be changed.
@@ -34,16 +34,22 @@ It never depends on the app's `content` or `playback` packages; a new `Architect
 
 - **`core.content.HomeFeed`**:
   - `FeedSnapshot snapshot()` returns the rows in the user's order, each a `FeedRail(sourceId, railId, title,
-    status, error, items)`, with a version that grows on every change. No I/O: rows still loading are `LOADING`.
+    status, error, tiles)`, with a version that grows when the list of rows changes. No I/O: rows still loading are
+    `LOADING`, and start loading.
+  - Each `FeedTile(item, service, artwork, backdrop)` carries the item, the name of the service it plays in (the first
+    app link's service, else the source's name), and the source's device-facing artwork (below), or null.
   - `Optional<ContentItem> item(sourceId, itemId)` returns a tile of the current rows. Only tiles it pushed can be
     played or previewed (design §13).
   - `boolean refresh(sourceId, railId)` refreshes a row. False when there is no such row.
-  - `subscribe(listener)` hears every change: the whole list, or one row.
+  - `subscribe(listener)` hears every change: `Rails(version)` when the list changed (a new snapshot is due), or
+    `Rail(version, rail)` when one row of the snapshot of that version did.
 - **`core.playback.DevicePlayback`**:
-  - `PlayOutcome play(deviceId, item, fromStart)`: `Played(routeKey, service)` or `Failed(code, reason)`, with
-    `NOT_PLAYABLE_HERE`, `NOT_FOUND`, `UNREACHABLE` or `FAILED`.
-  - `PreviewOutcome preview(deviceId, item)`: the playability, route key and route description. May do I/O through
-    resolvers.
+  - `Outcome play(deviceId, item, fromStart)`: `Played(routeKey)` or `Failed(failure, reason)`, with
+    `NOT_PLAYABLE_HERE`, `NOT_FOUND`, `UNREACHABLE` or `FAILED`. `fromStart` asks each source reference for
+    `SourceRef.fromStart()`: a Jellyfin item drops its resume point.
+  - `Preview preview(deviceId, item)`: the playability, the first route's key and description, or Home Control's
+    reason when nothing routes. May do I/O through resolvers; an unknown device is `NO`, a resolver that fails is
+    `MAYBE`.
   - `Playable playableHere(deviceId, item)`: pure planning on the device's capabilities. `YES` with a route,
     `START_PAGE` when the first route only opens a service's start page, `MAYBE` when only a resolver can tell (a
     Jellyfin item), `NO` when nothing routes.
@@ -53,11 +59,14 @@ It never depends on the app's `content` or `playback` packages; a new `Architect
 
 ## The adapter [designer's call]
 
-- **Hello** lists `control.v1`, `feed.v1` and `requests.v1`. The session keeps the welcome's features.
+- **Hello** lists `control.v1`, then `feed.v1` when the application has a `HomeFeed`, then `requests.v1` when it also
+  has a `DevicePlayback`. Each runs only when the welcome lists it too.
 - **`MacFeed`** (one per session), when both sides list `feed.v1`:
   - sends the snapshot right after the welcome, and after every change of the row list;
-  - sends `feed.rail` when one row changes;
-  - sends only while connected, and never queues.
+  - sends `feed.rail` when one row of the snapshot it sent changes, and nothing when the row is the same on the wire;
+  - sends the snapshot again for a row of another version, or a row the snapshot did not carry;
+  - sends on a thread of its own, in order, so no rail cache thread waits for the Mac; only while connected, and
+    never queues for a later connection.
 - **Rows on the wire:**
   - `key` is `<source>.<rail>`, with characters outside `A-Z a-z 0-9 . _ -` as `-`, cut to 64. A key seen twice
     keeps its first row.
@@ -68,26 +77,34 @@ It never depends on the app's `content` or `playback` packages; a new `Architect
   - `source` and `item` are the item's own ids. An id the protocol refuses leaves the tile out.
   - `kind`: movie, episode, video, live (a live event), app, other (a track).
   - `title`, `subtitle`, `progress`, `startsAt` and `endsAt` as the item has them.
-  - `service` is the source's display name.
+  - `service` is the tile's service name, cut to 64.
   - `playableHere` and `hintKey: startPage` come from `playableHere`.
 - **Artwork the Mac can load** (design §14.4: device-facing, never Home Control's proxy, which sits behind its
   login):
   - `ContentSource` gains `Optional<URI> deviceArtwork(ContentItem)`. By default it keeps an absolute `http` or
     `https` artwork and drops a relative one.
-  - Jellyfin gives `<deviceServerUrl>/Items/<id>/Images/Primary` (anonymous, as the Cast and stream paths already
-    use), and the backdrop beside it.
-  - YouTube gives the thumbnail from its `thumbnailBaseUrl` (`https://i.ytimg.com` by default).
+  - `deviceBackdrop(ContentItem)` gives a wider picture; none by default.
+  - Jellyfin turns its proxy path `/sources/jellyfin/images/<id>/Primary?tag=…` into
+    `<deviceServerUrl>/Items/<id>/Images/Primary?tag=…` (anonymous, as the Cast and stream paths already use). A
+    film's backdrop is `<deviceServerUrl>/Items/<id>/Images/Backdrop`.
+  - YouTube gives the thumbnail its controller fetches: `<thumbnailBaseUrl>/vi/<id>/mqdefault.jpg`
+    (`https://i.ytimg.com` by default).
+  - The wire keeps only an absolute `http` or `https` URL with a host, without user info, of at most 2,048
+    characters.
 - **`MacRequests`** (one per session, off the session's loop, as `ArchitectureTest.sessionsRunOnTheirSessionLoop`
   requires), when both sides list `requests.v1`. It answers each request once:
-  - `play`: the item from `HomeFeed`, else `notFound`. Then `DevicePlayback.play` for this Mac, with
-    `fromStart` for `from: start`. Its outcome becomes `playResult`: `ok` with the route key and service, or the code
-    and Home Control's English reason.
-  - `preview`: `DevicePlayback.preview` becomes `previewResult`: `playable`, `route` (the route key) and `label`
-    (the route's description, cut to 100).
+  - `play`: the item from `HomeFeed`, else `notFound` ("Home Control no longer has this"). Then
+    `DevicePlayback.play` for this Mac, with `fromStart` for `from: start`. Its outcome becomes `playResult`: `ok`
+    with the route key and the service (the app link's, else the source's when it is a service, such as Jellyfin), or
+    the code and Home Control's English reason, cut to 200.
+  - `preview`: an item Home Control does not have is `no`. Otherwise `DevicePlayback.preview` becomes
+    `previewResult`: `playable`, `route` (the route key) and `label` (the route's description, or Home Control's
+    reason when it is `no`, cut to 100). A start page is `yes` with the route `start-page`.
   - `refresh`: `HomeFeed.refresh` gives `ok`, or `notFound` for a row Home Control does not have. The changed row then
     comes as `feed.rail`.
   - **Limits** (design §13): two plays at a time and ten a minute, one preview and one refresh at a time. A request
     over a limit is answered `failed` with "Too many requests from this Mac". Nothing waits.
+- Every answer is sent from a worker: the connection's listener, which hands requests over, may not send.
 - Commands stay ephemeral. A request on a connection that closed is dropped with it, and the Mac times out.
 - Logs name a request's id and source, never an item, a title or a link.
 
@@ -97,17 +114,19 @@ It never depends on the app's `content` or `playback` packages; a new `Architect
   - every new fixture read and written byte for byte (`MacMessagesTest`);
   - requests reach the connection's listener and never the answer queue (`MacConnectionTest`);
   - the fake Mac (`FakeMacServer`) records `feed.*` and result messages and sends requests.
-- **Fixtures:** the copy matches the Mac Media Center repository's `docs/protocol/v1/fixtures` byte for byte, now 33
-  files. `welcome.json` lists four features, and `unknown-type.json` is `x.notYetDefined`.
-- **Core:** the wire mapping (keys, kinds, limits, refused ids) and `playableHere`'s verdicts.
+- **Fixtures:** the copy matches the Mac Media Center repository's `docs/protocol/v1/fixtures` byte for byte, now 34
+  files (`scripts/check-fixtures.sh` there). `welcome.json` lists four features, and `unknown-type.json` is `x.notYetDefined`.
+- **Core:** `ContentSource`'s default device artwork.
 - **App:**
-  - `RailCacheHomeFeed` (order, version, lookup, refresh, change events);
-  - `PlaybackServiceDevicePlayback` (each outcome and code, from the start);
-  - the Jellyfin and YouTube device artwork.
-- **Adapter, with the fake Mac:**
-  - the snapshot after the welcome, then a row and then a list change;
-  - nothing without `feed.v1`;
-  - play, preview and refresh answered, a play's failure codes, the limits, and nothing without `requests.v1`.
+  - `RailCacheHomeFeed` (order, status, service names, artwork, lookup, refresh, change events);
+  - `PlaybackServiceDevicePlayback` (each verdict, outcome and code; from the start drops Jellyfin's resume point);
+  - the Jellyfin and YouTube device artwork, and `JellyfinPlayable.Item.fromStart`.
+- **Adapter:**
+  - `MacFeedWireTest`: keys, kinds, verdicts and hints, refused ids, artwork addresses, cuts by code point, the
+    20 × 50 limits;
+  - `MacSessionFeedTest`, with the fake Mac: the hello's features with and without the ports; the snapshot, a row
+    and a list change, each equal to the Mac Media Center fixtures; nothing without `feed.v1`; play, preview and
+    refresh equal to their result fixtures; not found, from the start, the limits; a new connection and closing.
 - **Architecture:** adapters depend on neither `content` nor `playback`.
 
 ## Out of scope
