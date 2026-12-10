@@ -33,10 +33,16 @@ public final class FakeMacServer implements AutoCloseable {
     /** The key in {@code paired.json}: what pairing hands out and what a paired {@code hello} must carry. */
     public static final String CLIENT_KEY = JSON.readTree(fixture("paired.json")).path("clientKey").asString();
     public static final String NAME = "Mac Media Center";
+    /** The features {@code welcome.json} lists. */
+    public static final List<String> FEATURES = JSON.readTree(fixture("welcome.json")).path("features")
+            .valueStream().map(JsonNode::asString).toList();
 
     private final FakeWebSocketServer server;
     private final String fingerprint;
     private final BlockingQueue<JsonNode> commands = new LinkedBlockingQueue<>();
+    /** Home Control's rows and answers ({@code feed.*}, {@code *Result}) that welcomed connections sent. */
+    private final BlockingQueue<JsonNode> feedAndAnswers = new LinkedBlockingQueue<>();
+    private final AtomicReference<List<String>> lastHelloFeatures = new AtomicReference<>(List.of());
     private final List<FakeWebSocketServer.Connection> welcomed = new CopyOnWriteArrayList<>();
     // Keeps a push behind a connection's welcome and first state.
     private final Object pushes = new Object();
@@ -156,6 +162,30 @@ public final class FakeMacServer implements AutoCloseable {
         return commands.poll(5, TimeUnit.SECONDS);
     }
 
+    /**
+     * The next {@code feed.snapshot}, {@code feed.rail}, {@code playResult}, {@code previewResult} or
+     * {@code refreshResult} a welcomed connection sent; null after 5 s.
+     */
+    public JsonNode nextFeedOrAnswer() throws InterruptedException {
+        return feedAndAnswers.poll(5, TimeUnit.SECONDS);
+    }
+
+    /** The next one of {@code type}, skipping others; null after 5 s. */
+    public JsonNode nextFeedOrAnswer(String type) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (true) {
+            JsonNode message = feedAndAnswers.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            if (message == null || type.equals(message.path("type").asString(""))) {
+                return message;
+            }
+        }
+    }
+
+    /** The features the last {@code hello} listed. */
+    public List<String> lastHelloFeatures() {
+        return lastHelloFeatures.get();
+    }
+
     /** The Mac drops every connection without a close handshake; an open prompt is withdrawn. */
     public void dropConnections() {
         forgetConnections();
@@ -199,6 +229,11 @@ public final class FakeMacServer implements AutoCloseable {
                     commands.add(message);
                 }
             }
+            case "feed.snapshot", "feed.rail", "playResult", "previewResult", "refreshResult" -> {
+                if (welcomed.contains(connection)) {
+                    feedAndAnswers.add(message);
+                }
+            }
             default -> {
                 // Unknown types are ignored, as the protocol says.
             }
@@ -206,6 +241,7 @@ public final class FakeMacServer implements AutoCloseable {
     }
 
     private void hello(FakeWebSocketServer.Connection connection, JsonNode hello) {
+        lastHelloFeatures.set(hello.path("features").valueStream().map(JsonNode::asString).toList());
         if (ignoringHellos) {
             hellos.incrementAndGet();
             return;

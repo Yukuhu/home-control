@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +34,13 @@ public final class MacConnection implements AutoCloseable {
         void onState(MacState state);
 
         void onClosed(String reason);
+
+        /**
+         * A request from the Mac ({@code requests.v1}). Called on the HTTP client's threads, as the rest: hand it to
+         * a thread of your own before answering it.
+         */
+        default void onRequest(MacRequest request) {
+        }
     }
 
     /** What a waiting request reads: an answer from the Mac, or the end of the connection behind its last answer. */
@@ -151,6 +159,21 @@ public final class MacConnection implements AutoCloseable {
         send(MacMessages.openLink(uri));
     }
 
+    /** Sends Home Control's rows ({@code feed.snapshot}); only sends. */
+    public void feedSnapshot(long version, List<MacFeedRail> rails) throws IOException {
+        send(MacMessages.feedSnapshot(version, rails));
+    }
+
+    /** Sends one changed row of the snapshot of {@code version} ({@code feed.rail}); only sends. */
+    public void feedRail(long version, MacFeedRail rail) throws IOException {
+        send(MacMessages.feedRail(version, rail));
+    }
+
+    /** Answers one of the Mac's requests; only sends. */
+    public void answer(MacAnswer answer) throws IOException {
+        send(MacMessages.answer(answer));
+    }
+
     /** Fails with {@link DeviceTimeoutException} when the matching {@code pong} does not come in time. */
     public void ping() throws IOException {
         long id = pingIds.incrementAndGet();
@@ -205,6 +228,13 @@ public final class MacConnection implements AutoCloseable {
                     listener.onState(state);
                 } catch (RuntimeException e) {
                     log.warn("Applying a Mac state update failed", e);
+                }
+            }
+            case MacInbound.RequestMessage(MacRequest request) -> {
+                try {
+                    listener.onRequest(request);
+                } catch (RuntimeException e) {
+                    log.warn("Taking a request from the Mac failed", e);
                 }
             }
             case MacInbound.Ignored(String why) -> log.debug("Ignoring a message from the Mac: {}", why);
