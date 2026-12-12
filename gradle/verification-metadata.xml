@@ -4967,5 +4967,29 @@
             <sha256 value="3c2ffc17259f6a5d41c3846d29769a101fc0c045fc7998706f92e79f509c95e7" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="org.apache.tomcat.embed" name="tomcat-embed-core" version="11.0.30">
+         <artifact name="tomcat-embed-core-11.0.30.jar">
+            <sha256 value="0743278a16033d44e83f70dd26f5a7cfad2d8d7f6068c76cfc3201c89a1323a9" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="tomcat-embed-core-11.0.30.pom">
+            <sha256 value="269f9cd438030e6edd76a4b4f9fa7a9a16d7af9fd207b3e5b065788a464d6ecf" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.tomcat.embed" name="tomcat-embed-el" version="11.0.30">
+         <artifact name="tomcat-embed-el-11.0.30.jar">
+            <sha256 value="86efcb8abd3a2aba0abafc8cf970fe83a4cbaa74ea81d80e5a55b32a38046396" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="tomcat-embed-el-11.0.30.pom">
+            <sha256 value="fa989000d1e15902c9298e3932d7a7320556cfcecf9b35e7799705698f172dcd" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.tomcat.embed" name="tomcat-embed-websocket" version="11.0.30">
+         <artifact name="tomcat-embed-websocket-11.0.30.jar">
+            <sha256 value="0c3ec8f4da2fb0235c9d95b2043f08e6966233cb1bc93264fe58a685e37ef0e9" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="tomcat-embed-websocket-11.0.30.pom">
+            <sha256 value="1ccbbc73683a6b0d122bf717adb727be78a799c37f9ebb1b6f66370aca4005dd" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
