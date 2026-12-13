@@ -3,7 +3,7 @@ spring-boot = "4.2.0"
 # Raised above the Tomcat Spring Boot manages (11.0.27 in Spring Boot 4.1.2), so Tomcat's security releases arrive
 # as soon as Dependabot proposes them. It was added for three critical vulnerabilities in 11.0.24 (CVE-2026-65182,
 # CVE-2026-65905, CVE-2026-68525). Remove this once Spring Boot manages this version or later.
-tomcat = "11.0.29"
+tomcat = "11.0.30"
 # Raised above the Jackson Spring Boot manages (3.1.7 in Spring Boot 4.1.2). It was added for three
 # vulnerabilities in 3.1.5 (GHSA-q4xh-88c3-wmh7, GHSA-wjgm-6hv5-3cvf, GHSA-gx83-3vf8-gh7j). The Spring Boot
 # Gradle plugin puts the managed version on the build classpath too, and the dependency graph reports it, so
@@ -16,7 +16,7 @@ jackson = "3.3.0"
 # depends on commons-lang3 3.18.0 or later.
 commons-lang3 = "3.22.0"
 # protobuf-java and the protoc compiler must match: generated code targets its runtime.
-protobuf = "4.36.2"
+protobuf = "4.37.0"
 protobuf-plugin = "0.10.1"
 sonarqube = "7.6.0.18749"
 test-retry = "1.6.6"
