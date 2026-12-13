@@ -112,13 +112,22 @@ class Repository:
             listing.feed(self._read(f'{CENTRAL}com/google/protobuf/protoc/{version}/', MAX_XML).decode('utf-8'))
         except (HTTPError, UnicodeError) as error:
             raise VerificationError('Cannot read the protoc platform listing') from error
-        names = set()
+        prefix = rf'protoc-{re.escape(version)}-'
+        platform = r'[a-z0-9_]+-[a-z0-9_]+'
+        binary = re.compile(rf'{prefix}{platform}\.exe')
+        # Central also lists v4 UUID in-toto attestations and Kokoro SPDX
+        # documents using the exe extension. Neither is a platform executable.
+        uuid_v4 = r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}'
+        attestation = re.compile(rf'{prefix}{uuid_v4}\.intoto\.jsonl\.exe')
+        sbom = re.compile(rf'({prefix}{platform})-kokoro-sbom\.spdx\.json\.exe')
+        names = {name for name in listing.links if binary.fullmatch(name)}
         for name in listing.links:
-            if not name.endswith('.exe'):
+            if not name.endswith('.exe') or name in names or attestation.fullmatch(name):
                 continue
-            if not re.fullmatch(rf'protoc-{re.escape(version)}-[a-z0-9_]+-[a-z0-9_]+\.exe', name):
-                raise VerificationError('Invalid executable in protoc platform listing')
-            names.add(name)
+            match = sbom.fullmatch(name)
+            if match and f'{match[1]}.exe' in names:
+                continue
+            raise VerificationError('Invalid executable in protoc platform listing')
         if not names:
             raise VerificationError('No published protoc platform executables found')
         return sorted(names)
