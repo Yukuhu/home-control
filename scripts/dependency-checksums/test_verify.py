@@ -271,6 +271,34 @@ class RepositoryTest(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(VerificationError):
                 redirects.redirect_request(None, None, 302, '', {}, url)
 
+    def test_protoc_listing_ignores_published_intoto_and_spdx_sidecars(self):
+        repo = Repository()
+        prefix = 'protoc-4.37.0-'
+        binaries = [prefix + platform + '.exe' for platform in (
+            'linux-x86_64', 'osx-aarch_64', 'osx-universal_binary', 'windows-x86_64',
+        )]
+        spdx = prefix + 'osx-aarch_64-kokoro-sbom.spdx.json.exe'
+        attestation = prefix + 'a0d2faf8-d517-4e73-94bb-5e37902628c1.intoto.jsonl.exe'
+
+        def html(names):
+            return ''.join(f'<a href="{name}">artifact</a>' for name in names).encode()
+
+        with patch.object(repo, '_read', return_value=html([spdx, attestation, *binaries])):
+            self.assertEqual(repo.protoc_artifacts('4.37.0'), sorted(binaries))
+
+        cases = [
+            [attestation],  # Metadata alone cannot satisfy platform coverage.
+            [*binaries, prefix + 'osx-x86_64-kokoro-sbom.spdx.json.exe'],
+            [*binaries, prefix + 'osx-aarch_64-unknown.spdx.json.exe'],
+            [*binaries, prefix + 'arbitrary.intoto.jsonl.exe'],
+            [*binaries, '../' + attestation],
+            [*binaries, attestation.replace('4.37.0', '4.37.1')],
+        ]
+        for names in cases:
+            with self.subTest(names=names), patch.object(repo, '_read', return_value=html(names)):
+                with self.assertRaises(VerificationError):
+                    repo.protoc_artifacts('4.37.0')
+
     def test_protoc_listing_filters_sidecars_and_rejects_invalid_entries(self):
         repo = Repository()
         with patch.object(repo, '_read', return_value=b'<a href="../">Parent</a><a href="protoc-4.99.0-linux-x86_64.exe">exe</a><a href="protoc-4.99.0-linux-x86_64.exe.sha256">hash</a>'):
