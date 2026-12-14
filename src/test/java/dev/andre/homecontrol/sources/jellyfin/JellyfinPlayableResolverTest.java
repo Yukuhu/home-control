@@ -9,6 +9,7 @@ import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.ContentKind;
+import dev.andre.homecontrol.core.playback.DevicePlayback;
 import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.core.playback.PlayableResolver;
 import dev.andre.homecontrol.core.playback.PlaybackPlanner;
@@ -16,6 +17,7 @@ import dev.andre.homecontrol.core.playback.Route;
 import dev.andre.homecontrol.core.playback.RouteStrategies;
 import dev.andre.homecontrol.playback.PlaybackService;
 import dev.andre.homecontrol.playback.PlayAttempt;
+import dev.andre.homecontrol.playback.PlaybackServiceDevicePlayback;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -72,6 +75,17 @@ class JellyfinPlayableResolverTest {
                 FakeJellyfinServer.SERVER_ID, "nas", "10.11.2", FakeJellyfinServer.USER_ID, "andre",
                 JellyfinSettings.AuthMode.PASSWORD, "hc-test-device", "F007D354", sessionLinks);
     }
+
+    private static JellyfinSettings settingsWithDeviceAddress(URI deviceServerUrl, Map<String, String> sessionLinks) {
+        return new JellyfinSettings(URI.create("http://nas:8096"), deviceServerUrl,
+                FakeJellyfinServer.SERVER_ID, "nas", "10.11.2", FakeJellyfinServer.USER_ID, "andre",
+                JellyfinSettings.AuthMode.PASSWORD, "hc-test-device", "F007D354", sessionLinks);
+    }
+
+    private static final Set<Capability> MAC = Set.of(Capability.REMOTE_KEYS, Capability.APP_LINK,
+            Capability.JELLYFIN_WEB);
+    private static final Device THE_MAC = new Device("dev-mac", "Living Room Mac", DeviceKind.MAC, "192.168.1.50",
+            Map.of(), Instant.EPOCH);
 
     private static Device device(String name, String host) {
         return new Device("dev-" + name, name, DeviceKind.ANDROID_TV, host, Map.of(), Instant.EPOCH);
@@ -384,5 +398,127 @@ class JellyfinPlayableResolverTest {
         assertThat(resolution.playables()).isEmpty();
         assertThat(resolution.notes()).anySatisfy(note ->
                 assertThat(note).startsWith("could not ask Jellyfin how to stream the item ("));
+    }
+
+    @Test
+    void aMacResolvesToTheWebReferenceWithoutAskingJellyfin() throws IOException {
+        connected();
+
+        PlayableResolver.Resolution resolution = resolver.resolve(WANTED, item(WANTED), THE_MAC, MAC);
+
+        assertThat(resolution.playables()).containsExactly(new JellyfinPlayable.Web(ITEM_ID, 6_120_000_000L));
+        assertThat(resolution.liveCapabilities()).containsExactly(Capability.JELLYFIN_CLIENT);
+        assertThat(resolution.notes()).isEmpty();
+        assertThat(fake.requests()).isEmpty();
+    }
+
+    @Test
+    void aMacsPlayFromTheStartCarriesNoResumePoint() throws IOException {
+        connected();
+        JellyfinPlayable.Item fromStart = WANTED.fromStart();
+
+        assertThat(resolver.resolve(fromStart, item(fromStart), THE_MAC, MAC).playables())
+                .containsExactly(new JellyfinPlayable.Web(ITEM_ID, 0));
+    }
+
+    @Test
+    void aMacsPreviewIsYesThroughTheSessionKeyAtOnce() throws IOException {
+        connected();
+        DeviceQueries devices = mock(DeviceQueries.class);
+        given(devices.device(THE_MAC.id())).willReturn(Optional.of(THE_MAC));
+        given(devices.state(THE_MAC.id())).willReturn(DeviceState.unpaired());
+        given(devices.capabilities(THE_MAC.id())).willReturn(MAC);
+        PlaybackPlanner planner = new PlaybackPlanner(Stream.concat(RouteStrategies.core().stream(),
+                Stream.of(new JellyfinSessionStrategy())).toList());
+        PlaybackService playback = new PlaybackService(devices, mock(DeviceCommands.class), planner,
+                List.of(resolver), List.of());
+
+        DevicePlayback.Preview preview = new PlaybackServiceDevicePlayback(playback, planner, devices)
+                .preview(THE_MAC.id(), item(WANTED));
+
+        assertThat(preview.playable()).isEqualTo(DevicePlayback.Playable.YES);
+        assertThat(preview.routeKey()).isEqualTo("jellyfin-session");
+        assertThat(fake.requests()).isEmpty();
+    }
+
+    @Test
+    void aMacWithoutAnAddressForDevicesIsLookedUpAsToday() throws IOException {
+        connected();
+        String macAppId = "e1d2c3b4a5968778695a4b3c2d1e0f9a";
+        String macSession = "5a6b7c8d9e0f4a1b8c2d3e4f5a6b7c8d";
+        fake.respondJson("GET", "/Sessions", 200, """
+                [{"Id":"%s","UserId":"%s","UserName":"andre","Client":"Jellyfin Web","DeviceName":"Safari",
+                  "DeviceId":"%s","RemoteEndPoint":"10.9.9.9","IsActive":true,"SupportsMediaControl":true,
+                  "SupportsRemoteControl":true,"LastActivityDate":"2026-12-13T09:00:00.0000000Z",
+                  "ServerId":"%s"}]""".formatted(macSession, FakeJellyfinServer.USER_ID, macAppId,
+                FakeJellyfinServer.SERVER_ID));
+        URI local = URI.create("http://localhost:8096");
+
+        given(setup.settings()).willReturn(Optional.of(settingsWithDeviceAddress(local, Map.of(THE_MAC.id(), macAppId))));
+        PlayableResolver.Resolution linked = resolver.resolve(WANTED, item(WANTED), THE_MAC, MAC);
+
+        assertThat(linked.playables()).containsExactly(
+                new JellyfinPlayable.Session(macSession, ITEM_ID, 6_120_000_000L, "Jellyfin Web"));
+
+        given(setup.settings()).willReturn(Optional.of(settingsWithDeviceAddress(local, Map.of())));
+        PlayableResolver.Resolution unlinked = resolver.resolve(WANTED, item(WANTED), THE_MAC, MAC);
+
+        assertThat(unlinked.playables()).isEmpty();
+        assertThat(unlinked.notes()).containsExactly("no Jellyfin app is open on Living Room Mac");
+        assertThat(fake.requests("GET", "/Sessions")).hasSize(2);
+    }
+
+    @Test
+    void aMacWithoutKeysIsLookedUpAsToday() throws IOException {
+        connected();
+        fake.respondJson("GET", "/Sessions", 200, "[]");
+
+        PlayableResolver.Resolution resolution = resolver.resolve(WANTED, item(WANTED), THE_MAC,
+                Set.of(Capability.APP_LINK, Capability.JELLYFIN_WEB));
+
+        assertThat(resolution.notes()).containsExactly("no Jellyfin app is open on Living Room Mac");
+        assertThat(fake.requests("GET", "/Sessions")).hasSize(1);
+    }
+
+    @Test
+    void androidTvsCapabilitiesWinOverTheMacs() throws IOException {
+        connected();
+        Device shield = device("Shield", "10.0.0.5");
+
+        PlayableResolver.Resolution resolution = resolver.resolve(WANTED, item(WANTED), shield,
+                Set.of(Capability.APP_LINK, Capability.REMOTE_KEYS, Capability.ANDROID_APPS, Capability.JELLYFIN_WEB));
+
+        assertThat(resolution.playables()).containsExactly(new JellyfinPlayable.App(ITEM_ID, 6_120_000_000L));
+    }
+
+    @Test
+    void aMacMergedWithACastDeviceAlsoGetsTheReceiverMessage() throws IOException {
+        connected();
+        Set<Capability> merged = Set.of(Capability.REMOTE_KEYS, Capability.APP_LINK, Capability.JELLYFIN_WEB,
+                Capability.CAST_RECEIVER);
+
+        PlayableResolver.Resolution resolution = resolver.resolve(WANTED, item(WANTED), THE_MAC, merged);
+
+        assertThat(resolution.playables()).hasSize(2);
+        assertThat(resolution.playables().get(0)).isEqualTo(new JellyfinPlayable.Web(ITEM_ID, 6_120_000_000L));
+        assertThat(resolution.playables().get(1)).isInstanceOf(PlayableRef.CastMessage.class);
+    }
+
+    @Test
+    void aMacIsToldWhenJellyfinIsNotConnectedOrTheItemIsAnotherServers() throws IOException {
+        given(setup.settings()).willReturn(Optional.empty());
+        given(setup.connection()).willReturn(Optional.empty());
+
+        PlayableResolver.Resolution disconnected = resolver.resolve(WANTED, item(WANTED), THE_MAC, MAC);
+
+        assertThat(disconnected.playables()).isEmpty();
+        assertThat(disconnected.notes()).containsExactly("Jellyfin is not connected");
+
+        connected();
+        JellyfinPlayable.Item other = new JellyfinPlayable.Item("other", ITEM_ID, 0);
+        PlayableResolver.Resolution foreign = resolver.resolve(other, item(other), THE_MAC, MAC);
+
+        assertThat(foreign.playables()).isEmpty();
+        assertThat(foreign.notes()).containsExactly("this item is from a different Jellyfin server");
     }
 }

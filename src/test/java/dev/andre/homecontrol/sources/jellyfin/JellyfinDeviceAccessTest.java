@@ -102,12 +102,6 @@ class JellyfinDeviceAccessTest {
                 s.sessionLinks()));
     }
 
-    /** A device's own Jellyfin app plays the items this source puts in the rows. */
-    @Test
-    void namesTheSourceOfJellyfinsItems() {
-        assertThat(access.sourceId()).isEqualTo(JellyfinSettings.SOURCE_ID);
-    }
-
     @Test
     void tellsDevicesTheAddressForDevicesAndWhoHomeControlIs() {
         connect("http://nas.lan:8096", JellyfinSettings.AuthMode.PASSWORD);
@@ -193,6 +187,28 @@ class JellyfinDeviceAccessTest {
         saveWith(SERVER_ID, address);
 
         assertThat(access.endpoint().isPresent()).isEqualTo(told);
+    }
+
+    @Test
+    void aServerIsToldToDevicesExactlyWhenItHasAnEndpoint(CapturedOutput output) {
+        connect();
+        assertToldExactlyWithAnEndpoint(output);
+        saveWith(SERVER_ID, "http://localhost:8096");
+        assertToldExactlyWithAnEndpoint(output);
+        saveWith(SERVER_ID, "http://jellyfin:8096");
+        assertToldExactlyWithAnEndpoint(output);
+        saveWith(SERVER_ID, "http://nas.lan:70000");
+        assertToldExactlyWithAnEndpoint(output);
+        saveWith("not hex", "http://nas.lan:8096");
+        assertToldExactlyWithAnEndpoint(output);
+    }
+
+    /** The rule agrees with endpoint() (which may warn, once) and itself logs nothing, even for a fresh cause. */
+    private void assertToldExactlyWithAnEndpoint(CapturedOutput output) {
+        String before = output.getAll();
+        boolean told = JellyfinDeviceAccess.tellsDevices(setup.settings().orElseThrow());
+        assertThat(output.getAll()).isEqualTo(before);
+        assertThat(told).isEqualTo(access.endpoint().isPresent());
     }
 
     @Test

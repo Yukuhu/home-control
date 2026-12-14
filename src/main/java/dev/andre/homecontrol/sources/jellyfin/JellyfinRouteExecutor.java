@@ -12,8 +12,8 @@ import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.playback.DelegatedRoute;
 import dev.andre.homecontrol.core.playback.RouteExecutor;
+import dev.andre.homecontrol.sources.jellyfin.JellyfinStartup.Stage;
 
-import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,14 +32,20 @@ public class JellyfinRouteExecutor implements RouteExecutor {
     static final Duration RETRY = Duration.ofSeconds(2);
     /** The longest single pause while waiting for the Jellyfin session. */
     static final Duration PAUSE_STEP = Duration.ofMillis(250);
-    private static final String REMOTE_CONNECTION = "remote connection";
-    private static final String PACKAGE = "org.jellyfin.androidtv";
-    // Remote v2 package launch, also used by androidtvremote2's send_launch_app_command.
-    private static final URI APP_LINK = URI.create("market://launch?id=" + PACKAGE);
+    /**
+     * The most a device that opens Jellyfin's web client itself (a Mac) gets to have a session. The Mac waits 15 s for
+     * the answer to a play, so this is no setting: the startup timeout only shortens it.
+     */
+    static final Duration WEB_STARTUP = Duration.ofSeconds(12);
+    /** What a web client's {@code PlayNow} gets beyond what is left of {@link #WEB_STARTUP}. */
+    static final Duration WEB_PLAY_MARGIN = Duration.ofSeconds(2);
+    private static final String NO_ANSWER = "Jellyfin did not answer in time";
     private final JellyfinSessions sessions;
     private final DeviceQueries devices;
     private final DeviceCommands commands;
     private final Duration startupTimeout;
+    /** {@link #WEB_STARTUP}, or the startup timeout if that is shorter. */
+    private final Duration webStartup;
     private final long retryNanos;
     private final Duration pauseStep;
 
@@ -57,6 +63,7 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         this.devices = devices;
         this.commands = commands;
         this.startupTimeout = startupTimeout;
+        this.webStartup = startupTimeout.compareTo(WEB_STARTUP) < 0 ? startupTimeout : WEB_STARTUP;
         this.retryNanos = retry.toNanos();
         this.pauseStep = pauseStep;
     }
@@ -71,11 +78,13 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         try {
             switch (route) {
                 case JellyfinRoute.App(var itemId, var startPositionTicks) ->
-                        sessions.playNow(prepare(device), itemId, startPositionTicks);
+                        sessions.playNow(prepareAndroidTv(device), itemId, startPositionTicks);
                 case JellyfinRoute.Session(var sessionId, var itemId, var startPositionTicks, _) -> {
-                    String id = hasAndroidTvRemote(device) ? prepare(device) : sessionId;
+                    String id = hasAndroidTvRemote(device) ? prepareAndroidTv(device) : sessionId;
                     sessions.playNow(id, itemId, startPositionTicks);
                 }
+                case JellyfinRoute.Web(var itemId, var startPositionTicks) ->
+                        playOnWeb(device, itemId, startPositionTicks);
                 default -> throw new IllegalArgumentException("Not a Jellyfin route");
             }
         } catch (JellyfinException | IllegalArgumentException e) {
@@ -91,10 +100,36 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         return devices.capabilities(device.id()).contains(Capability.ANDROID_APPS);
     }
 
-    private String prepare(Device device) {
-        long deadline = System.nanoTime() + startupTimeout.toNanos();
-        StartupProgress progress = new StartupProgress();
+    /** Brings Android TV's Jellyfin app up within the startup timeout and returns the id of its session. */
+    private String prepareAndroidTv(Device device) {
         log.info("Preparing Jellyfin on {} (startup timeout {}s)", device.id(), startupTimeout.toSeconds());
+        return prepare(device, JellyfinStartup.ANDROID_TV, System.nanoTime() + startupTimeout.toNanos());
+    }
+
+    /**
+     * Plays on a device that opens Jellyfin's web client itself (a Mac), all within {@link #webStartup} and
+     * {@link #WEB_PLAY_MARGIN}: to its open session at once, and only without one after bringing Jellyfin up. A first
+     * question Jellyfin refuses ends the play before the device is sent anything.
+     */
+    private void playOnWeb(Device device, String itemId, long startPositionTicks) {
+        long deadline = System.nanoTime() + webStartup.toNanos();
+        log.info("Playing in Jellyfin on {} (opening it if needed; at most {}s for its session)", device.id(),
+                webStartup.toSeconds());
+        Optional<JellyfinSession> open = findSession(device, deadline, NO_ANSWER);
+        // As after every lookup: an answer that comes with an interrupt or at the time is not played to.
+        checkInterrupted();
+        if (System.nanoTime() >= deadline) throw new ActionFailedException(NO_ANSWER);
+        String session = open.isPresent() ? open.get().id() : prepare(device, JellyfinStartup.MAC, deadline);
+        long left = deadline + WEB_PLAY_MARGIN.toNanos() - System.nanoTime();
+        sessions.playNow(session, itemId, startPositionTicks, Duration.ofNanos(Math.max(left, 1)));
+    }
+
+    /**
+     * Brings Jellyfin up on the device as {@code startup} says, by {@code deadline} (in {@link System#nanoTime()}
+     * terms), and returns the id of its session.
+     */
+    private String prepare(Device device, JellyfinStartup startup, long deadline) {
+        StartupProgress progress = new StartupProgress();
         while (true) {
             checkInterrupted();
             DeviceState state = devices.state(device.id());
@@ -103,9 +138,9 @@ public class JellyfinRouteExecutor implements RouteExecutor {
                 throw new DeviceOfflineException(device.name() + " must be paired again before Jellyfin can start");
             }
             if (System.nanoTime() >= deadline) {
-                throw startupTimeout(device, state, progress);
+                throw startupTimeout(device, startup, state, progress);
             }
-            Optional<String> sessionId = advanceStartup(device, state, deadline, progress);
+            Optional<String> sessionId = advanceStartup(device, startup, state, deadline, progress);
             if (sessionId.isPresent()) return sessionId.get();
             pause(deadline);
         }
@@ -114,7 +149,12 @@ public class JellyfinRouteExecutor implements RouteExecutor {
     private static final class StartupProgress {
         private long nextCommand;
         private boolean connectedOnce;
-        private String stage = REMOTE_CONNECTION;
+        /**
+         * Whether the link was sent since the connection was last lost, for
+         * {@link JellyfinStartup#opensAtLeastOnce()}.
+         */
+        private boolean linkSent;
+        private Stage stage = Stage.REMOTE_CONNECTION;
         private DeviceState previous;
     }
 
@@ -129,18 +169,21 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         }
     }
 
-    private static RuntimeException startupTimeout(Device device, DeviceState state, StartupProgress progress) {
+    private static RuntimeException startupTimeout(Device device, JellyfinStartup startup, DeviceState state,
+                                                   StartupProgress progress) {
         log.warn("Jellyfin startup timed out on {} while waiting for {} (status={}, power={}, app={})",
-                device.id(), progress.stage, state.status(), state.powerOn(), state.currentApp());
+                device.id(), progress.stage.label(), state.status(), state.powerOn(), state.currentApp());
         if (!progress.connectedOnce) {
-            return new DeviceOfflineException(device.name()
-                    + " did not connect; check that the Shield is reachable and paired");
+            return new DeviceOfflineException(startup.neverConnected(device));
         }
+        Optional<String> lost = state.connected() ? Optional.empty() : startup.lostConnection(device);
+        if (lost.isPresent()) return new DeviceOfflineException(lost.get());
         if (!state.powerOn()) return new ActionFailedException(device.name() + " did not wake up in time");
-        return new ActionFailedException(notReady(device) + " (waiting for " + progress.stage + ")");
+        return new ActionFailedException(startup.timedOut(device, progress.stage));
     }
 
-    private Optional<String> advanceStartup(Device device, DeviceState state, long deadline, StartupProgress progress) {
+    private Optional<String> advanceStartup(Device device, JellyfinStartup startup, DeviceState state, long deadline,
+                                            StartupProgress progress) {
         if (!state.connected()) {
             resetConnection(progress);
             return Optional.empty();
@@ -149,10 +192,11 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         try {
             if (!state.powerOn()) {
                 wake(device, progress);
-            } else if (!PACKAGE.equals(state.currentApp())) {
-                launchApp(device, progress);
+            } else if (!startup.app().equals(state.currentApp())
+                    || (startup.opensAtLeastOnce() && !progress.linkSent)) {
+                launchApp(device, startup, progress);
             } else {
-                return readySession(device, deadline, progress);
+                return readySession(device, startup, deadline, progress);
             }
         } catch (DeviceOfflineException _) {
             // Only wake/launch are retried. PlayNow remains outside this loop and is sent once.
@@ -164,12 +208,13 @@ public class JellyfinRouteExecutor implements RouteExecutor {
 
     private static void resetConnection(StartupProgress progress) {
         // A successful socket write is not a launch acknowledgement. Retry after reconnect.
-        progress.stage = REMOTE_CONNECTION;
+        progress.stage = Stage.REMOTE_CONNECTION;
         progress.nextCommand = 0;
+        progress.linkSent = false;
     }
 
     private void wake(Device device, StartupProgress progress) {
-        progress.stage = "wake confirmation";
+        progress.stage = Stage.WAKE;
         if (System.nanoTime() >= progress.nextCommand) {
             log.info("Sending WAKEUP for Jellyfin on {}", device.id());
             commands.execute(device.id(), new Action.PressKey(RemoteKey.WAKEUP));
@@ -177,31 +222,28 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         }
     }
 
-    private void launchApp(Device device, StartupProgress progress) {
+    private void launchApp(Device device, JellyfinStartup startup, StartupProgress progress) {
         // A wake confirmation permits the first launch immediately.
-        if (progress.stage.equals("wake confirmation")) progress.nextCommand = 0;
-        progress.stage = "Jellyfin foreground app";
+        if (progress.stage == Stage.WAKE) progress.nextCommand = 0;
+        progress.stage = Stage.FOREGROUND;
         if (System.nanoTime() >= progress.nextCommand) {
-            log.info("Sending Jellyfin app launch on {} via {}", device.id(), APP_LINK);
-            commands.execute(device.id(), new Action.OpenAppLink(APP_LINK));
+            log.info("Sending Jellyfin app launch on {} via {}", device.id(), startup.link());
+            commands.execute(device.id(), new Action.OpenAppLink(startup.link()));
+            progress.linkSent = true;
             progress.nextCommand = System.nanoTime() + retryNanos;
         }
     }
 
-    private Optional<String> readySession(Device device, long deadline, StartupProgress progress) {
-        progress.stage = "controllable Jellyfin session";
-        Optional<JellyfinSession> session = findSession(device, deadline, notReady(device));
+    private Optional<String> readySession(Device device, JellyfinStartup startup, long deadline,
+                                          StartupProgress progress) {
+        progress.stage = Stage.SESSION;
+        Optional<JellyfinSession> session = findSession(device, deadline, startup.notReady(device));
         checkInterrupted();
-        if (System.nanoTime() >= deadline) throw new ActionFailedException(notReady(device));
+        if (System.nanoTime() >= deadline) throw new ActionFailedException(startup.notReady(device));
         if (session.isPresent()) {
             log.info("Jellyfin is ready on {}; sending playback to the refreshed session", device.id());
         }
         return session.map(JellyfinSession::id);
-    }
-
-    private static String notReady(Device device) {
-        return "Jellyfin did not become ready on " + device.name()
-                + "; check that the app is installed, sign in on the TV, and link it under Setup → Jellyfin apps if needed";
     }
 
     /** A stalled HTTP body or DNS lookup must not hold the Play request past its startup budget. */

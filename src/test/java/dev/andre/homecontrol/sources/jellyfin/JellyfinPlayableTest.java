@@ -40,4 +40,11 @@ class JellyfinPlayableTest {
         JellyfinPlayable.Item fresh = new JellyfinPlayable.Item("srv", "item-1", 0);
         assertThat(fresh.fromStart()).isSameAs(fresh);
     }
+
+    @Test
+    void aWebReferenceNamesItsKindAndWhatIsMissing() {
+        assertThat(new JellyfinPlayable.Web("item-1", 0).kindLabel()).isEqualTo("Jellyfin");
+        assertThat(unroutableReason(new JellyfinPlayable.Web("item-1", 0), EnumSet.allOf(Capability.class)))
+                .isEqualTo("Jellyfin cannot be opened on this device");
+    }
 }

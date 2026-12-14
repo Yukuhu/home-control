@@ -189,8 +189,15 @@ Playing a Jellyfin item on a device tries, in order:
    **the device's own Jellyfin app** — on a paired Shield / Android TV, Play checks the remote
    connection, wakes the device if asleep, opens Jellyfin if needed, and waits for its app and
    controllable session before playing at the saved position. Opening the play sheet only
-   previews this route; it never wakes the TV. On other devices, an already-open Jellyfin
-   session is used when available.
+   previews this route; it never wakes the TV. On a paired Mac where Jellyfin is not ready, Play
+   wakes the Mac's display if it is off, opens Jellyfin, and waits at most 12 seconds (or
+   `startup-timeout`, if that is shorter) for Jellyfin's session before playing. When Jellyfin is
+   already open on the Mac, Play only tells it to play: a display that went to sleep with Jellyfin
+   on screen stays dark until someone presses a key on the remote. If Jellyfin's address for TVs
+   and speakers is one the Mac cannot open, Home Control does not open Jellyfin on the Mac, and a
+   Jellyfin item plays there only while Jellyfin is already open; see
+   [Mac Media Center](devices.md#mac-media-center-preview). On other devices, an already-open
+   Jellyfin session is used when available.
 2. **The Jellyfin receiver on a Cast device** (a Chromecast, or a device with a merged Cast side)
    — on devices without the Android TV app route or a matching Jellyfin session, a
    `Cast with the Jellyfin receiver` message starts playback there instead. A Shield with a
@@ -214,6 +221,11 @@ budget, including after a remote reconnect; playback itself is never retried. St
 connection, power and foreground app changes, launch attempts and the stage that timed out.
 If session matching fails, link the app under **Setup → Jellyfin
 apps** while it is open, then try Play again.
+
+A Mac has its own, shorter time: 12 seconds (or `startup-timeout`, if that is shorter), because the Mac waits
+15 seconds for an answer. If Jellyfin has no session by then, Play fails with a reason and Jellyfin stays open on the
+Mac. OK on the remote then goes to Jellyfin, not to the tile: to play from the TV, go back to the home screen with
+Home and press OK on the tile again.
 
 App startup uses the Remote v2 package-launch link, `market://launch?id=org.jellyfin.androidtv`,
 as used by [androidtvremote2](https://github.com/tronikos/androidtvremote2/blob/main/src/androidtvremote2/androidtv_remote.py).

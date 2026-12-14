@@ -30,6 +30,7 @@ class RouteKeyTest {
         keys.put(new Route.CastMessage(new Action.CastMessage("F007D354", "urn:x-cast:com.connectsdk",
                 Map.of("command", "PlayNow", "accessToken", "tok")), "the Jellyfin receiver"), "cast-message:F007D354");
         keys.put(new JellyfinRoute.Session("s1", "item-1", 600L, "Android TV"), "jellyfin-session");
+        keys.put(new JellyfinRoute.Web("item-1", 600L), "jellyfin-session");
         keys.put(VLC, "jellyfin-vlc");
         keys.put(new JellyfinRoute.App("item-1", 0L), "jellyfin-app");
         keys.put(new YouTubeLoungeRoute("abc"), "youtube-lounge");
@@ -60,7 +61,7 @@ class RouteKeyTest {
     void everyOtherRouteIsConfirmedByTheDevice() {
         List<Route> confirmed = keys().keySet().stream().filter(route -> route != APP_LINK && route != VLC).toList();
 
-        assertThat(confirmed).hasSize(9)
+        assertThat(confirmed).hasSize(10)
                 .allSatisfy(route -> assertThat(route.optimistic()).as(route.getClass().getSimpleName()).isFalse());
     }
 }

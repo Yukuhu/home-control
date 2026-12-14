@@ -11,9 +11,6 @@ import java.util.Optional;
  */
 public interface JellyfinAccess {
 
-    /** The id of the source whose items a device's own Jellyfin app plays. No I/O. */
-    String sourceId();
-
     /** Where devices find Home Control's Jellyfin server, and as whom; empty when there is nothing to tell. No I/O. */
     Optional<Endpoint> endpoint();
 

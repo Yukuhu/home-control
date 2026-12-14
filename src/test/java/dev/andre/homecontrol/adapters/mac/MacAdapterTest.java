@@ -70,7 +70,8 @@ class MacAdapterTest {
 
         assertThat(adapter.id()).isEqualTo("mac");
         assertThat(adapter.kind()).isEqualTo(DeviceKind.MAC);
-        assertThat(adapter.capabilities(device)).isEqualTo(EnumSet.of(Capability.REMOTE_KEYS, Capability.APP_LINK));
+        assertThat(adapter.capabilities(device)).isEqualTo(EnumSet.of(Capability.REMOTE_KEYS, Capability.APP_LINK,
+                Capability.JELLYFIN_WEB));
         assertThat(adapter.foregroundAppReporting(device)).isEqualTo(ForegroundAppReporting.LIVE);
     }
 

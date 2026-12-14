@@ -59,7 +59,8 @@ lists it.
 ## Non-goals
 
 - Opening Jellyfin on a Mac that has no open session (the launch recipe of design §12.2 and §14.5). That is the
-  next change **[owner, 2026-12-13]**; see Out of scope.
+  next change **[owner, 2026-12-13]**; see Out of scope. (Built since, and Y11 removed:
+  see [the launch recipe's design](2026-12-14-mac-jellyfin-launch-design.md).)
 - Any change to the protocol, its fixtures or the Mac Media Center repository.
 - Any change for other devices. A household without a Mac sees no difference.
 
@@ -239,7 +240,8 @@ Control. `sources.jellyfin` implements it; it is a bean only while the Jellyfin 
     fails with `notPlayableHere` and the TV says so.
   - What it costs: before the Mac's sign-in, the hero no longer shows Home Control's reason under a Jellyfin tile.
   - A `yes`, a `no` for another source's tile, and every preview on a Mac without `jellyfin.v1`, stay as they are.
-    The launch recipe makes the rule unnecessary, and removes it.
+    The launch recipe makes the rule unnecessary, and removes it. (It is built and Y11 is removed:
+    see [the launch recipe's design](2026-12-14-mac-jellyfin-launch-design.md).)
 
 ## Security (ADR 0011, new) [designer's call]
 
@@ -359,7 +361,8 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
 
 - **The launch recipe** (the next change): for a Mac without an open session, open `mmc:jellyfin`, wait for
   `currentApp = jellyfin` and the session, then `PlayNow`; with it the question of a capability such as
-  `JELLYFIN_WEB`, and of Home Control's 30 s startup budget against the Mac's 15 s.
+  `JELLYFIN_WEB`, and of Home Control's 30 s startup budget against the Mac's 15 s. (Built since:
+  see [the launch recipe's design](2026-12-14-mac-jellyfin-launch-design.md).)
 - Removing the Mac's Jellyfin sign-in, or its link, when the Mac is forgotten.
 - Rows of a Jellyfin that is newly connected in Setup reach an already connected Mac only when the rail cache next
   reconciles (its timer, or a dashboard request). That is how `feed.v1` already behaves, and this change leaves it.
@@ -395,4 +398,4 @@ The port's and the classes' names; how the two listener callbacks and the read m
 | Y8 | ADR 0011 records what a paired Mac may do in Jellyfin; the user guide advises a non-administrator user | designer's call |
 | Y9 | The change is called working only after one run against `mmc-sim` and a real Jellyfin server | designer's call |
 | Y10 | `jellyfin` is sent again on every change the port reports, the same endpoint included | designer's call |
-| Y11 | On a Mac that speaks `jellyfin.v1`, a preview's `no` for a Jellyfin tile planning calls `maybe` is answered `maybe` | owner, 2026-12-13 |
+| Y11 | On a Mac that speaks `jellyfin.v1`, a preview's `no` for a Jellyfin tile planning calls `maybe` is answered `maybe` (removed by [the launch recipe's design](2026-12-14-mac-jellyfin-launch-design.md)) | owner, 2026-12-13 |

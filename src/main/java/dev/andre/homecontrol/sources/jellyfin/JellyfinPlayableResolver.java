@@ -14,7 +14,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Jellyfin item → native Android TV app, open session, or receiver message/direct stream. */
+/**
+ * Jellyfin item → native Android TV app, Jellyfin's web client on a device that declares
+ * {@link Capability#JELLYFIN_WEB} (a reference that asks Jellyfin nothing: the executor finds out whether its
+ * session is open), open session, or receiver message/direct stream.
+ */
 public class JellyfinPlayableResolver implements PlayableResolver {
 
     private final JellyfinSetupService setup;
@@ -49,11 +53,15 @@ public class JellyfinPlayableResolver implements PlayableResolver {
         }
         boolean nativeApp = capabilities.containsAll(Set.of(Capability.ANDROID_APPS, Capability.APP_LINK,
                 Capability.REMOTE_KEYS));
+        boolean web = !nativeApp && capabilities.containsAll(Set.of(Capability.JELLYFIN_WEB, Capability.APP_LINK,
+                Capability.REMOTE_KEYS)) && JellyfinDeviceAccess.tellsDevices(settings.get());
         List<PlayableRef> playables = new ArrayList<>();
-        Set<Capability> liveCapabilities = nativeApp ? Set.of(Capability.JELLYFIN_CLIENT) : Set.of();
+        Set<Capability> liveCapabilities = nativeApp || web ? Set.of(Capability.JELLYFIN_CLIENT) : Set.of();
         List<String> notes = new ArrayList<>();
         if (nativeApp) {
             playables.add(nativeStart(wanted, settings.get(), device));
+        } else if (web) {
+            playables.add(new JellyfinPlayable.Web(wanted.itemId(), wanted.resumeTicks()));
         } else {
             Optional<Resolution> session = openSession(wanted, device, notes);
             if (session.isPresent()) {

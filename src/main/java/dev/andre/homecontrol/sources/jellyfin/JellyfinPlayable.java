@@ -50,6 +50,22 @@ public sealed interface JellyfinPlayable extends SourceRef {
         }
     }
 
+    /**
+     * A device that opens Jellyfin's web client itself. Whether its session is open is found out only when Play is
+     * pressed.
+     */
+    record Web(String itemId, long startPositionTicks) implements JellyfinPlayable {
+        @Override
+        public String kindLabel() {
+            return "Jellyfin";
+        }
+
+        @Override
+        public String unroutableReason() {
+            return "Jellyfin cannot be opened on this device";
+        }
+    }
+
     /** A paired Android TV can open Jellyfin before a controllable session exists. */
     record App(String itemId, long startPositionTicks) implements JellyfinPlayable {
         @Override

@@ -68,7 +68,7 @@ public class MacAdapter implements DeviceAdapter {
 
     @Override
     public Set<Capability> capabilities(Device device) {
-        return EnumSet.of(Capability.REMOTE_KEYS, Capability.APP_LINK);
+        return EnumSet.of(Capability.REMOTE_KEYS, Capability.APP_LINK, Capability.JELLYFIN_WEB);
     }
 
     @Override
