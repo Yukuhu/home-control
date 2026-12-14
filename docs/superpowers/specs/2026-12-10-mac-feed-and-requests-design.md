@@ -23,9 +23,10 @@ sends them. Home Control's hello lists `control.v1` alone today, so the Mac show
 ## Parts [designer's call]
 
 1. **This part:** `feed.v1` and `requests.v1`.
-2. **Next:** `jellyfin.v1`. Home Control names its Jellyfin server, approves the Mac's Quick Connect code, and links
-   the Mac's Jellyfin device (`jellyfinClient`) as the Mac's session. Until then, the Mac has no jellyfin-web session,
-   so Jellyfin tiles preview as "can't play here" with Home Control's reason.
+2. **Next:** `jellyfin.v1`, designed in [the Mac's Jellyfin](2026-12-13-mac-jellyfin-design.md). Home Control names
+   its Jellyfin server, approves the Mac's Quick Connect code, and
+   links the Mac's Jellyfin device (`jellyfinClient`) as the Mac's session. Until then, the Mac has no jellyfin-web
+   session, so Jellyfin tiles preview as "can't play here" with Home Control's reason.
 
 ## Core ports (design §14.2, ADR 0010)
 

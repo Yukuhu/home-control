@@ -16,5 +16,6 @@ promises. Superseded decisions stay, marked as such.
 | [0008](0008-automatic-dependency-checksums.md) | Automatic dependency checksum updates in the existing PR | Accepted | 2026-10-04 |
 | [0009](0009-mac-media-center-protocol.md) | Mac Media Center control protocol | Accepted | 2026-12-06 |
 | [0010](0010-mac-feed-and-requests.md) | A paired Mac reads the rows and plays on itself | Proposed | 2026-12-10 |
+| [0011](0011-mac-jellyfin-sign-in.md) | A paired Mac signs in to Jellyfin as Home Control's user | Proposed | 2026-12-13 |
 
 New decisions copy the header of 0001 (date, status, context) and take the next number.

@@ -24,6 +24,12 @@ sealed interface MacInbound {
     record RequestMessage(MacRequest request) implements MacInbound {
     }
 
+    record QuickConnectMessage(MacQuickConnect request) implements MacInbound {
+    }
+
+    record JellyfinClientMessage(MacJellyfinClient client) implements MacInbound {
+    }
+
     /** Anything unreadable or unknown, e.g. from a newer Mac. {@code why} never holds frame content. */
     record Ignored(String why) implements MacInbound {
     }

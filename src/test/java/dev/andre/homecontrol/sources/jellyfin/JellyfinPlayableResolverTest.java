@@ -64,9 +64,13 @@ class JellyfinPlayableResolverTest {
     }
 
     private static JellyfinSettings settings() {
+        return settings(Map.of());
+    }
+
+    private static JellyfinSettings settings(Map<String, String> sessionLinks) {
         return new JellyfinSettings(URI.create("http://nas:8096"), URI.create("http://192.168.1.20:8096"),
                 FakeJellyfinServer.SERVER_ID, "nas", "10.11.2", FakeJellyfinServer.USER_ID, "andre",
-                JellyfinSettings.AuthMode.PASSWORD, "hc-test-device", "F007D354", Map.of());
+                JellyfinSettings.AuthMode.PASSWORD, "hc-test-device", "F007D354", sessionLinks);
     }
 
     private static Device device(String name, String host) {
@@ -148,6 +152,38 @@ class JellyfinPlayableResolverTest {
         assertThat(resolution.notes()).isEmpty();
         assertThat(fake.requests("GET", "/Items/" + ITEM_ID)).isEmpty();
         assertThat(fake.requests("POST", "/Items/" + ITEM_ID + "/PlaybackInfo")).isEmpty();
+    }
+
+    /**
+     * Playback code was not changed for the Mac's Jellyfin link: a device with the Mac's capabilities and a link to an
+     * open Jellyfin app resolves to that app's session, whatever its address or name.
+     */
+    @Test
+    void aMacPlaysThroughItsLinkedSessionWhateverItsAddressOrName() throws IOException {
+        connected();
+        String macAppId = "e1d2c3b4a5968778695a4b3c2d1e0f9a";
+        String macSession = "5a6b7c8d9e0f4a1b8c2d3e4f5a6b7c8d";
+        fake.respondJson("GET", "/Sessions", 200, """
+                [{"Id":"%s","UserId":"%s","UserName":"andre","Client":"Jellyfin Web","DeviceName":"Safari",
+                  "DeviceId":"%s","RemoteEndPoint":"10.9.9.9","IsActive":true,"SupportsMediaControl":true,
+                  "SupportsRemoteControl":true,"LastActivityDate":"2026-12-13T09:00:00.0000000Z",
+                  "ServerId":"%s"}]""".formatted(macSession, FakeJellyfinServer.USER_ID, macAppId,
+                FakeJellyfinServer.SERVER_ID));
+        Device mac = new Device("dev-mac", "Living Room Mac", DeviceKind.MAC, "192.168.1.50", Map.of(), Instant.EPOCH);
+        Set<Capability> capabilities = Set.of(Capability.REMOTE_KEYS, Capability.APP_LINK);
+
+        given(setup.settings()).willReturn(Optional.of(settings(Map.of(mac.id(), macAppId))));
+        PlayableResolver.Resolution linked = resolver.resolve(WANTED, item(WANTED), mac, capabilities);
+
+        assertThat(linked.playables()).containsExactly(
+                new JellyfinPlayable.Session(macSession, ITEM_ID, 6_120_000_000L, "Jellyfin Web"));
+        assertThat(linked.liveCapabilities()).containsExactly(Capability.JELLYFIN_CLIENT);
+
+        given(setup.settings()).willReturn(Optional.of(settings()));
+        PlayableResolver.Resolution unlinked = resolver.resolve(WANTED, item(WANTED), mac, capabilities);
+
+        assertThat(unlinked.playables()).isEmpty();
+        assertThat(unlinked.notes()).containsExactly("no Jellyfin app is open on Living Room Mac");
     }
 
     @Test

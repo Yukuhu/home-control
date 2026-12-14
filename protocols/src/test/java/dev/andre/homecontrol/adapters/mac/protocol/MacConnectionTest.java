@@ -36,10 +36,22 @@ class MacConnectionTest {
     private final List<MacState> states = new CopyOnWriteArrayList<>();
     private final List<String> closes = new CopyOnWriteArrayList<>();
     private final List<MacRequest> requests = new CopyOnWriteArrayList<>();
+    private final List<MacQuickConnect> quickConnects = new CopyOnWriteArrayList<>();
+    private final List<MacJellyfinClient> jellyfinClients = new CopyOnWriteArrayList<>();
     private final MacConnection.Listener listener = new MacConnection.Listener() {
         @Override
         public void onRequest(MacRequest request) {
             requests.add(request);
+        }
+
+        @Override
+        public void onQuickConnect(MacQuickConnect request) {
+            quickConnects.add(request);
+        }
+
+        @Override
+        public void onJellyfinClient(MacJellyfinClient client) {
+            jellyfinClients.add(client);
         }
 
         @Override
@@ -111,6 +123,29 @@ class MacConnectionTest {
                 null, List.of()));
         assertThat(mac.nextFeedOrAnswer()).isEqualTo(MacMessages.JSON.readTree(fixture("play-result-ok.json")));
         assertThat(mac.nextFeedOrAnswer()).isEqualTo(MacMessages.JSON.readTree(fixture("feed-rail.json")));
+    }
+
+    @Test
+    void theMacsJellyfinMessagesReachTheListenerAndNeverTheAnswerQueue() throws Exception {
+        MacConnection connection = open();
+        connection.hello(PAIRED);
+        mac.pushState("jellyfin-quick-connect.json");
+        mac.pushState("jellyfin-client.json");
+        mac.pushState("pong.json");
+        await().atMost(Duration.ofSeconds(5)).until(() -> !quickConnects.isEmpty() && !jellyfinClients.isEmpty());
+        assertThat(quickConnects).containsExactly(new MacQuickConnect(3, "482913"));
+        assertThat(jellyfinClients).containsExactly(new MacJellyfinClient("e1d2c3b4a5968778695a4b3c2d1e0f9a",
+                "b7e3f1a9c5d24e6f8a0b2c4d6e8f0a1b"));
+
+        // They never stand in for an answer: a ping after them still gets its pong.
+        connection.ping();
+        connection.quickConnectResult(MacQuickConnectResult.approved(3));
+        connection.jellyfin("http://jf.local:8096", "4c2a9e1f7b3d4a6e8c0f2b4d6a8e0c2f",
+                "b7e3f1a9c5d24e6f8a0b2c4d6e8f0a1b");
+        assertThat(mac.nextFeedOrAnswer("jellyfinQuickConnectResult"))
+                .isEqualTo(MacMessages.JSON.readTree(fixture("jellyfin-quick-connect-result-ok.json")));
+        assertThat(mac.nextFeedOrAnswer("jellyfin"))
+                .isEqualTo(MacMessages.JSON.readTree(fixture("jellyfin.json")));
     }
 
     @Test

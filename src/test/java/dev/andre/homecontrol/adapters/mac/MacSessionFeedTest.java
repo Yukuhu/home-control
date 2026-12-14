@@ -104,7 +104,7 @@ class MacSessionFeedTest {
         MacProperties properties = new MacProperties(true, mac.port(), Duration.ofSeconds(2), Duration.ofSeconds(1),
                 Duration.ofSeconds(2), Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(30));
         session = new MacSession(device, properties, timings, "0.42.0", registry, secrets,
-                new MacContent(() -> rows, () -> plays), state -> { }, () -> { });
+                new MacContent(() -> rows, () -> plays, () -> null), state -> { }, () -> { });
         session.start();
         await().atMost(Duration.ofSeconds(5)).until(() -> session.state().status() == DeviceStatus.CONNECTED);
     }
@@ -266,6 +266,19 @@ class MacSessionFeedTest {
 
         assertThat(mac.nextFeedOrAnswer("previewResult")).isEqualTo(fixture("preview-result.json"));
         assertThat(playback.played).isEmpty();
+    }
+
+    @Test
+    void withoutJellyfinANoStaysNoWithItsReason() throws Exception {
+        playback.preview = new DevicePlayback.Preview(DevicePlayback.Playable.NO, null, null,
+                "no Jellyfin app is open on Living Room Mac");
+        started();
+
+        request(Fixtures.read("mac/v1/preview.json"));
+
+        JsonNode answer = mac.nextFeedOrAnswer("previewResult");
+        assertThat(answer.path("playable").asString()).isEqualTo("no");
+        assertThat(answer.path("label").asString()).isEqualTo("no Jellyfin app is open on Living Room Mac");
     }
 
     @Test

@@ -40,7 +40,7 @@ public final class FakeMacServer implements AutoCloseable {
     private final FakeWebSocketServer server;
     private final String fingerprint;
     private final BlockingQueue<JsonNode> commands = new LinkedBlockingQueue<>();
-    /** Home Control's rows and answers ({@code feed.*}, {@code *Result}) that welcomed connections sent. */
+    /** Home Control's rows and answers ({@code feed.*}, {@code *Result}, {@code jellyfin}) sent. */
     private final BlockingQueue<JsonNode> feedAndAnswers = new LinkedBlockingQueue<>();
     private final AtomicReference<List<String>> lastHelloFeatures = new AtomicReference<>(List.of());
     private final List<FakeWebSocketServer.Connection> welcomed = new CopyOnWriteArrayList<>();
@@ -163,8 +163,9 @@ public final class FakeMacServer implements AutoCloseable {
     }
 
     /**
-     * The next {@code feed.snapshot}, {@code feed.rail}, {@code playResult}, {@code previewResult} or
-     * {@code refreshResult} a welcomed connection sent; null after 5 s.
+     * The next {@code feed.snapshot}, {@code feed.rail}, {@code playResult}, {@code previewResult},
+     * {@code refreshResult}, {@code jellyfin} or {@code jellyfinQuickConnectResult} a welcomed connection sent; null
+     * after 5 s.
      */
     public JsonNode nextFeedOrAnswer() throws InterruptedException {
         return feedAndAnswers.poll(5, TimeUnit.SECONDS);
@@ -229,7 +230,8 @@ public final class FakeMacServer implements AutoCloseable {
                     commands.add(message);
                 }
             }
-            case "feed.snapshot", "feed.rail", "playResult", "previewResult", "refreshResult" -> {
+            case "feed.snapshot", "feed.rail", "playResult", "previewResult", "refreshResult",
+                    "jellyfin", "jellyfinQuickConnectResult" -> {
                 if (welcomed.contains(connection)) {
                     feedAndAnswers.add(message);
                 }

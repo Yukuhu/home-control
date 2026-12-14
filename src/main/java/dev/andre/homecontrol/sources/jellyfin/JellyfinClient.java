@@ -17,6 +17,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -156,10 +157,21 @@ public class JellyfinClient implements AutoCloseable {
 
     /** {@code body} may be null for commands such as {@code /Sessions/{id}/Playing}. */
     public JsonNode post(JellyfinConnection connection, String path, Map<String, String> query, JsonNode body) {
-        OutboundRequest request = body == null
+        return send(connection.serverUrl(), signed(postOf(connection, path, query, body), connection.deviceId(), connection.token()));
+    }
+
+    /** Like {@link #post(JellyfinConnection, String, Map, JsonNode)}, ending within {@code within} at the latest. */
+    public JsonNode post(JellyfinConnection connection, String path, Map<String, String> query, JsonNode body,
+                         Duration within) {
+        OutboundRequest request = postOf(connection, path, query, body).endingBy(System.nanoTime() + within.toNanos());
+        return send(connection.serverUrl(), signed(request, connection.deviceId(), connection.token()));
+    }
+
+    private static OutboundRequest postOf(JellyfinConnection connection, String path, Map<String, String> query,
+                                          JsonNode body) {
+        return body == null
                 ? OutboundRequest.post(uri(connection.serverUrl(), path, query), new byte[0], null)
                 : OutboundRequest.post(uri(connection.serverUrl(), path, query), MAPPER.writeValueAsBytes(body), APPLICATION_JSON);
-        return send(connection.serverUrl(), signed(request, connection.deviceId(), connection.token()));
     }
 
     String authorization(String deviceId, String token) {

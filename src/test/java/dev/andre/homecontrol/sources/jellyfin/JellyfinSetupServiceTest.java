@@ -21,17 +21,24 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.SecureRandom;
 import java.util.Map;
 import java.net.URI;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 class JellyfinSetupServiceTest {
 
     static final String LOGIN_PASSWORD = "household pw 1";
+    private static final Duration WAIT = Duration.ofSeconds(5);
 
     @TempDir
     Path dir;
@@ -417,5 +424,161 @@ class JellyfinSetupServiceTest {
         setup.link("jf-1", null);
 
         assertThat(setup.settings().orElseThrow().sessionLinks()).isEmpty();
+    }
+
+    @Test
+    void aRemovedChangeListenerHearsNothing() {
+        var heard = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable remove = setup.onChanged(heard::incrementAndGet);
+
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), new RequestLoginContext(new MockHttpServletRequest(), loginService));
+        assertThat(heard).hasValue(1);
+        remove.run();
+        setup.disconnect();
+
+        assertThat(heard).hasValue(1);
+    }
+
+    @Test
+    void anAppIsLinkedToOneDeviceAndSaysWhatMoved() throws IOException {
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), new RequestLoginContext(new MockHttpServletRequest(), loginService));
+        Path file = dir.resolve("sources.json");
+
+        assertThat(setup.linkOwn("app-1", "mac-a", FakeJellyfinServer.USER_ID))
+                .contains(new JellyfinSetupService.LinkChange(true, null));
+        Object written = fileKey(file);
+        assertThat(written).isNotNull();
+
+        assertThat(setup.linkOwn("app-1", "mac-a", FakeJellyfinServer.USER_ID))
+                .contains(new JellyfinSetupService.LinkChange(false, null));
+        assertThat(fileKey(file)).as("nothing was written").isEqualTo(written);
+
+        assertThat(setup.linkOwn("app-1", "mac-b", FakeJellyfinServer.USER_ID))
+                .contains(new JellyfinSetupService.LinkChange(true, "mac-a"));
+        assertThat(fileKey(file)).as("a write replaces the file").isNotEqualTo(written);
+        assertThat(setup.settings().orElseThrow().sessionLinks()).isEqualTo(Map.of("mac-b", "app-1"));
+
+        assertThat(setup.linkOwn("app-2", "mac-b", FakeJellyfinServer.USER_ID))
+                .contains(new JellyfinSetupService.LinkChange(true, null));
+        assertThat(setup.settings().orElseThrow().sessionLinks()).isEqualTo(Map.of("mac-b", "app-2"));
+    }
+
+    /** A connect saves the links as they are when it saves, so a link made while it asked Jellyfin is kept. */
+    @Test
+    void aConnectKeepsALinkMadeWhileItAskedJellyfin() throws Exception {
+        LoginContext household = browser();
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), household);
+        CountDownLatch release = new CountDownLatch(1);
+        fake.holdLogin(release);
+        CompletableFuture<JellyfinSettings> reconnect = CompletableFuture.supplyAsync(
+                () -> setup.connect(passwordRequest(null, null), household));
+        await().atMost(WAIT).until(() -> fake.requests("POST", "/Users/AuthenticateByName").size() == 2);
+
+        setup.linkOwn("app-1", "mac-a", FakeJellyfinServer.USER_ID);
+        release.countDown();
+
+        assertThat(reconnect.get(WAIT.toSeconds(), TimeUnit.SECONDS).sessionLinks()).containsEntry("mac-a", "app-1");
+        assertThat(setup.settings().orElseThrow().sessionLinks()).containsEntry("mac-a", "app-1");
+    }
+
+    /** A disconnect waits for a link under way, so the settings never come back without their token. */
+    @Test
+    void aDisconnectWaitsForALinkUnderWay() throws Exception {
+        HeldSettings held = withHeldSettings();
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        CountDownLatch release = held.holdNextWrite();
+        Thread link = Thread.ofPlatform().start(() -> setup.linkOwn("app-1", "mac-a", FakeJellyfinServer.USER_ID));
+        assertThat(held.holding.await(WAIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+        Thread disconnect = Thread.ofPlatform().start(setup::disconnect);
+        waitUntilBlockedOrDone(disconnect);
+        release.countDown();
+        link.join(WAIT);
+        disconnect.join(WAIT);
+
+        assertThat(setup.settings()).isEmpty();
+    }
+
+    /** A player choice waits for a link under way, so neither is lost. */
+    @Test
+    void aPlayerChoiceWaitsForALinkUnderWay() throws Exception {
+        HeldSettings held = withHeldSettings();
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        CountDownLatch release = held.holdNextWrite();
+        Thread link = Thread.ofPlatform().start(() -> setup.linkOwn("app-1", "mac-a", FakeJellyfinServer.USER_ID));
+        assertThat(held.holding.await(WAIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+        Thread choice = Thread.ofPlatform().start(() -> setup.choosePlayer("shield", JellyfinSettings.Player.VLC));
+        waitUntilBlockedOrDone(choice);
+        release.countDown();
+        link.join(WAIT);
+        choice.join(WAIT);
+
+        JellyfinSettings settings = setup.settings().orElseThrow();
+        assertThat(settings.sessionLinks()).containsEntry("mac-a", "app-1");
+        assertThat(settings.player("shield")).isEqualTo(JellyfinSettings.Player.VLC);
+    }
+
+    @Test
+    void aPlayerIsChosenOnlyOnceJellyfinIsConnected() {
+        assertThatThrownBy(() -> setup.choosePlayer("shield", JellyfinSettings.Player.VLC))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Connect Jellyfin before choosing a player");
+
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        setup.choosePlayer("shield", JellyfinSettings.Player.VLC);
+
+        assertThat(setup.settings().orElseThrow().player("shield")).isEqualTo(JellyfinSettings.Player.VLC);
+    }
+
+    /**
+     * A writer that shares the link's lock waits for it, blocked on the lock; one that does not has written and
+     * finished by now. Either way it is time to let the link write.
+     */
+    private static void waitUntilBlockedOrDone(Thread writer) {
+        await().atMost(WAIT).until(() -> writer.getState() == Thread.State.BLOCKED || !writer.isAlive());
+    }
+
+    /** Setup on settings whose next write can be held, so another writer can try its turn meanwhile. */
+    private HeldSettings withHeldSettings() {
+        HeldSettings held = new HeldSettings(dir.resolve("held-sources.json"));
+        setup = new JellyfinSetupService(client, held, secretStore, loginService);
+        return held;
+    }
+
+    /** Settings whose next write waits until released, before it takes the file's own lock. */
+    private static final class HeldSettings extends JsonFileSourceSettings {
+
+        /** Opens once a held write waits. */
+        final CountDownLatch holding = new CountDownLatch(1);
+        private final AtomicReference<CountDownLatch> next = new AtomicReference<>();
+
+        HeldSettings(Path path) {
+            super(path);
+        }
+
+        CountDownLatch holdNextWrite() {
+            CountDownLatch release = new CountDownLatch(1);
+            next.set(release);
+            return release;
+        }
+
+        @Override
+        public void put(String sourceId, Object settings) {
+            CountDownLatch release = next.getAndSet(null);
+            if (release != null) {
+                holding.countDown();
+                try {
+                    release.await(WAIT.toSeconds(), TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            super.put(sourceId, settings);
+        }
+    }
+
+    /** Every write is an atomic rename, so a file that was written again is another file, even with the same bytes. */
+    private static Object fileKey(Path file) throws IOException {
+        return Files.readAttributes(file, BasicFileAttributes.class).fileKey();
     }
 }

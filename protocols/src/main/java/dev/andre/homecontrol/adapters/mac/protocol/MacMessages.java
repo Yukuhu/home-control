@@ -22,6 +22,9 @@ final class MacMessages {
     private static final Pattern SOURCE = Pattern.compile("[a-z0-9.-]{1,32}");
     private static final Pattern RAIL_KEY = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     private static final int MAX_ITEM = 256;
+    /** A Jellyfin id as the Mac sends it: hex digits, with or without dashes. */
+    private static final Pattern JELLYFIN_ID = Pattern.compile("[0-9a-fA-F-]{1,64}");
+    private static final Pattern QUICK_CONNECT_CODE = Pattern.compile("[0-9]{1,16}");
 
     private MacMessages() {
     }
@@ -109,6 +112,25 @@ final class MacMessages {
         return JSON.writeValueAsString(message);
     }
 
+    static String jellyfin(String serverUrl, String serverId, String userId) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("type", "jellyfin");
+        message.put("serverUrl", serverUrl);
+        message.put("serverId", serverId);
+        message.put("userId", userId);
+        return JSON.writeValueAsString(message);
+    }
+
+    static String quickConnectResult(MacQuickConnectResult result) {
+        ObjectNode message = JSON.createObjectNode();
+        message.put("type", "jellyfinQuickConnectResult");
+        message.put("id", result.id());
+        message.put("ok", result.ok());
+        putIfPresent(message, "reasonCode", result.reasonCode());
+        putIfPresent(message, "reason", result.reason());
+        return JSON.writeValueAsString(message);
+    }
+
     private static ObjectNode rail(MacFeedRail rail) {
         ObjectNode node = JSON.createObjectNode();
         node.put("key", rail.key());
@@ -178,6 +200,8 @@ final class MacMessages {
             case "state" -> new MacInbound.StateMessage(state(root));
             case "pong" -> pong(root.path("id"));
             case "play", "preview", "refresh" -> request(type, root);
+            case "jellyfinQuickConnect" -> quickConnect(root);
+            case "jellyfinClient" -> jellyfinClient(root);
             default -> new MacInbound.Ignored("unknown type");
         };
     }
@@ -209,6 +233,25 @@ final class MacMessages {
         return new MacInbound.RequestMessage("play".equals(type)
                 ? new MacRequest.Play(id.asLong(), source, item, "start".equals(text(root, "from")))
                 : new MacRequest.Preview(id.asLong(), source, item));
+    }
+
+    /** The reason never repeats the code: it is a secret for as long as it can be approved. */
+    private static MacInbound quickConnect(JsonNode root) {
+        JsonNode id = root.path("id");
+        String code = text(root, "code");
+        return id.isNumber() && id.canConvertToExactIntegral() && id.canConvertToLong() && code != null
+                && QUICK_CONNECT_CODE.matcher(code).matches()
+                ? new MacInbound.QuickConnectMessage(new MacQuickConnect(id.asLong(), code))
+                : new MacInbound.Ignored("jellyfinQuickConnect without a valid id or code");
+    }
+
+    private static MacInbound jellyfinClient(JsonNode root) {
+        String deviceId = text(root, "deviceId");
+        String userId = text(root, "userId");
+        return deviceId != null && JELLYFIN_ID.matcher(deviceId).matches() && userId != null
+                && JELLYFIN_ID.matcher(userId).matches()
+                ? new MacInbound.JellyfinClientMessage(new MacJellyfinClient(deviceId, userId))
+                : new MacInbound.Ignored("jellyfinClient without a valid device or user id");
     }
 
     private static MacInbound welcome(JsonNode root) {

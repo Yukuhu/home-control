@@ -41,6 +41,17 @@ public final class MacConnection implements AutoCloseable {
          */
         default void onRequest(MacRequest request) {
         }
+
+        /**
+         * A code to approve ({@code jellyfin.v1}); called as {@link #onRequest} is, and the code is never to be
+         * logged.
+         */
+        default void onQuickConnect(MacQuickConnect request) {
+        }
+
+        /** The Mac's Jellyfin app ({@code jellyfin.v1}); called as {@link #onRequest} is. */
+        default void onJellyfinClient(MacJellyfinClient client) {
+        }
     }
 
     /** What a waiting request reads: an answer from the Mac, or the end of the connection behind its last answer. */
@@ -174,6 +185,16 @@ public final class MacConnection implements AutoCloseable {
         send(MacMessages.answer(answer));
     }
 
+    /** Tells the Mac which Jellyfin server and user to use ({@code jellyfin}); only sends. */
+    public void jellyfin(String serverUrl, String serverId, String userId) throws IOException {
+        send(MacMessages.jellyfin(serverUrl, serverId, userId));
+    }
+
+    /** Answers one of the Mac's Quick Connect codes ({@code jellyfinQuickConnectResult}); only sends. */
+    public void quickConnectResult(MacQuickConnectResult result) throws IOException {
+        send(MacMessages.quickConnectResult(result));
+    }
+
     /** Fails with {@link DeviceTimeoutException} when the matching {@code pong} does not come in time. */
     public void ping() throws IOException {
         long id = pingIds.incrementAndGet();
@@ -235,6 +256,20 @@ public final class MacConnection implements AutoCloseable {
                     listener.onRequest(request);
                 } catch (RuntimeException e) {
                     log.warn("Taking a request from the Mac failed", e);
+                }
+            }
+            case MacInbound.QuickConnectMessage(MacQuickConnect request) -> {
+                try {
+                    listener.onQuickConnect(request);
+                } catch (RuntimeException e) {
+                    log.warn("Taking a Quick Connect code from the Mac failed", e);
+                }
+            }
+            case MacInbound.JellyfinClientMessage(MacJellyfinClient client) -> {
+                try {
+                    listener.onJellyfinClient(client);
+                } catch (RuntimeException e) {
+                    log.warn("Taking the Mac's Jellyfin app failed", e);
                 }
             }
             case MacInbound.Ignored(String why) -> log.debug("Ignoring a message from the Mac: {}", why);

@@ -2,9 +2,11 @@ package dev.andre.homecontrol.adapters.mac;
 
 import dev.andre.homecontrol.adapters.mac.protocol.Hello;
 import dev.andre.homecontrol.adapters.mac.protocol.MacConnection;
+import dev.andre.homecontrol.adapters.mac.protocol.MacJellyfinClient;
 import dev.andre.homecontrol.adapters.mac.protocol.MacNowPlaying;
 import dev.andre.homecontrol.adapters.mac.protocol.MacPairingException;
 import dev.andre.homecontrol.adapters.mac.protocol.MacProtocolException;
+import dev.andre.homecontrol.adapters.mac.protocol.MacQuickConnect;
 import dev.andre.homecontrol.adapters.mac.protocol.MacRequest;
 import dev.andre.homecontrol.adapters.mac.protocol.MacState;
 import dev.andre.homecontrol.adapters.mac.protocol.Welcome;
@@ -27,6 +29,7 @@ import dev.andre.homecontrol.core.NowPlaying;
 import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.core.content.HomeFeed;
+import dev.andre.homecontrol.core.content.JellyfinAccess;
 import dev.andre.homecontrol.core.playback.DevicePlayback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +40,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -77,13 +81,21 @@ public class MacSession implements DeviceHandle {
     /** A refusal was logged at WARN since the last successful connect. Only {@link #connect} uses it, on the loop. */
     private boolean refusalWarned;
 
-    /** Home Control's rows and playback for the Mac (ADR 0010), looked up per connection. */
+    /** Home Control's rows and playback (ADR 0010) and Jellyfin (ADR 0011) for the Mac, looked up per connection. */
     private final MacContent content;
-    /** The rows and requests of the current connection, when the Mac listed their features; closed with it. */
+    private final Clock clock;
+    /** The Mac's Jellyfin limits, for the session's life: a new connection brings no new allowance (ADR 0011). */
+    private final MacJellyfin.Limits jellyfinLimits;
+    /** Makes the thread of each of the port's approval calls, for every connection's {@link MacJellyfin}. */
+    private final ThreadFactory approvalCalls;
+    /**
+     * The rows, requests and Jellyfin of the current connection, when the Mac listed their features; closed with it.
+     */
     private final AtomicReference<Extras> extras = new AtomicReference<>();
 
-    /** What runs beside the current connection; either may be null. */
-    private record Extras(MacConnection connection, MacFeed feed, MacRequests requests) implements AutoCloseable {
+    /** What runs beside the current connection; any of the three may be null. */
+    private record Extras(MacConnection connection, MacFeed feed, MacRequests requests, MacJellyfin jellyfin)
+            implements AutoCloseable {
         @Override
         public void close() {
             if (feed != null) {
@@ -91,6 +103,9 @@ public class MacSession implements DeviceHandle {
             }
             if (requests != null) {
                 requests.close();
+            }
+            if (jellyfin != null) {
+                jellyfin.close();
             }
         }
     }
@@ -106,6 +121,16 @@ public class MacSession implements DeviceHandle {
     @SuppressWarnings("java:S107")
     MacSession(Device device, MacProperties properties, MacTimings timings, String hcVersion, DeviceRegistry registry,
                DeviceSecrets secrets, MacContent content, Consumer<DeviceState> onChange, Runnable onClose) {
+        this(device, properties, timings, hcVersion, registry, secrets, content, Clock.systemUTC(),
+                MacJellyfin.callThreads(device.id()), onChange, onClose);
+    }
+
+    // Package-private; tests move the clock of the Mac's limits and hold back the start of an approval's call. Eleven
+    // distinct collaborators, nothing to group.
+    @SuppressWarnings("java:S107")
+    MacSession(Device device, MacProperties properties, MacTimings timings, String hcVersion, DeviceRegistry registry,
+               DeviceSecrets secrets, MacContent content, Clock clock, ThreadFactory approvalCalls,
+               Consumer<DeviceState> onChange, Runnable onClose) {
         this.device = device;
         this.properties = properties;
         this.timings = timings;
@@ -113,6 +138,9 @@ public class MacSession implements DeviceHandle {
         this.registry = registry;
         this.secrets = secrets;
         this.content = content;
+        this.clock = clock;
+        this.jellyfinLimits = new MacJellyfin.Limits(clock);
+        this.approvalCalls = approvalCalls;
         this.onClose = onClose;
         this.publisher = new StatePublisher(device.id(), DeviceState.initial(), onChange);
         this.loop = new SessionLoop("mac-" + device.id());
@@ -189,7 +217,12 @@ public class MacSession implements DeviceHandle {
             attempt.set(opened);
             HomeFeed feed = content.feed().get();
             DevicePlayback playback = content.playback().get();
+            JellyfinAccess jellyfin = content.jellyfin().get();
+            // The welcome's order. Jellyfin is listed signed in or not: a sign-in later reaches the Mac as a change.
             List<String> features = new ArrayList<>(List.of(Hello.FEATURE_CONTROL));
+            if (jellyfin != null) {
+                features.add(Hello.FEATURE_JELLYFIN);
+            }
             if (feed != null) {
                 features.add(Hello.FEATURE_FEED);
                 if (playback != null) {
@@ -201,7 +234,7 @@ public class MacSession implements DeviceHandle {
             if (!connection.set(opened)) {
                 return Reconnector.Outcome.STOP; // closed while saying hello; the slot closed the connection
             }
-            startExtras(opened, welcome, feed, playback);
+            startExtras(opened, welcome, feed, playback, jellyfin);
             // Power, app and now playing come only from state messages; the first may already have been applied.
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED));
             refusalWarned = false;
@@ -265,21 +298,35 @@ public class MacSession implements DeviceHandle {
     }
 
     /**
-     * Runs on the loop, once the connection is current: the rows and the requests, each only when both sides listed its
-     * feature (protocol v1). Replaces what ran beside an earlier connection.
+     * Runs on the loop, once the connection is current: the rows, the requests and Jellyfin, each only when both sides
+     * listed its feature (protocol v1). Replaces what ran beside an earlier connection.
      */
-    private void startExtras(MacConnection opened, Welcome welcome, HomeFeed feed, DevicePlayback playback) {
+    private void startExtras(MacConnection opened, Welcome welcome, HomeFeed feed, DevicePlayback playback,
+                             JellyfinAccess jellyfin) {
         MacFeed rows = feed != null && welcome.features().contains(Hello.FEATURE_FEED)
                 ? new MacFeed(device.id(), device.name(), feed, playback, opened) : null;
+        MacJellyfin jellyfinHere = jellyfin != null && welcome.features().contains(Hello.FEATURE_JELLYFIN)
+                ? new MacJellyfin(device.id(), device.name(), jellyfin, opened, jellyfinLimits,
+                        timings.approvalTime(), approvalCalls) : null;
         MacRequests requests = feed != null && playback != null && welcome.features().contains(Hello.FEATURE_REQUESTS)
-                ? new MacRequests(device.id(), device.name(), feed, playback, opened, Clock.systemUTC()) : null;
-        Extras previous = extras.getAndSet(new Extras(opened, rows, requests));
+                ? new MacRequests(device.id(), device.name(), feed, playback, opened, clock,
+                        jellyfinHere != null ? jellyfin.sourceId() : null) : null;
+        Extras previous = extras.getAndSet(new Extras(opened, rows, requests, jellyfinHere));
         if (previous != null) {
             previous.close();
+        }
+        if (jellyfinHere != null) {
+            jellyfinHere.start();
         }
         if (rows != null) {
             rows.start();
         }
+    }
+
+    /** What runs beside {@code which}, or null when it is not the current connection's. */
+    private Extras extrasOf(MacConnection which) {
+        Extras current = extras.get();
+        return current != null && current.connection() == which ? current : null;
     }
 
     /** Ends what ran beside {@code which}, if it still does. */
@@ -300,9 +347,27 @@ public class MacSession implements DeviceHandle {
             /** Handed to the requests of this connection, which answer on threads of their own. */
             @Override
             public void onRequest(MacRequest request) {
-                Extras current = extras.get();
-                if (current != null && current.connection() == attempt.get() && current.requests() != null) {
+                Extras current = extrasOf(attempt.get());
+                if (current != null && current.requests() != null) {
                     current.requests().take(request);
+                }
+            }
+
+            /** Handed to this connection's Jellyfin, which answers on threads of its own; the code is never logged. */
+            @Override
+            public void onQuickConnect(MacQuickConnect request) {
+                Extras current = extrasOf(attempt.get());
+                if (current != null && current.jellyfin() != null) {
+                    current.jellyfin().take(request);
+                }
+            }
+
+            /** Handed to this connection's Jellyfin, which links on threads of its own. */
+            @Override
+            public void onJellyfinClient(MacJellyfinClient client) {
+                Extras current = extrasOf(attempt.get());
+                if (current != null && current.jellyfin() != null) {
+                    current.jellyfin().take(client);
                 }
             }
 

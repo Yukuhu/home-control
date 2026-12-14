@@ -2,6 +2,8 @@ package dev.andre.homecontrol.adapters.mac.protocol;
 
 import dev.andre.homecontrol.testsupport.Fixtures;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
@@ -112,6 +114,71 @@ class MacMessagesTest {
     void aRequestNamesNeitherItsItemNorItsRowsContents() {
         assertThat(new MacRequest.Play(4, "jellyfin", ITEM, true)).hasToString("Play[id=4, source=jellyfin, from the start]");
         assertThat(new MacRequest.Preview(5, "jellyfin", ITEM).toString()).doesNotContain(ITEM);
+    }
+
+    @Test
+    void writesTheJellyfinServerAndTheApprovalsAnswersAsTheFixturesSpellThem() throws IOException {
+        assertThat(tree(MacMessages.jellyfin("http://jf.local:8096", "4c2a9e1f7b3d4a6e8c0f2b4d6a8e0c2f",
+                "b7e3f1a9c5d24e6f8a0b2c4d6e8f0a1b"))).isEqualTo(tree(fixture("jellyfin.json")));
+        assertThat(tree(MacMessages.quickConnectResult(MacQuickConnectResult.approved(3))))
+                .isEqualTo(tree(fixture("jellyfin-quick-connect-result-ok.json")));
+        assertThat(tree(MacMessages.quickConnectResult(MacQuickConnectResult.refused(3, "approvalUnsupported",
+                "Jellyfin refused Home Control's credential for approving codes."))))
+                .isEqualTo(tree(fixture("jellyfin-quick-connect-result-unsupported.json")));
+    }
+
+    @Test
+    void readsACodeToApproveAndTheMacsJellyfinApp() throws IOException {
+        assertThat(MacMessages.parse(fixture("jellyfin-quick-connect.json")))
+                .isEqualTo(new MacInbound.QuickConnectMessage(new MacQuickConnect(3, "482913")));
+        assertThat(MacMessages.parse(fixture("jellyfin-client.json"))).isEqualTo(new MacInbound.JellyfinClientMessage(
+                new MacJellyfinClient("e1d2c3b4a5968778695a4b3c2d1e0f9a", "b7e3f1a9c5d24e6f8a0b2c4d6e8f0a1b")));
+        assertThat(MacMessages.parse("""
+                {"type":"jellyfinQuickConnect","id":4,"code":"048291"}"""))
+                .isEqualTo(new MacInbound.QuickConnectMessage(new MacQuickConnect(4, "048291")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            """
+            {"type":"jellyfinQuickConnect","id":3,"code":""}""",
+            """
+            {"type":"jellyfinQuickConnect","id":3,"code":"12345678901234567"}""",
+            """
+            {"type":"jellyfinQuickConnect","id":3,"code":"48a913"}""",
+            """
+            {"type":"jellyfinQuickConnect","id":3,"code":482913}""",
+            """
+            {"type":"jellyfinQuickConnect","id":"3","code":"482913"}""",
+            """
+            {"type":"jellyfinQuickConnect","id":3.5,"code":"482913"}""",
+            """
+            {"type":"jellyfinClient","deviceId":"","userId":"b7e3"}""",
+            """
+            {"type":"jellyfinClient","deviceId":"e1d2","userId":"not-hex-g"}""",
+            """
+            {"type":"jellyfinClient","deviceId":"e1d2"}"""})
+    void aJellyfinMessageThatBreaksAFieldRuleIsIgnored(String frame) {
+        assertThat(MacMessages.parse(frame)).isInstanceOf(MacInbound.Ignored.class);
+    }
+
+    @Test
+    void anIdOfSixtyFourCharactersIsReadAndOneOfSixtyFiveIsIgnored() {
+        String sixtyFour = "a".repeat(64);
+        assertThat(MacMessages.parse("{\"type\":\"jellyfinClient\",\"deviceId\":\"" + sixtyFour
+                + "\",\"userId\":\"B7-e3\"}"))
+                .isEqualTo(new MacInbound.JellyfinClientMessage(new MacJellyfinClient(sixtyFour, "B7-e3")));
+        assertThat(MacMessages.parse("{\"type\":\"jellyfinClient\",\"deviceId\":\"" + sixtyFour
+                + "a\",\"userId\":\"b7e3\"}")).isInstanceOf(MacInbound.Ignored.class);
+    }
+
+    @Test
+    void aCodeNeverPrints() {
+        assertThat(new MacQuickConnect(3, "482913").toString()).isEqualTo("MacQuickConnect[id=3]");
+        assertThat(MacMessages.parse("""
+                {"type":"jellyfinQuickConnect","id":3,"code":"48a913"}""").toString()).doesNotContain("48a913");
+        assertThat(MacMessages.parse("""
+                {"type":"jellyfinQuickConnect","id":3,"code":"482913"}""").toString()).doesNotContain("482913");
     }
 
     @Test

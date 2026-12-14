@@ -102,9 +102,7 @@ public class JellyfinSetupController {
                 case "vlc" -> JellyfinSettings.Player.VLC;
                 default -> throw new IllegalArgumentException("Choose Jellyfin app or VLC");
             };
-            JellyfinSettings settings = setup.settings().orElseThrow(() ->
-                    new IllegalArgumentException("Connect Jellyfin before choosing a player"));
-            setup.save(settings.withPlayer(device, selected));
+            setup.choosePlayer(device, selected);
             redirect.addFlashAttribute(MESSAGE, "Player preference saved");
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());

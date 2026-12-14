@@ -5,6 +5,7 @@ import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceQueries;
+import dev.andre.homecontrol.core.content.JellyfinAccess;
 import dev.andre.homecontrol.core.playback.RouteStrategy;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
@@ -37,6 +38,11 @@ public class JellyfinConfiguration {
     @Bean
     public ApplicationRunner jellyfinChangeHook(JellyfinSetupService setup, RailCache rails) {
         return args -> setup.onChanged(() -> rails.invalidateSource(JellyfinSettings.SOURCE_ID));
+    }
+
+    @Bean
+    public JellyfinAccess jellyfinAccess(JellyfinSetupService setup, JellyfinClient client) {
+        return new JellyfinDeviceAccess(setup, client);
     }
 
     @Bean

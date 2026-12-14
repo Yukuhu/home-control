@@ -63,6 +63,41 @@ refuses to combine either with trusted proxies. The bundled configuration keeps 
 strategy set to `none` for existing installations. Spring Boot rejects configurations that
 set both strategy names, even when both values are `none`.
 
+## A paired Mac and Jellyfin
+
+The `mac` module is off by default. Once you switch it on and pair a Mac Media Center, and Home Control is signed in to
+Jellyfin, the Mac gets some reach into Jellyfin:
+
+- It is told the address of your Jellyfin server for devices, the server's id and Home Control's Jellyfin user id.
+- It can have a Quick Connect code approved. Home Control approves it with its own Jellyfin sign-in, which signs the
+  Mac's Jellyfin app in as Home Control's Jellyfin user, with that user's rights, without anyone typing a password.
+- It says which Jellyfin app is its own, and Home Control believes it. If it names another device's app, that device
+  loses its link until you link it again under **Jellyfin apps**; Home Control logs the move.
+
+Home Control dials the Mac and talks only to the certificate it remembered at pairing. So all of this goes to
+whatever answers at the Mac's address with the private key of that certificate: the Mac app, other software on that
+Mac that can read the key, or someone who copied the key and can answer at that address. The client key that Home
+Control keeps for the Mac gives much less. Its holder can speak to the Mac as Home Control: press keys (and so drive a
+Jellyfin session the Mac already has), open links, name a Jellyfin server, which the Mac keeps, and show rows of its
+own on the TV. It reads what the Mac tells Home Control: its name and version, whether it is on, the app in front and
+what is playing, and the Jellyfin device and user it signed in as. It gets and answers the Mac's Quick Connect codes,
+and the TV's requests to play or preview its tiles and to refresh its rows. When it connects, it takes Home Control's
+place on the Mac, which keeps one control connection: Home Control shows the Mac as **DISCONNECTED** until it dials
+again and takes the place back. It gets nothing from Home Control: no approval, and none of your rows.
+
+So the Jellyfin user that Home Control signs in as decides what a TV may do in Jellyfin. Use a user that is not an
+administrator once a Mac is paired. This holds for an API key too: the Mac gets the rights of the user Home Control
+names, not of the key.
+
+Every approval that Jellyfin reports to Home Control is written to its log as an INFO line with the Mac's name and the
+request's id, never the code, also when the Mac's connection closed before Home Control could answer. Jellyfin may
+also approve a code whose answer never reaches Home Control in time. When Home Control's own wait runs out, an INFO
+line says Jellyfin may still have approved the request, or that Home Control never asked it, but not every such case
+leaves one. Jellyfin's own **Dashboard** (**Devices** and **Activity**) is the full record of what signed in.
+
+Forgetting the Mac in Home Control stops new approvals; pairing it again does not, as the Mac keeps its certificate.
+Neither removes the Jellyfin sign-in the Mac already has: remove it in Jellyfin, under **Dashboard → Devices**.
+
 ## Allowed hosts and origins
 
 The app only answers to host names that cannot be pointed at it by someone else's DNS
