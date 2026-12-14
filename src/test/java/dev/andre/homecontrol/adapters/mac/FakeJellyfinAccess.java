@@ -70,12 +70,6 @@ final class FakeJellyfinAccess implements JellyfinAccess {
         return endpointReads.get();
     }
 
-    /** The source of the Jellyfin tiles the tests show. */
-    @Override
-    public String sourceId() {
-        return "jellyfin";
-    }
-
     /** Counts after reading: a test that sees the count and sets another endpoint cannot change what was read. */
     @Override
     public Optional<Endpoint> endpoint() {

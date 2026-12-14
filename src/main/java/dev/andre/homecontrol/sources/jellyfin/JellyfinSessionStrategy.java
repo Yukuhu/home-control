@@ -35,7 +35,12 @@ public class JellyfinSessionStrategy implements RouteStrategy {
                 .map(JellyfinPlayable.Session.class::cast)
                 .findFirst()
                 .map(s -> new JellyfinRoute.Session(s.sessionId(), s.itemId(), s.startPositionTicks(), s.client()));
-        return open.or(() -> item.playables().stream()
+        Optional<Route> web = item.playables().stream()
+                .filter(JellyfinPlayable.Web.class::isInstance)
+                .map(JellyfinPlayable.Web.class::cast)
+                .findFirst()
+                .map(w -> new JellyfinRoute.Web(w.itemId(), w.startPositionTicks()));
+        return open.or(() -> web).or(() -> item.playables().stream()
                 .filter(JellyfinPlayable.App.class::isInstance)
                 .map(JellyfinPlayable.App.class::cast)
                 .findFirst()

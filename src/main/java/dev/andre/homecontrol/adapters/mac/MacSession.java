@@ -309,8 +309,7 @@ public class MacSession implements DeviceHandle {
                 ? new MacJellyfin(device.id(), device.name(), jellyfin, opened, jellyfinLimits,
                         timings.approvalTime(), approvalCalls) : null;
         MacRequests requests = feed != null && playback != null && welcome.features().contains(Hello.FEATURE_REQUESTS)
-                ? new MacRequests(device.id(), device.name(), feed, playback, opened, clock,
-                        jellyfinHere != null ? jellyfin.sourceId() : null) : null;
+                ? new MacRequests(device.id(), device.name(), feed, playback, opened, clock) : null;
         Extras previous = extras.getAndSet(new Extras(opened, rows, requests, jellyfinHere));
         if (previous != null) {
             previous.close();

@@ -6,6 +6,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /** Finds the Jellyfin app open on a device and tells it to play (spec §4.2 route a, §5.3 rung 1). */
@@ -61,6 +63,19 @@ public class JellyfinSessions {
     }
 
     public void playNow(String sessionId, String itemId, long startPositionTicks) {
+        sendPlayNow(sessionId, itemId, startPositionTicks,
+                (path, query) -> client.post(connection(), path, query, null));
+    }
+
+    /** Like {@link #playNow(String, String, long)}, ending within {@code within} at the latest. */
+    public void playNow(String sessionId, String itemId, long startPositionTicks, Duration within) {
+        sendPlayNow(sessionId, itemId, startPositionTicks,
+                (path, query) -> client.post(connection(), path, query, null, within));
+    }
+
+    /** Validates the ids first, so nothing is sent for one that is not Jellyfin's; {@code post} sends the rest. */
+    private static void sendPlayNow(String sessionId, String itemId, long startPositionTicks,
+                                    BiConsumer<String, Map<String, String>> post) {
         String session = JellyfinClient.id(sessionId);
         String item = JellyfinClient.id(itemId);
         Map<String, String> query = new LinkedHashMap<>();
@@ -70,7 +85,7 @@ public class JellyfinSessions {
             query.put("startPositionTicks", String.valueOf(startPositionTicks));
         }
         try {
-            client.post(connection(), "/Sessions/" + session + "/Playing", query, null);
+            post.accept("/Sessions/" + session + "/Playing", query);
         } catch (JellyfinException e) {
             if (e.kind() == ContentSourceException.Kind.NOT_FOUND) {
                 throw new JellyfinException(ContentSourceException.Kind.NOT_FOUND, "The Jellyfin app on that device has closed its session");

@@ -226,25 +226,13 @@ class MacSessionJellyfinTest {
             null, null, "no Jellyfin app is open on Living Room Mac");
 
     @Test
-    void aNoForATileOnlyAResolverCanJudgeIsAnsweredMaybe() throws Exception {
+    void aNoReachesTheMacAsItIsWithItsReason() throws Exception {
         showsTheEpisode();
         playback.preview = NO_APP_OPEN;
         started();
 
         assertThat(previewed()).isEqualTo(JSON.readTree("""
-                {"type":"previewResult","id":5,"playable":"maybe"}"""));
-    }
-
-    @Test
-    void aNoForATilePlanningAlreadyRefusedStaysNo() throws Exception {
-        showsTheEpisode();
-        playback.preview = NO_APP_OPEN;
-        playback.playable.put(EPISODE, DevicePlayback.Playable.NO);
-        started();
-
-        JsonNode answer = previewed();
-        assertThat(answer.path("playable").asString()).isEqualTo("no");
-        assertThat(answer.path("label").asString()).isEqualTo("no Jellyfin app is open on Living Room Mac");
+                {"type":"previewResult","id":5,"playable":"no","label":"no Jellyfin app is open on Living Room Mac"}"""));
     }
 
     /**

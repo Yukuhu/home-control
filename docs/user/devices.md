@@ -198,9 +198,12 @@ Home Control tells it the server and approves its Quick Connect code with its ow
 the Mac (Setup's Jellyfin **Address for TVs and speakers**, or the **Server address** when that is empty) must be one
 the Mac can open: a loopback address or a bare name (such as a Docker service name) tells the Mac nothing, and Home
 Control logs one WARN about it. Once the Mac is signed in, **Jellyfin apps** shows its Jellyfin app linked to the Mac,
-and OK on a Jellyfin tile plays it in Jellyfin on the Mac. While Jellyfin is not open on the Mac, OK only says that it
-can't play there; Home Control does not open Jellyfin on the Mac yet. What this lets a Mac do in Jellyfin is in
-[Security](security.md#a-paired-mac-and-jellyfin).
+and OK on a Jellyfin tile plays it in Jellyfin on the Mac. When Jellyfin is not open on the Mac, Home Control opens
+it, wakes the Mac's display if needed, and then plays, unless the address is one the Mac cannot open: then a Jellyfin
+tile plays only while Jellyfin is already open there. A Mac that is not signed in yet shows its code on the TV and
+signs in first. If Jellyfin is not ready within 12 seconds, the TV says so and Jellyfin stays open, so OK now goes to
+Jellyfin: to play, go back to the home screen with Home and press OK on the tile again. What this lets a Mac do in
+Jellyfin is in [Security](security.md#a-paired-mac-and-jellyfin).
 
 Not yet: volume.
 

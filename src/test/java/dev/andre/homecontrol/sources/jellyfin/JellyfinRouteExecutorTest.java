@@ -15,6 +15,13 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.playback.DelegatedRoute;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 
 import java.net.URI;
 import java.time.Duration;
@@ -26,6 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,10 +58,32 @@ class JellyfinRouteExecutorTest {
     private final Device browser = new Device("browser", "Browser", DeviceKind.CAST, "10.0.0.6",
             Map.of(), Instant.now());
     private static final Action.OpenAppLink LAUNCH = new Action.OpenAppLink(URI.create("market://launch?id=org.jellyfin.androidtv"));
+    private static final String NOT_READY = "Jellyfin did not become ready on Shield; check that the app is installed, "
+            + "sign in on the TV, and link it under Setup → Jellyfin apps if needed";
+    private final Device mac = new Device("mac", "Living Room Mac", DeviceKind.MAC, "10.0.0.9",
+            Map.of("mac", Map.of()), Instant.now());
+    private static final Action.OpenAppLink OPEN_ON_MAC = new Action.OpenAppLink(URI.create("mmc:jellyfin"));
+    private static final DelegatedRoute ON_MAC = new JellyfinRoute.Web("item-1", 600L);
+    private static final String MAC_NOT_READY = "Jellyfin on Living Room Mac was not ready in time. If it is still "
+            + "signing in or loading, try again in a moment.";
+    // For a Mac's plays that end in PlayNow: the production startup timeout, so the Mac's own 12 s, with the retry and
+    // pause above. They end as soon as the session is found, so they are no slower, and a stalled runner has room.
+    private final JellyfinRouteExecutor macExecutor = new JellyfinRouteExecutor(sessions, devices, commands,
+            Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ofMillis(10));
 
     private static DeviceState ready() {
         return DeviceState.initial().withStatus(DeviceStatus.CONNECTED).withPower(true)
                 .withCurrentApp("org.jellyfin.androidtv");
+    }
+
+    private static DeviceState home() {
+        return DeviceState.initial().withStatus(DeviceStatus.CONNECTED).withPower(true).withCurrentApp("home");
+    }
+
+    /** A Mac is played to with the bounded {@code PlayNow}; neither overload may be called. */
+    private void verifyNoPlayNow() {
+        verify(sessions, never()).playNow(anyString(), anyString(), anyLong());
+        verify(sessions, never()).playNow(anyString(), anyString(), anyLong(), any(Duration.class));
     }
 
     private static JellyfinSession session(String id) {
@@ -280,6 +311,35 @@ class JellyfinRouteExecutorTest {
         verifyNoInteractions(sessions);
     }
 
+    /** Android TV's reasons, word for word: the launch recipe of other devices must not change them. */
+    @Test
+    void androidTvsStartupFailuresSayExactlyThis() {
+        DelegatedRoute route = new JellyfinRoute.App("item-1", 0);
+
+        given(devices.state("shield")).willReturn(DeviceState.initial());
+        assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(DeviceOfflineException.class)
+                .hasMessage("Shield did not connect; check that the Shield is reachable and paired");
+
+        given(devices.state("shield")).willReturn(DeviceState.unpaired());
+        assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(DeviceOfflineException.class)
+                .hasMessage("Shield must be paired again before Jellyfin can start");
+
+        given(devices.state("shield")).willReturn(ready().withPower(false));
+        assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("Shield did not wake up in time");
+
+        given(devices.state("shield")).willReturn(ready().withCurrentApp("launcher"));
+        assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(ActionFailedException.class)
+                .hasMessage(NOT_READY + " (waiting for Jellyfin foreground app)");
+
+        // The loop or the lookup may be the one that runs out of time; the lookup names no stage.
+        given(devices.state("shield")).willReturn(ready());
+        given(sessions.sessionFor(shield)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(ActionFailedException.class)
+                .satisfies(e -> assertThat(e.getMessage())
+                        .isIn(NOT_READY, NOT_READY + " (waiting for controllable Jellyfin session)"));
+    }
+
     @Test
     void aStalledSessionLookupCannotOutliveTheStartupDeadlineOrPlayLater() throws Exception {
         given(devices.state("shield")).willReturn(ready());
@@ -431,5 +491,381 @@ class JellyfinRouteExecutorTest {
         } finally {
             releaseLookup.countDown();
         }
+    }
+
+    @Test
+    // These production constants are the actual values; independently constructed durations are the expectations.
+    @SuppressWarnings("java:S3415")
+    void aMacsTimesAreTwelveSecondsAndTwoMoreForPlayNow() {
+        assertThat(JellyfinRouteExecutor.WEB_STARTUP).isEqualTo(Duration.ofSeconds(12));
+        assertThat(JellyfinRouteExecutor.WEB_PLAY_MARGIN).isEqualTo(Duration.ofSeconds(2));
+    }
+
+    @Test
+    void aMacWithAnOpenSessionIsPlayedToAtOnce() {
+        given(sessions.sessionFor(mac)).willReturn(Optional.of(session("open")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        verify(sessions).playNow(eq("open"), eq("item-1"), eq(600L), any(Duration.class));
+        verifyNoInteractions(commands);
+        verify(devices, never()).state(anyString());
+    }
+
+    @Test
+    void aMacWithoutASessionIsOpenedThenPlayedTo() {
+        AtomicReference<DeviceState> state = new AtomicReference<>(home());
+        given(devices.state("mac")).willAnswer(_ -> state.get());
+        doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
+                .when(commands).execute("mac", OPEN_ON_MAC);
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        var order = inOrder(commands, sessions);
+        order.verify(commands).execute("mac", OPEN_ON_MAC);
+        order.verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+        verify(commands, never()).execute(eq("mac"), isA(Action.PressKey.class));
+        verify(commands, never()).execute(anyString(), eq(LAUNCH));
+    }
+
+    @Test
+    void aSleepingMacIsWokenBeforeTheLink() {
+        AtomicReference<DeviceState> state = new AtomicReference<>(home().withPower(false));
+        given(devices.state("mac")).willAnswer(_ -> state.get());
+        doAnswer(_ -> { state.set(state.get().withPower(true)); return null; })
+                .when(commands).execute(eq("mac"), isA(Action.PressKey.class));
+        doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
+                .when(commands).execute("mac", OPEN_ON_MAC);
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        var order = inOrder(commands, sessions);
+        order.verify(commands).execute(eq("mac"),
+                argThat(action -> action instanceof Action.PressKey key && key.key() == RemoteKey.WAKEUP));
+        order.verify(commands).execute("mac", OPEN_ON_MAC);
+        order.verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+    }
+
+    /** The link is what starts the Mac's sign-in, so a Jellyfin already in front still gets it, once. */
+    @Test
+    void theLinkGoesOnceEvenWhenJellyfinIsAlreadyInFront() {
+        given(devices.state("mac")).willReturn(home().withCurrentApp("jellyfin"));
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        verify(commands, times(1)).execute("mac", OPEN_ON_MAC);
+        var order = inOrder(commands, sessions);
+        order.verify(commands).execute("mac", OPEN_ON_MAC);
+        order.verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+    }
+
+    @Test
+    void theLinkIsSentAgainWhileJellyfinIsNotInFront() {
+        given(devices.state("mac")).willReturn(home());
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        var retrying = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofMillis(500),
+                Duration.ofMillis(50), Duration.ofMillis(10));
+
+        assertThatThrownBy(() -> retrying.execute(ON_MAC, mac))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Jellyfin did not open on Living Room Mac");
+
+        verify(commands, atLeast(2)).execute("mac", OPEN_ON_MAC);
+        verifyNoPlayNow();
+    }
+
+    /**
+     * A session Jellyfin lists is not enough: until the Mac reports Jellyfin in front, it is not asked about one again,
+     * as Android TV's {@code aLaunchThatNeverReachesJellyfinCannotUseAnOldSession} is not asked at all.
+     */
+    @Test
+    void aSessionListedWhileJellyfinIsNotInFrontIsNotPlayedTo() {
+        given(devices.state("mac")).willReturn(home());
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Jellyfin did not open on Living Room Mac");
+
+        verify(commands).execute("mac", OPEN_ON_MAC);
+        verifyNoPlayNow();
+        verify(sessions, times(1)).sessionFor(mac);
+    }
+
+    @Test
+    void aMacThatConnectsDuringTheWaitIsOpenedAndPlayedTo() {
+        given(devices.state("mac")).willReturn(DeviceState.initial(), DeviceState.initial(), home(),
+                home().withCurrentApp("jellyfin"));
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        var order = inOrder(commands, sessions);
+        order.verify(commands).execute("mac", OPEN_ON_MAC);
+        order.verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+    }
+
+    @Test
+    void aMacWhoseConnectionDropsAsTheLinkIsSentIsSentItAgain() {
+        AtomicReference<DeviceState> state = new AtomicReference<>(home());
+        given(devices.state("mac")).willAnswer(_ -> state.get());
+        doThrow(new DeviceOfflineException("connection dropped"))
+                .doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
+                .when(commands).execute("mac", OPEN_ON_MAC);
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        verify(commands, times(2)).execute("mac", OPEN_ON_MAC);
+        verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+    }
+
+    /** A Mac's reasons, word for word, written for a Mac and short enough for the TV's 200 characters. */
+    @Test
+    void aMacsStartupFailuresSayExactlyThis() {
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        List<String> reasons = new ArrayList<>();
+
+        given(devices.state("mac")).willReturn(DeviceState.initial());
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
+                .hasMessage("Living Room Mac did not connect; check that it is switched on and paired")
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        given(devices.state("mac")).willReturn(DeviceState.unpaired());
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
+                .hasMessage("Living Room Mac must be paired again before Jellyfin can start")
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        given(devices.state("mac")).willReturn(home().withPower(false));
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("Living Room Mac did not wake up in time")
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        given(devices.state("mac")).willReturn(home());
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("Jellyfin did not open on Living Room Mac")
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        // The loop or the lookup may be the one that runs out of time; both say the same.
+        given(devices.state("mac")).willReturn(home().withCurrentApp("jellyfin"));
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
+                .hasMessage(MAC_NOT_READY)
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        // Connected and sent the link, then gone until the time ran out, in the state a Mac reports when it is gone.
+        given(devices.state("mac")).willReturn(home(),
+                home().withStatus(DeviceStatus.DISCONNECTED).withPower(false).withCurrentApp(null));
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
+                .hasMessage("Living Room Mac lost its connection to Home Control")
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        // Still reported connected, but no link could be sent until the time ran out: the stage says the same.
+        given(devices.state("mac")).willReturn(home());
+        doThrow(new DeviceOfflineException("connection dropped")).when(commands).execute("mac", OPEN_ON_MAC);
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("Living Room Mac lost its connection to Home Control")
+                .satisfies(e -> reasons.add(e.getMessage()));
+
+        assertThat(reasons).hasSize(7).allSatisfy(reason -> assertThat(reason).hasSizeLessThanOrEqualTo(200));
+        verifyNoPlayNow();
+    }
+
+    @Test
+    void aSessionAMacOpensAfterTheTimeIsNotPlayedTo() throws Exception {
+        given(devices.state("mac")).willReturn(home().withCurrentApp("jellyfin"));
+        CountDownLatch cancelled = new CountDownLatch(1);
+        CountDownLatch releaseLookup = new CountDownLatch(1);
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty()).willAnswer(_ -> {
+            try {
+                releaseLookup.await();
+            } catch (InterruptedException _) {
+                cancelled.countDown();
+                Thread.currentThread().interrupt();
+            }
+            return Optional.of(session("late"));
+        });
+
+        try {
+            assertTimeout(Duration.ofSeconds(2), () ->
+                    assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class));
+
+            assertThat(cancelled.await(1, TimeUnit.SECONDS)).isTrue();
+            verify(commands).execute("mac", OPEN_ON_MAC);
+            verifyNoPlayNow();
+        } finally {
+            releaseLookup.countDown();
+        }
+    }
+
+    @Test
+    void aFirstQuestionJellyfinRefusesSendsTheMacNothing() {
+        given(sessions.sessionFor(mac)).willThrow(new JellyfinException(ContentSourceException.Kind.UNREACHABLE,
+                "Jellyfin is unreachable"));
+
+        assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Jellyfin could not start playback on Living Room Mac (Jellyfin is unreachable)");
+        verifyNoInteractions(commands);
+        verify(devices, never()).state(anyString());
+        verifyNoPlayNow();
+    }
+
+    @Test
+    void aFirstQuestionJellyfinLeavesUnansweredEndsAtTheTime() {
+        CountDownLatch releaseLookup = new CountDownLatch(1);
+        given(sessions.sessionFor(mac)).willAnswer(_ -> {
+            releaseLookup.await();
+            return Optional.of(session("late"));
+        });
+        var bounded = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofMillis(100),
+                Duration.ofMillis(100), Duration.ofMillis(10));
+
+        try {
+            assertTimeout(Duration.ofSeconds(1), () ->
+                    assertThatThrownBy(() -> bounded.execute(ON_MAC, mac))
+                            .isInstanceOf(ActionFailedException.class).hasMessage("Jellyfin did not answer in time"));
+
+            verifyNoInteractions(commands);
+            verifyNoPlayNow();
+        } finally {
+            releaseLookup.countDown();
+        }
+    }
+
+    /** Also with a session open: an answer that comes with the interrupt is not played to. */
+    @Test
+    void anInterruptStopsAMacsStartupWithoutPlayback() {
+        given(devices.state("mac")).willReturn(home());
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+                    .isInstanceOf(ActionFailedException.class).hasMessageContaining("interrupted");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+
+            given(sessions.sessionFor(mac)).willReturn(Optional.of(session("open")));
+            assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+                    .isInstanceOf(ActionFailedException.class).hasMessageContaining("interrupted");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            verifyNoPlayNow();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void playNowForAMacGetsWhatIsLeftOfItsTimeAndTwoSecondsMore() {
+        macSessionFoundAfterATenthOfASecond();
+        ArgumentCaptor<Duration> within = ArgumentCaptor.forClass(Duration.class);
+
+        executor.execute(ON_MAC, mac);
+
+        verify(sessions).playNow(eq("open"), eq("item-1"), eq(600L), within.capture());
+        assertThat(within.getValue()).isGreaterThan(Duration.ofSeconds(2)).isLessThanOrEqualTo(Duration.ofMillis(2400));
+    }
+
+    @Test
+    void aMacsTimeIsTwelveSecondsWhenTheStartupTimeoutIsLonger() {
+        macSessionFoundAfterATenthOfASecond();
+        var patient = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofSeconds(30),
+                Duration.ofSeconds(1), Duration.ofMillis(10));
+        ArgumentCaptor<Duration> within = ArgumentCaptor.forClass(Duration.class);
+
+        patient.execute(ON_MAC, mac);
+
+        verify(sessions).playNow(eq("open"), eq("item-1"), eq(600L), within.capture());
+        assertThat(within.getValue()).isGreaterThan(Duration.ofSeconds(13))
+                .isLessThanOrEqualTo(Duration.ofMillis(13_900));
+    }
+
+    /** The Mac's session is open, and Jellyfin takes 100 ms to say so: less than the whole time is left after it. */
+    // The lookup's own time is what PlayNow's time is measured against, so it must take some.
+    @SuppressWarnings("java:S2925")
+    private void macSessionFoundAfterATenthOfASecond() {
+        given(sessions.sessionFor(mac)).willAnswer(_ -> {
+            Thread.sleep(100);
+            return Optional.of(session("open"));
+        });
+    }
+
+    @Test
+    void anAndroidTvIsNeverSentTheMacsLink() {
+        AtomicReference<DeviceState> state = new AtomicReference<>(ready().withPower(false).withCurrentApp("launcher"));
+        given(devices.state("shield")).willAnswer(_ -> state.get());
+        doAnswer(_ -> { state.set(state.get().withPower(true)); return null; })
+                .when(commands).execute(eq("shield"), isA(Action.PressKey.class));
+        doAnswer(_ -> { state.set(state.get().withCurrentApp("org.jellyfin.androidtv")); return null; })
+                .when(commands).execute("shield", LAUNCH);
+        given(sessions.sessionFor(shield)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        executor.execute(new JellyfinRoute.Session("stale", "item-1", 600L, "Android TV"), shield);
+
+        verify(commands, never()).execute(anyString(), eq(OPEN_ON_MAC));
+        verify(sessions).playNow("fresh", "item-1", 600L);
+        verify(sessions, never()).playNow(anyString(), anyString(), anyLong(), any(Duration.class));
+    }
+
+    /**
+     * One line at the start names the time that applies: a Mac's own, at most 12 s, on every play, in words of its own;
+     * Android TV's startup timeout, as it always did.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void theFirstLineNamesTheTimeThatApplies(CapturedOutput output) {
+        given(sessions.sessionFor(mac)).willReturn(Optional.of(session("open")));
+        given(devices.state("shield")).willReturn(ready());
+        given(sessions.sessionFor(shield)).willReturn(Optional.of(session("fresh")));
+        var patient = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofSeconds(30),
+                Duration.ofSeconds(1), Duration.ofMillis(10));
+        // What the test reads is logged, whatever level an earlier test in this JVM left behind.
+        Logger logger = (Logger) LoggerFactory.getLogger(JellyfinRouteExecutor.class);
+        Level level = logger.getLevel();
+        logger.setLevel(Level.INFO);
+        try {
+            patient.execute(ON_MAC, mac);
+            patient.execute(new JellyfinRoute.App("item-1", 0), shield);
+        } finally {
+            logger.setLevel(level);
+        }
+
+        assertThat(output.getAll().lines()
+                .filter(line -> line.contains("Jellyfin on mac ") || line.contains("Jellyfin on shield ")))
+                .satisfiesExactly(
+                        line -> assertThat(line).endsWith(
+                                "Playing in Jellyfin on mac (opening it if needed; at most 12s for its session)"),
+                        line -> assertThat(line).endsWith("Preparing Jellyfin on shield (startup timeout 30s)"));
+        assertThat(output.getAll().lines().filter(line -> line.contains(" on mac")))
+                .noneMatch(line -> line.contains("30s"));
+    }
+
+    /**
+     * A lost connection leaves the link unconfirmed, as it does any command sent before it, so a Mac whose Jellyfin is
+     * in front gets it again once it is back.
+     */
+    @Test
+    void aMacThatLosesItsConnectionAfterTheLinkIsSentItAgain() {
+        DeviceState inFront = home().withCurrentApp("jellyfin");
+        AtomicReference<DeviceState> state = new AtomicReference<>(inFront);
+        given(devices.state("mac")).willAnswer(_ -> {
+            DeviceState observed = state.get();
+            if (!observed.connected()) {
+                state.set(inFront);
+            }
+            return observed;
+        });
+        doAnswer(_ -> { state.set(inFront.withStatus(DeviceStatus.DISCONNECTED)); return null; })
+                .doNothing()
+                .when(commands).execute("mac", OPEN_ON_MAC);
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        var order = inOrder(commands, sessions);
+        order.verify(commands, times(2)).execute("mac", OPEN_ON_MAC);
+        order.verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+        verify(commands, times(2)).execute("mac", OPEN_ON_MAC);
     }
 }

@@ -49,9 +49,12 @@ final class JellyfinDeviceAccess implements JellyfinAccess {
         this.client = client;
     }
 
-    @Override
-    public String sourceId() {
-        return JellyfinSettings.SOURCE_ID;
+    /**
+     * Whether a device may be told this server: its address for devices is not local-looking and no field breaks the
+     * protocol's rule. Asks the settings alone: no I/O, and no log line ({@link #endpoint()} warns).
+     */
+    static boolean tellsDevices(JellyfinSettings settings) {
+        return !settings.deviceAddressLooksLocal() && brokenRule(settings, settings.deviceServerUrl()) == null;
     }
 
     @Override

@@ -26,5 +26,10 @@ public enum Capability {
     /** A Jellyfin client session reachable right now; no adapter declares it, the Jellyfin resolver adds it. */
     JELLYFIN_CLIENT,
     /** Plays a stream through the server's own player (Bluetooth). */
-    LOCAL_AUDIO_SINK
+    LOCAL_AUDIO_SINK,
+    /**
+     * Runs Jellyfin's web client as an app of its own (Mac Media Center): the link {@code mmc:jellyfin} opens it, it is
+     * reported as the current app {@code jellyfin}, and it signs in as Home Control's Jellyfin user.
+     */
+    JELLYFIN_WEB
 }

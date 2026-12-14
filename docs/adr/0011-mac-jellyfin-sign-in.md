@@ -68,6 +68,9 @@ again pins it in place of the old one. The Jellyfin sign-in the Mac already has 
 - A server address Home Control cannot be sure the Mac can open (loopback, or a bare name such as a Docker service)
   is not sent, because the Mac keeps the last address it was given and nothing makes it forget one.
 - The `mac` module stays off by default until the first public MMC release.
-- Opening Jellyfin on a Mac that has no open session is a later change. Removing a Mac's Jellyfin sign-in or its link
-  when it is forgotten is not built.
+- When someone asks to play a Jellyfin item on a Mac that has no open session, Home Control opens Jellyfin there with
+  the link `mmc:jellyfin`, waits at most 12 s for the session and then plays. The link goes only to a Mac, only for a
+  play someone asked for on it, and to that Mac alone
+  ([design](../superpowers/specs/2026-12-14-mac-jellyfin-launch-design.md)). Removing a Mac's Jellyfin sign-in or its
+  link when it is forgotten is not built.
 - A new feature for the Mac that needs Jellyfin goes through this port or a new one, never through `sources.jellyfin`.

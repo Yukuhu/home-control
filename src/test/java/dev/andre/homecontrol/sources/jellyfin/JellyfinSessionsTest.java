@@ -3,6 +3,8 @@ package dev.andre.homecontrol.sources.jellyfin;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.content.ContentSourceException;
+import dev.andre.homecontrol.testsupport.FakeHttpServer;
+import dev.andre.homecontrol.testsupport.Response;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -14,9 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -249,5 +253,60 @@ class JellyfinSessionsTest {
         assertThat(JellyfinSessions.normalizeAddress(null)).isEmpty();
         assertThat(JellyfinSessions.normalizeAddress("[fe80::1")).isEqualTo("fe80::1");
         assertThat(JellyfinSessions.normalizeAddress("::ffff:abcd")).isEqualTo("::ffff:abcd");
+    }
+
+    @Test
+    void playNowWithinATimeSendsTheSameCommand() throws IOException {
+        connected(Map.of());
+        String session = "1d2c3b4a59687f6e5d4c3b2a19081726";
+        String playing = "/Sessions/" + session + "/Playing";
+        fake.respondJson("POST", playing, 204, null);
+
+        for (long ticks : new long[] {6_120_000_000L, 0}) {
+            sessions.playNow(session, ITEM_ID, ticks);
+            FakeJellyfinServer.Recorded unbounded = fake.last("POST", playing);
+            sessions.playNow(session, ITEM_ID, ticks, Duration.ofSeconds(5));
+            FakeJellyfinServer.Recorded bounded = fake.last("POST", playing);
+
+            assertThat(bounded.query()).isEqualTo(unbounded.query());
+            assertThat(bounded.body()).isEqualTo(unbounded.body()).isEmpty();
+            assertThat(bounded.header("authorization")).isEqualTo(unbounded.header("authorization"));
+        }
+        assertThat(fake.requests("POST", playing)).hasSize(4);
+        assertThat(fake.requests("POST", playing).get(1).query()).isEqualTo(Map.of(
+                "playCommand", "PlayNow", "itemIds", ITEM_ID, "startPositionTicks", "6120000000"));
+        assertThat(fake.last("POST", playing).query()).isEqualTo(Map.of("playCommand", "PlayNow", "itemIds", ITEM_ID));
+
+        fake.respondJson("POST", playing, 404, "{}");
+        Duration within = Duration.ofSeconds(5);
+        assertThatThrownBy(() -> sessions.playNow(session, ITEM_ID, 0, within))
+                .isInstanceOf(JellyfinException.class)
+                .hasMessage("The Jellyfin app on that device has closed its session")
+                .extracting(e -> ((JellyfinException) e).kind())
+                .isEqualTo(ContentSourceException.Kind.NOT_FOUND);
+    }
+
+    @Test
+    void playNowWithinATimeGivesUpWhenJellyfinDoesNotAnswer() throws IOException {
+        String session = "1d2c3b4a59687f6e5d4c3b2a19081726";
+        String playing = "/Sessions/" + session + "/Playing";
+        CountDownLatch release = new CountDownLatch(1);
+        // Long enough for the request to reach the fake on a stalled runner before the client gives up, and well
+        // under the client's request timeout of 5 s, so that the call ends by its own time.
+        Duration within = Duration.ofSeconds(1);
+        try (FakeHttpServer silent = FakeHttpServer.start()) {
+            silent.hold("POST", playing, release, Response.empty(204));
+            given(setup.connection()).willReturn(Optional.of(
+                    new JellyfinConnection(silent.url(), "tok", "hc-test-device", FakeJellyfinServer.USER_ID)));
+            try {
+                assertTimeout(Duration.ofSeconds(4), () ->
+                        assertThatThrownBy(() -> sessions.playNow(session, ITEM_ID, 0, within))
+                                .isInstanceOf(JellyfinException.class));
+
+                assertThat(silent.count("POST", playing)).isEqualTo(1);
+            } finally {
+                release.countDown();
+            }
+        }
     }
 }

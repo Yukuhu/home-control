@@ -2,7 +2,10 @@ package dev.andre.homecontrol.sources.jellyfin;
 
 import dev.andre.homecontrol.core.playback.DelegatedRoute;
 
-/** Jellyfin's routes, run by {@link JellyfinRouteExecutor} and {@link JellyfinVlcExecutor}. */
+/**
+ * Jellyfin's routes, run by {@link JellyfinRouteExecutor} and {@link JellyfinVlcExecutor}. {@link Session} and
+ * {@link Web} share the key {@code jellyfin-session}, so the executor tells them by type.
+ */
 public sealed interface JellyfinRoute extends DelegatedRoute {
 
     @Override
@@ -35,6 +38,20 @@ public sealed interface JellyfinRoute extends DelegatedRoute {
         @Override
         public String describe() {
             return "Play in Jellyfin (wake device and open app if needed)";
+        }
+    }
+
+    /** Open Jellyfin's web client on the device if needed, then play through its session. */
+    record Web(String itemId, long startPositionTicks) implements JellyfinRoute {
+        /** The Mac knows only this name for Jellyfin. */
+        @Override
+        public String key() {
+            return "jellyfin-session";
+        }
+
+        @Override
+        public String describe() {
+            return "Play in Jellyfin (opens it on the TV if needed)";
         }
     }
 
