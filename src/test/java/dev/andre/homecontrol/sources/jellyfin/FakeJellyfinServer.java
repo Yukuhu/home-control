@@ -70,6 +70,19 @@ public final class FakeJellyfinServer implements AutoCloseable {
         return this;
     }
 
+    /** Holds every Quick Connect approval until {@code release} opens, then answers {@code true}. */
+    public FakeJellyfinServer holdQuickConnect(CountDownLatch release) {
+        server.hold("POST", "/QuickConnect/Authorize", release, Response.of(200, Response.JSON, "true".getBytes(StandardCharsets.UTF_8)));
+        return this;
+    }
+
+    /** Holds every password login until {@code release} opens, then answers as {@link #withConnectableServer} does. */
+    public FakeJellyfinServer holdLogin(CountDownLatch release) {
+        server.hold("POST", "/Users/AuthenticateByName", release, Response.of(200, Response.JSON,
+                fixture("authenticate-by-name.json").getBytes(StandardCharsets.UTF_8)));
+        return this;
+    }
+
     public List<Recorded> requests(String method, String path) {
         return server.requests(method, path).stream().map(FakeJellyfinServer::recorded).toList();
     }

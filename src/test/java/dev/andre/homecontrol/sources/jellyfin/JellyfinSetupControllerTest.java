@@ -10,7 +10,6 @@ import org.springframework.web.servlet.FlashMap;
 
 import java.net.URI;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,18 +34,15 @@ class JellyfinSetupControllerTest extends WebSliceTest {
     void savesPlayerOnlyForAKnownAndroidTvAndRejectsUnknownPlayers() throws Exception {
         given(devices.capabilities("shield")).willReturn(java.util.Set.of(Capability.REMOTE_KEYS,
                 Capability.ANDROID_APPS));
-        var settings = new JellyfinSettings(URI.create("http://nas:8096"), URI.create("http://nas:8096"),
-                "server", "nas", "10.11.2", "user", "andre", JellyfinSettings.AuthMode.PASSWORD, "hc", "F007D354", Map.of());
-        given(jellyfinSetup.settings()).willReturn(java.util.Optional.of(settings));
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "shield").param("player", "vlc"))
                 .andExpect(redirectedUrl("/setup")).andExpect(flash().attribute("jellyfinMessage", "Player preference saved"));
-        verify(jellyfinSetup).save(settings.withPlayer("shield", JellyfinSettings.Player.VLC));
+        verify(jellyfinSetup).choosePlayer("shield", JellyfinSettings.Player.VLC);
         org.mockito.Mockito.clearInvocations(jellyfinSetup);
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "shield").param("player", "unknown"))
                 .andExpect(flash().attributeExists("jellyfinError"));
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "missing").param("player", "vlc"))
                 .andExpect(flash().attributeExists("jellyfinError"));
-        verify(jellyfinSetup, never()).save(any());
+        verify(jellyfinSetup, never()).choosePlayer(any(), any());
     }
 
     @Test
@@ -184,18 +180,16 @@ class JellyfinSetupControllerTest extends WebSliceTest {
     @Test
     void theJellyfinAppCanBeChosenAgainOnceJellyfinIsConnected() throws Exception {
         given(devices.capabilities("shield")).willReturn(Set.of(Capability.ANDROID_APPS));
-        given(jellyfinSetup.settings()).willReturn(Optional.empty());
+        willThrow(new IllegalArgumentException("Connect Jellyfin before choosing a player"))
+                .given(jellyfinSetup).choosePlayer("shield", JellyfinSettings.Player.JELLYFIN);
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "shield").param("player", "jellyfin"))
                 .andExpect(flash().attribute("jellyfinError", "Connect Jellyfin before choosing a player"));
 
-        var settings = new JellyfinSettings(URI.create("http://nas:8096"), URI.create("http://nas:8096"),
-                "server", "nas", "10.11.2", "user", "andre", JellyfinSettings.AuthMode.PASSWORD, "hc", "F007D354", Map.of())
-                .withPlayer("shield", JellyfinSettings.Player.VLC);
-        given(jellyfinSetup.settings()).willReturn(Optional.of(settings));
+        org.mockito.Mockito.reset(jellyfinSetup);
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "shield").param("player", "jellyfin"))
                 .andExpect(flash().attribute("jellyfinMessage", "Player preference saved"));
 
-        verify(jellyfinSetup).save(settings.withPlayer("shield", JellyfinSettings.Player.JELLYFIN));
+        verify(jellyfinSetup).choosePlayer("shield", JellyfinSettings.Player.JELLYFIN);
     }
 
     @Test

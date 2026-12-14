@@ -14,7 +14,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Connects, checks and disconnects the Jellyfin server; the only writer of its settings and token. */
+/**
+ * Connects, checks and disconnects the Jellyfin server; the only writer of its settings and token. The writes that a
+ * link could undo, or that could undo a link, share the settings' lock: a connect's save, a disconnect's removal, a
+ * player choice, {@link #link} and {@link #linkOwn}. No call to Jellyfin is made under it.
+ */
 public class JellyfinSetupService {
 
     public record ConnectRequest(String serverUrl, String deviceServerUrl, JellyfinSettings.AuthMode mode,
@@ -48,9 +52,13 @@ public class JellyfinSetupService {
                 .map(token -> new JellyfinConnection(settings.serverUrl(), token, settings.deviceId(), settings.userId())));
     }
 
-    /** Runs {@code listener} after every connect and disconnect: the account, or the server, may be another now. */
-    public void onChanged(Runnable listener) {
+    /**
+     * Runs {@code listener} after every connect and disconnect: the account, or the server, may be another now.
+     * Running the returned {@link Runnable} removes the listener again.
+     */
+    public Runnable onChanged(Runnable listener) {
         changeListeners.add(listener);
+        return () -> changeListeners.remove(listener);
     }
 
     public JellyfinSettings connect(ConnectRequest request, LoginContext context) {
@@ -77,22 +85,28 @@ public class JellyfinSetupService {
             throw new JellyfinException(ContentSourceException.Kind.BAD_RESPONSE, "Jellyfin did not return a usable login");
         }
         String receiver = user.path("Configuration").path("CastReceiverId").asString("");
-        JellyfinSettings next = new JellyfinSettings(server, deviceServer, info.path("Id").asString(""),
-                info.path("ServerName").asString(""), info.path("Version").asString(""),
-                user.path("Id").asString(""), user.path("Name").asString(request.userName().strip()), mode, deviceId,
-                receiver.isBlank() ? JellyfinSettings.DEFAULT_CAST_RECEIVER_ID : receiver,
-                previous.map(JellyfinSettings::sessionLinks).orElse(Map.of()),
-                previous.map(JellyfinSettings::players).orElse(Map.of()));
+        String userId = user.path("Id").asString("");
         try {
             login.storeSecrets(Map.of(JellyfinSettings.TOKEN_SECRET, token), request.loginPassword(),
                     request.loginPasswordConfirmation(), context);
         } catch (RuntimeException e) {
             if (mode == JellyfinSettings.AuthMode.PASSWORD) {
-                revokeQuietly(new JellyfinConnection(server, token, deviceId, next.userId()));
+                revokeQuietly(new JellyfinConnection(server, token, deviceId, userId));
             }
             throw e;
         }
-        sources.put(JellyfinSettings.SOURCE_ID, next);
+        JellyfinSettings next;
+        synchronized (this) {
+            // Read again under the settings' lock: a link made while Jellyfin was asked is kept.
+            Optional<JellyfinSettings> current = settings();
+            next = new JellyfinSettings(server, deviceServer, info.path("Id").asString(""),
+                    info.path("ServerName").asString(""), info.path("Version").asString(""), userId,
+                    user.path("Name").asString(request.userName().strip()), mode, deviceId,
+                    receiver.isBlank() ? JellyfinSettings.DEFAULT_CAST_RECEIVER_ID : receiver,
+                    current.map(JellyfinSettings::sessionLinks).orElse(Map.of()),
+                    current.map(JellyfinSettings::players).orElse(Map.of()));
+            sources.put(JellyfinSettings.SOURCE_ID, next);
+        }
         previous.filter(old -> old.authMode() == JellyfinSettings.AuthMode.PASSWORD)
                 .ifPresent(old -> previousToken.filter(oldToken -> !oldToken.equals(token))
                         .ifPresent(oldToken -> revokeQuietly(new JellyfinConnection(old.serverUrl(), oldToken, old.deviceId(), old.userId()))));
@@ -125,8 +139,15 @@ public class JellyfinSetupService {
         sources.put(JellyfinSettings.SOURCE_ID, settings);
     }
 
+    /** Saves which player a device uses for Jellyfin, under the settings' lock: a link made meanwhile is kept. */
+    public synchronized void choosePlayer(String deviceId, JellyfinSettings.Player player) {
+        JellyfinSettings settings = settings().orElseThrow(() ->
+                new IllegalArgumentException("Connect Jellyfin before choosing a player"));
+        save(settings.withPlayer(deviceId, player));
+    }
+
     /** Pins a Jellyfin app (by its DeviceId) to one device; a blank device id unlinks it. */
-    public void link(String jellyfinDeviceId, String deviceId) {
+    public synchronized void link(String jellyfinDeviceId, String deviceId) {
         JellyfinSettings settings = settings().orElseThrow(() ->
                 new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
         for (Map.Entry<String, String> entry : settings.sessionLinks().entrySet()) {
@@ -138,6 +159,36 @@ public class JellyfinSetupService {
             settings = settings.withSessionLink(deviceId, jellyfinDeviceId);
         }
         save(settings);
+    }
+
+    /** What {@link #linkOwn} did: whether it wrote anything, and the device that lost the app, if another had it. */
+    public record LinkChange(boolean changed, String movedFrom) {
+    }
+
+    /**
+     * Makes a Jellyfin app the one of a device, as {@link #link} does, and says what moved; empty, with nothing
+     * written, when the app is signed in as another user than Home Control. Nothing is written either when the
+     * device already has this link. The read, both checks and the write happen under the settings' lock, so the user
+     * is judged by the settings the link goes into: a connect as another user cannot come between them.
+     */
+    public synchronized Optional<LinkChange> linkOwn(String jellyfinDeviceId, String deviceId, String userId) {
+        JellyfinSettings settings = settings().orElseThrow(() ->
+                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        if (!settings.isUser(userId)) {
+            return Optional.empty();
+        }
+        if (jellyfinDeviceId.equals(settings.sessionLinks().get(deviceId))) {
+            return Optional.of(new LinkChange(false, null));
+        }
+        String movedFrom = null;
+        for (Map.Entry<String, String> entry : settings.sessionLinks().entrySet()) {
+            if (entry.getValue().equals(jellyfinDeviceId)) {
+                movedFrom = entry.getKey();
+                settings = settings.withSessionLink(movedFrom, null);
+            }
+        }
+        save(settings.withSessionLink(deviceId, jellyfinDeviceId));
+        return Optional.of(new LinkChange(true, movedFrom));
     }
 
     public String check() {
@@ -156,7 +207,9 @@ public class JellyfinSetupService {
         settings.filter(s -> s.authMode() == JellyfinSettings.AuthMode.PASSWORD)
                 .flatMap(ignored -> connection())
                 .ifPresent(this::revokeQuietly);
-        sources.remove(JellyfinSettings.SOURCE_ID);
+        synchronized (this) {
+            sources.remove(JellyfinSettings.SOURCE_ID); // under the settings' lock: no link writes them back
+        }
         login.removeSecrets(List.of(JellyfinSettings.TOKEN_SECRET));
         changeListeners.forEach(Runnable::run);
     }

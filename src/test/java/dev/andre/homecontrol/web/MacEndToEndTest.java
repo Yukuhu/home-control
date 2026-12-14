@@ -7,6 +7,9 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.core.DeviceStatus;
+import dev.andre.homecontrol.sources.jellyfin.FakeJellyfinServer;
+import dev.andre.homecontrol.sources.jellyfin.JellyfinSettings;
+import dev.andre.homecontrol.sources.jellyfin.JellyfinSetupService;
 import dev.andre.homecontrol.testsupport.Fixtures;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -21,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.CookieManager;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -86,6 +91,9 @@ class MacEndToEndTest {
     @Autowired
     DeviceSecrets deviceSecrets;
 
+    @Autowired
+    JellyfinSetupService jellyfinSetup;
+
     private final HttpClient http = HttpClient.newHttpClient();
 
     private HttpResponse<String> get(String path) throws Exception {
@@ -118,6 +126,27 @@ class MacEndToEndTest {
         String location = paired.headers().firstValue("Location").orElseThrow();
         assertThat(location).contains("/?device=");
         return location.substring(location.lastIndexOf("/?device=") + "/?device=".length());
+    }
+
+    /**
+     * The next message of {@code type} the fake Mac received, noting on the way whether a row it was sent carried
+     * {@code item}. Null after the fake's wait.
+     */
+    private static JsonNode nextOf(String type, AtomicBoolean rowsCarryItem, String item) throws InterruptedException {
+        while (true) {
+            JsonNode message = MAC.nextFeedOrAnswer();
+            noteRows(message, rowsCarryItem, item);
+            if (message == null || type.equals(message.path("type").asString(""))) {
+                return message;
+            }
+        }
+    }
+
+    private static void noteRows(JsonNode message, AtomicBoolean rowsCarryItem, String item) {
+        if (message != null && message.path("type").asString("").startsWith("feed.")
+                && message.toString().contains(item)) {
+            rowsCarryItem.set(true);
+        }
     }
 
     private static JsonNode fixture(String name) throws IOException {
@@ -182,5 +211,118 @@ class MacEndToEndTest {
         assertThat(registry.findById(id)).isEmpty();
         assertThat(devices.states()).doesNotContainKey(id);
         assertThat(deviceSecrets.deviceSecret(secret)).isEmpty();
+    }
+
+    /**
+     * A Mac signs in to Jellyfin and plays a tile: Home Control tells it the server, approves its Quick Connect code,
+     * links its Jellyfin app when it announces it, and a play of a Jellyfin tile reaches Jellyfin as PlayNow for that
+     * app's session. The fake session's address and name are not the Mac's, so only the link can have matched it.
+     */
+    // One journey (pair, connect Jellyfin, sign in, announce, play); each step needs the state the previous one left behind.
+    @SuppressWarnings("java:S5961")
+    @Test
+    void aMacSignsInToJellyfinAndPlaysATile() throws Exception {
+        String episode = "3f2a9c1e7b6d4e5f8a9b0c1d2e3f4a5b";
+        String macApp = "e1d2c3b4a5968778695a4b3c2d1e0f9a";
+        String macSession = "5a6b7c8d9e0f4a1b8c2d3e4f5a6b7c8d";
+        String loginPassword = "household password";
+        // Home Control tells devices no loopback address, so the fake server, which listens on 127.0.0.1, is given
+        // another one for them. Home Control itself never dials it.
+        String addressForDevices = "http://jellyfin.test.example:8096";
+        HttpClient browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        AtomicBoolean tileSent = new AtomicBoolean();
+        String id = null;
+        try (FakeJellyfinServer jellyfin = new FakeJellyfinServer().withConnectableServer()
+                .respond("GET", "/UserItems/Resume", 200, "resume.json")
+                .respond("GET", "/Sessions", 200, "sessions.json")
+                .respondJson("POST", "/QuickConnect/Authorize", 200, "true")
+                .respondJson("POST", "/Sessions/" + macSession + "/Playing", 204, null)) {
+            try {
+                // The Mac is paired and connected; connecting Jellyfin then tells it the server. Connecting sets the
+                // login password, so pairing comes first.
+                id = pairedId(post("/setup/prompt-pair", PAIR_FORM));
+                awaitStatus(id, DeviceStatus.CONNECTED);
+                String connectForm = "serverUrl=" + encode(jellyfin.url().toString())
+                        + "&deviceServerUrl=" + encode(addressForDevices) + "&mode=password&userName=andre"
+                        + "&password=" + encode("user password") + "&loginPassword=" + encode(loginPassword)
+                        + "&loginPasswordConfirmation=" + encode(loginPassword);
+                assertThat(browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                                + "/setup/sources/jellyfin"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(connectForm)).build(),
+                        HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(302);
+
+                // 1. The Mac listed jellyfin.v1 and is told the server, by the address devices use.
+                assertThat(MAC.lastHelloFeatures()).contains("jellyfin.v1");
+                JsonNode server = nextOf("jellyfin", tileSent, episode);
+                assertThat(server).isNotNull();
+                assertThat(server.path("serverUrl").asString()).isEqualTo(addressForDevices);
+                assertThat(server.path("serverId").asString()).isEqualTo(FakeJellyfinServer.SERVER_ID);
+                assertThat(server.path("userId").asString()).isEqualTo(FakeJellyfinServer.USER_ID);
+
+                // 2. The Mac's Quick Connect code is approved for Home Control's Jellyfin user.
+                MAC.pushRaw("{\"type\":\"jellyfinQuickConnect\",\"id\":3,\"code\":\"482913\"}");
+                JsonNode approved = nextOf("jellyfinQuickConnectResult", tileSent, episode);
+                assertThat(approved).isNotNull();
+                assertThat(approved.path("id").asInt()).isEqualTo(3);
+                assertThat(approved.path("ok").asBoolean()).isTrue();
+                assertThat(jellyfin.last("POST", "/QuickConnect/Authorize").query())
+                        .containsEntry("code", "482913").containsEntry("userId", FakeJellyfinServer.USER_ID);
+
+                // 3. The Mac's Jellyfin app announces itself and is linked to the Mac.
+                MAC.pushRaw("{\"type\":\"jellyfinClient\",\"deviceId\":\"" + macApp + "\",\"userId\":\""
+                        + FakeJellyfinServer.USER_ID + "\"}");
+                String linkedId = id;
+                await().atMost(Duration.ofSeconds(10)).until(() -> macApp.equals(jellyfinSetup.settings()
+                        .map(JellyfinSettings::sessionLinks).map(links -> links.get(linkedId)).orElse(null)));
+
+                // 4. The app's session is open at an address and under a name that are not the Mac's. The tile is one of
+                // the rows the Mac was sent; it is playable here and played through the session.
+                jellyfin.respondJson("GET", "/Sessions", 200, """
+                        [{"Id":"%s","UserId":"%s","UserName":"andre","Client":"Jellyfin Web","DeviceName":"Safari",
+                          "DeviceId":"%s","RemoteEndPoint":"10.9.9.9","IsActive":true,"SupportsMediaControl":true,
+                          "SupportsRemoteControl":true,"LastActivityDate":"2026-12-13T09:00:00.0000000Z",
+                          "ServerId":"%s"}]""".formatted(macSession, FakeJellyfinServer.USER_ID, macApp,
+                        FakeJellyfinServer.SERVER_ID));
+                // The rows of a newly connected source are listed when the dashboard first asks for them, as it does.
+                browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/rails/jellyfin/resume"))
+                        .GET().build(), HttpResponse.BodyHandlers.ofString());
+                while (!tileSent.get()) {
+                    JsonNode message = MAC.nextFeedOrAnswer();
+                    assertThat(message).as("the Mac was sent the tile's row").isNotNull();
+                    noteRows(message, tileSent, episode);
+                }
+                MAC.pushRaw("{\"type\":\"preview\",\"id\":5,\"source\":\"jellyfin\",\"item\":\"" + episode + "\"}");
+                JsonNode preview = nextOf("previewResult", tileSent, episode);
+                assertThat(preview).isNotNull();
+                assertThat(preview.path("id").asInt()).isEqualTo(5);
+                assertThat(preview.path("playable").asString()).isEqualTo("yes");
+                assertThat(preview.path("route").asString()).isEqualTo("jellyfin-session");
+
+                MAC.pushRaw("{\"type\":\"play\",\"id\":6,\"source\":\"jellyfin\",\"item\":\"" + episode + "\"}");
+                JsonNode played = nextOf("playResult", tileSent, episode);
+                assertThat(played).isNotNull();
+                assertThat(played.path("id").asInt()).isEqualTo(6);
+                assertThat(played.path("ok").asBoolean()).isTrue();
+                assertThat(played.path("route").asString()).isEqualTo("jellyfin-session");
+                assertThat(jellyfin.last("POST", "/Sessions/" + macSession + "/Playing").query())
+                        .containsEntry("playCommand", "PlayNow").containsEntry("itemIds", episode);
+            } finally {
+                // Leave the application as the other journey expects it: no Mac, no Jellyfin, no login password.
+                if (id != null) {
+                    browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/setup/forget"))
+                            .header("Content-Type", "application/x-www-form-urlencoded")
+                            .POST(HttpRequest.BodyPublishers.ofString("id=" + encode(id))).build(),
+                            HttpResponse.BodyHandlers.ofString());
+                }
+                browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                                + "/setup/sources/jellyfin/disconnect"))
+                        .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+                browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/setup/password/remove"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("current=" + encode(loginPassword))).build(),
+                        HttpResponse.BodyHandlers.ofString());
+            }
+        }
     }
 }

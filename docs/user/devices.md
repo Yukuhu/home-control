@@ -184,10 +184,25 @@ Home Control's rows on the TV: the Mac's home screen shows the dashboard's rows 
 plays it on that Mac, never on another device. A held OK offers the other choices the Mac has, such as playing from
 the start. Artwork comes straight from each source (Jellyfin's address for devices, YouTube's image host); a tile
 without such artwork shows its title only. The Mac can read every row, YouTube subscriptions included, and start
-playback on itself: whoever holds its pairing key can do the same, so forget a Mac you no longer use on **Setup**.
+playback on itself. Home Control sends the rows to whatever answers at the Mac's address with the private key of the
+certificate it remembered, so forget a Mac you no longer use on **Setup**: Home Control then stops reaching it. The
+Mac's pairing key lets its holder speak to the Mac as Home Control: press keys, open links, name a Jellyfin server,
+show rows of its own on the TV, read what the Mac reports (its name and version, whether it is on, the app in front,
+what is playing, and the Jellyfin device and user it signed in as), and get and answer its Quick Connect codes and the
+TV's requests for those rows. Connecting, it takes Home Control's place on the Mac: Home Control shows the Mac as
+**DISCONNECTED** until it dials again and takes the place back. It gets nothing from Home Control itself: neither its
+rows nor a Jellyfin approval.
 
-Not yet: volume, and playing Jellyfin titles on the Mac (Home Control does not link the Mac's own Jellyfin
-sign-in yet, so those tiles say they can't play there).
+Jellyfin on the Mac: when Home Control is signed in to Jellyfin, the Mac signs in to Jellyfin without anyone typing.
+Home Control tells it the server and approves its Quick Connect code with its own Jellyfin user. The address it tells
+the Mac (Setup's Jellyfin **Address for TVs and speakers**, or the **Server address** when that is empty) must be one
+the Mac can open: a loopback address or a bare name (such as a Docker service name) tells the Mac nothing, and Home
+Control logs one WARN about it. Once the Mac is signed in, **Jellyfin apps** shows its Jellyfin app linked to the Mac,
+and OK on a Jellyfin tile plays it in Jellyfin on the Mac. While Jellyfin is not open on the Mac, OK only says that it
+can't play there; Home Control does not open Jellyfin on the Mac yet. What this lets a Mac do in Jellyfin is in
+[Security](security.md#a-paired-mac-and-jellyfin).
+
+Not yet: volume.
 
 **A new Mac identity means pairing again.** When the Mac gets a new identity (Mac Media Center's
 data was deleted, or the Mac was set up again) or forgets this server, the device shows

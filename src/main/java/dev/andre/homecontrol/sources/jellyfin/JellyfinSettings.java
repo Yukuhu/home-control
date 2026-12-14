@@ -2,6 +2,7 @@ package dev.andre.homecontrol.sources.jellyfin;
 
 import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -69,6 +70,18 @@ public record JellyfinSettings(URI serverUrl, URI deviceServerUrl, String server
                 map.get("serverId"), map.get("serverName"), map.get("serverVersion"), map.get(USER_ID_KEY),
                 map.get("userName"), AuthMode.valueOf(map.getOrDefault("authMode", AuthMode.PASSWORD.name())),
                 map.get("deviceId"), map.getOrDefault("castReceiverId", DEFAULT_CAST_RECEIVER_ID), links, players));
+    }
+
+    /**
+     * Whether {@code id} names the user Home Control is signed in as. Jellyfin writes one id with or without dashes,
+     * and in either case.
+     */
+    public boolean isUser(String id) {
+        return id != null && userId != null && plain(id).equals(plain(userId));
+    }
+
+    private static String plain(String id) {
+        return id.replace("-", "").toLowerCase(Locale.ROOT);
     }
 
     /** A blank {@code jellyfinDeviceId} removes the link. */

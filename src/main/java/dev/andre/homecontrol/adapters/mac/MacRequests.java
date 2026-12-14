@@ -28,6 +28,13 @@ import java.util.concurrent.RejectedExecutionException;
  * of its own, never the session's loop. Only tiles and rows Home Control pushed, played only on this Mac. Within the
  * limits (two plays at a time and ten a minute, one preview and one refresh at a time); a request over them is
  * refused at once, never queued. Logs name a request by its id and source, never its item.
+ *
+ * <p>On a Mac that speaks {@code jellyfin.v1}, {@code jellyfinSourceId} names the source whose items the Mac's own
+ * Jellyfin app plays, and a preview's {@code no} for such an item, which planning alone calls {@code maybe}, is
+ * answered {@code maybe}: Home Control's {@code no} then says only that no Jellyfin app is open there yet. On the wire a
+ * {@code no} lasts until the next snapshot of rows, and that Mac's Jellyfin session opens by itself a moment later, so
+ * the tile stays playable and a {@code play} that really cannot work fails with its own reason. A {@code no} for
+ * another source's item, or one that planning already gave, stays {@code no}. The launch recipe removes this rule.
  */
 final class MacRequests implements AutoCloseable {
 
@@ -44,6 +51,8 @@ final class MacRequests implements AutoCloseable {
     private final DevicePlayback playback;
     private final MacConnection connection;
     private final Clock clock;
+    /** The source of the items this Mac's own Jellyfin app plays; null when the Mac does not speak Jellyfin. */
+    private final String jellyfinSourceId;
     private final ExecutorService workers;
     private final Object limits = new Object();
     private int playing; // guarded by limits
@@ -52,13 +61,14 @@ final class MacRequests implements AutoCloseable {
     private final Deque<Instant> recentPlays = new ArrayDeque<>(); // guarded by limits
 
     MacRequests(String deviceId, String deviceName, HomeFeed feed, DevicePlayback playback, MacConnection connection,
-                Clock clock) {
+                Clock clock, String jellyfinSourceId) {
         this.deviceId = deviceId;
         this.deviceName = deviceName;
         this.feed = feed;
         this.playback = playback;
         this.connection = connection;
         this.clock = clock;
+        this.jellyfinSourceId = jellyfinSourceId;
         this.workers = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("mac-requests-" + deviceId).factory());
     }
 
@@ -118,6 +128,11 @@ final class MacRequests implements AutoCloseable {
             return new MacAnswer.PreviewResult(request.id(), "no", null, null);
         }
         DevicePlayback.Preview preview = playback.preview(deviceId, item.get());
+        if (preview.playable() == DevicePlayback.Playable.NO && jellyfinSourceId != null
+                && jellyfinSourceId.equals(item.get().sourceId())
+                && playback.playableHere(deviceId, item.get()) == DevicePlayback.Playable.MAYBE) {
+            return new MacAnswer.PreviewResult(request.id(), "maybe", null, null);
+        }
         if (preview.playable() == DevicePlayback.Playable.START_PAGE) {
             return new MacAnswer.PreviewResult(request.id(), "yes", "start-page", label(preview.description()));
         }

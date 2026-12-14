@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.sources.jellyfin;
 
+import dev.andre.homecontrol.core.content.JellyfinAccess;
 import dev.andre.homecontrol.core.playback.RouteStrategy;
 import dev.andre.homecontrol.testsupport.ModulesOffTest;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ class JellyfinModuleSwitchTest extends ModulesOffTest {
     void theModuleCanBeSwitchedOff() throws Exception {
         assertThat(context.getBeanNamesForType(JellyfinClient.class)).isEmpty();
         assertThat(context.getBeanNamesForType(JellyfinSetupService.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(JellyfinAccess.class)).isEmpty();
         assertThat(context.getBeanNamesForType(JellyfinSetupController.class)).isEmpty();
         assertThat(context.getBeanNamesForType(JellyfinSetupSection.class)).isEmpty();
         assertThat(context.getBeansOfType(RouteStrategy.class).values()).noneMatch(JellyfinSessionStrategy.class::isInstance);
