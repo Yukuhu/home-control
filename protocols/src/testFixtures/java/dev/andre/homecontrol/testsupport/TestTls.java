@@ -30,16 +30,39 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class TestTls {
 
-    private static final Map<String, Identity> KEYS = new ConcurrentHashMap<>();
+    private static final Map<Key, Identity> KEYS = new ConcurrentHashMap<>();
+
+    /** When a certificate is valid, around the moment it is made. */
+    public enum Validity {
+        /** From a day ago to a day ahead. */
+        CURRENT(Duration.ofDays(-1), Duration.ofDays(1)),
+        /** From two days ago to yesterday. */
+        EXPIRED(Duration.ofDays(-2), Duration.ofDays(-1)),
+        /** From tomorrow to the day after. */
+        NOT_YET_VALID(Duration.ofDays(1), Duration.ofDays(2));
+
+        private final Duration from;
+        private final Duration until;
+
+        Validity(Duration from, Duration until) {
+            this.from = from;
+            this.until = until;
+        }
+    }
 
     private TestTls() {
     }
 
     /** A context whose server presents {@code CN=<commonName>}, valid from a day ago to a day ahead. */
     public static SSLContext serverContext(String commonName) {
+        return serverContext(commonName, Validity.CURRENT);
+    }
+
+    /** As {@link #serverContext(String)}, with a certificate of that validity. */
+    public static SSLContext serverContext(String commonName, Validity validity) {
         try {
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(identity(commonName).keyManagers(), null, new SecureRandom());
+            context.init(identity(commonName, validity).keyManagers(), null, new SecureRandom());
             return context;
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Could not build a TLS context for " + commonName, e);
@@ -48,17 +71,26 @@ public final class TestTls {
 
     /** The certificate {@link #serverContext(String)} presents for that common name. */
     public static X509Certificate certificate(String commonName) {
-        return identity(commonName).certificate();
+        return certificate(commonName, Validity.CURRENT);
     }
 
-    private static Identity identity(String commonName) {
-        return KEYS.computeIfAbsent(commonName, TestTls::selfSigned);
+    /** The certificate {@link #serverContext(String, Validity)} presents. */
+    public static X509Certificate certificate(String commonName, Validity validity) {
+        return identity(commonName, validity).certificate();
+    }
+
+    private static Identity identity(String commonName, Validity validity) {
+        return KEYS.computeIfAbsent(new Key(commonName, validity), TestTls::selfSigned);
+    }
+
+    private record Key(String commonName, Validity validity) {
     }
 
     private record Identity(KeyManager[] keyManagers, X509Certificate certificate) {
     }
 
-    private static Identity selfSigned(String commonName) {
+    private static Identity selfSigned(Key key) {
+        String commonName = key.commonName();
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048, new SecureRandom());
@@ -67,7 +99,7 @@ public final class TestTls {
             Instant now = Instant.now();
             X509Certificate certificate = new JcaX509CertificateConverter().getCertificate(
                     new JcaX509v3CertificateBuilder(subject, new BigInteger(64, new SecureRandom()),
-                            Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))),
+                            Date.from(now.plus(key.validity().from)), Date.from(now.plus(key.validity().until)),
                             subject, keys.getPublic())
                             .build(new JcaContentSignerBuilder("SHA256withRSA").build(keys.getPrivate())));
             char[] password = "test".toCharArray();
