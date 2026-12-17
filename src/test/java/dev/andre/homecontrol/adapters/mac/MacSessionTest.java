@@ -214,6 +214,29 @@ class MacSessionTest {
         assertThat(mac.nextCommand()).isEqualTo(fixture("open-link.json"));
     }
 
+    /**
+     * A command whose thread was interrupted before it went out, as Jellyfin's start interrupts one it gave up, sends
+     * nothing and fails as unreachable, and the connection stays up for the next one.
+     */
+    @Test
+    void aCommandInterruptedBeforeItGoesOutSendsNothingAndKeepsTheConnection() throws Exception {
+        started();
+        connected();
+        var link = new Action.OpenAppLink(URI.create("mmc:jellyfin"));
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> session.execute(link)).isInstanceOf(DeviceOfflineException.class)
+                    .hasMessage("Living Room Mac could not be reached to open a link");
+        } finally {
+            Thread.interrupted();
+        }
+        session.execute(new Action.PressKey(RemoteKey.DPAD_UP));
+
+        assertThat(mac.nextCommand()).isEqualTo(fixture("key.json"));
+        assertThat(session.state().status()).isEqualTo(DeviceStatus.CONNECTED);
+    }
+
     @Test
     void otherActionsAreUnsupported() {
         started();

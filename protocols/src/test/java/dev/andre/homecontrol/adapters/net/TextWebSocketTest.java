@@ -14,9 +14,12 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 class TextWebSocketTest {
 
@@ -178,6 +181,82 @@ class TextWebSocketTest {
     }
 
     @Test
+    void anInterruptedSenderSendsNothingAndKeepsTheInterrupt() throws Exception {
+        try (TextWebSocket socket = connect()) {
+            Thread.currentThread().interrupt();
+            try {
+                assertThatThrownBy(() -> socket.send("given up")).isInstanceOf(IOException.class)
+                        .hasMessage("Interrupted while sending");
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            } finally {
+                Thread.interrupted();
+            }
+
+            socket.send("sent");
+            assertThat(texts.poll(5, TimeUnit.SECONDS)).isEqualTo("sent");
+            assertThat(texts.poll(200, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(socket.isOpen()).isTrue();
+            assertThat(closes).isEmpty();
+        }
+    }
+
+    /**
+     * A sender interrupted while the JDK still has its frame returns at once. The JDK takes one send at a time, so the
+     * next sender waits for that frame first: sending at once would fail and lose a healthy connection.
+     */
+    @Test
+    void theNextSenderWaitsForTheFrameOfASenderInterruptedWhileSending() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        server.close();
+        // The fake reads frames on the thread that runs the handler: holding it fills the socket buffers.
+        server = FakeWebSocketServer.plain((connection, text) -> awaitQuietly(release));
+        try (TextWebSocket socket = TextWebSocket.connect(http, URI.create(server.url("/")), Duration.ofSeconds(20),
+                listener)) {
+            String chunk = "x".repeat(TextWebSocket.MAX_MESSAGE_CHARS);
+            AtomicInteger sent = new AtomicInteger();
+            AtomicReference<IOException> interrupted = new AtomicReference<>();
+            // Far more than the socket buffers hold: a send gets stuck long before the last.
+            Thread sender = Thread.ofPlatform().name("stuck-sender").start(() -> {
+                try {
+                    for (int i = 0; i < 1_000; i++) {
+                        socket.send(chunk);
+                        sent.incrementAndGet();
+                    }
+                } catch (IOException e) {
+                    interrupted.set(e);
+                }
+            });
+            awaitNoProgress(sent, Duration.ofSeconds(1));
+            sender.interrupt();
+            assertThat(sender.join(Duration.ofSeconds(5))).isTrue();
+            // Nothing was unfinished, so the interrupt as the cause means the JDK still had this sender's frame: the
+            // check before a sender's turn gives no cause.
+            assertThat(interrupted.get()).hasMessage("Interrupted while sending")
+                    .hasCauseInstanceOf(InterruptedException.class);
+
+            // The next sender waits for that frame while the TV still does not read; sending at once would fail.
+            AtomicReference<IOException> nextFailure = new AtomicReference<>();
+            Thread next = Thread.ofPlatform().name("next-sender").start(() -> {
+                try {
+                    socket.send("after the interrupted one");
+                } catch (IOException e) {
+                    nextFailure.set(e);
+                }
+            });
+            await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5))
+                    .until(() -> next.isAlive() && socket.isOpen() && closes.isEmpty());
+
+            release.countDown();
+            assertThat(next.join(Duration.ofSeconds(10))).isTrue();
+            assertThat(nextFailure.get()).isNull();
+            assertThat(socket.isOpen()).isTrue();
+            assertThat(closes).isEmpty();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void binaryFramesAreSkippedAndTheNextTextStillArrives() throws Exception {
         server.close();
         server = FakeWebSocketServer.plain((connection, text) -> {
@@ -250,6 +329,21 @@ class TextWebSocketTest {
                 .isEqualTo("wss://tv.local/api/v2/channels/samsung.remote.control");
         assertThat(TextWebSocket.withoutQuery(URI.create("ws://10.0.0.5:3000?token=1")))
                 .isEqualTo("ws://10.0.0.5:3000");
+    }
+
+    /** Waits until {@code count} has stood still for {@code quiet}: a send is stuck. */
+    private static void awaitNoProgress(AtomicInteger count, Duration quiet) {
+        int[] last = {-1};
+        long[] since = {0};
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(50)).until(() -> {
+            int now = count.get();
+            if (now != last[0]) {
+                last[0] = now;
+                since[0] = System.nanoTime();
+                return false;
+            }
+            return System.nanoTime() - since[0] >= quiet.toNanos();
+        });
     }
 
     private static void awaitQuietly(CountDownLatch latch) {
