@@ -33,8 +33,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -627,49 +625,47 @@ class JellyfinRouteExecutorTest {
     @Test
     void aMacsStartupFailuresSayExactlyThis() {
         given(sessions.sessionFor(mac)).willReturn(Optional.empty());
-        List<String> reasons = new ArrayList<>();
 
         given(devices.state("mac")).willReturn(DeviceState.initial());
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
                 .hasMessage("Living Room Mac did not connect; check that it is switched on and paired")
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
         given(devices.state("mac")).willReturn(DeviceState.unpaired());
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
                 .hasMessage("Living Room Mac must be paired again before Jellyfin can start")
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
         given(devices.state("mac")).willReturn(home().withPower(false));
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
                 .hasMessage("Living Room Mac did not wake up in time")
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
         given(devices.state("mac")).willReturn(home());
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
                 .hasMessage("Jellyfin did not open on Living Room Mac")
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
         // The loop or the lookup may be the one that runs out of time; both say the same.
         given(devices.state("mac")).willReturn(home().withCurrentApp("jellyfin"));
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
                 .hasMessage(MAC_NOT_READY)
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
         // Connected and sent the link, then gone until the time ran out, in the state a Mac reports when it is gone.
         given(devices.state("mac")).willReturn(home(),
                 home().withStatus(DeviceStatus.DISCONNECTED).withPower(false).withCurrentApp(null));
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
                 .hasMessage("Living Room Mac lost its connection to Home Control")
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
         // Still reported connected, but no link could be sent until the time ran out: the stage says the same.
         given(devices.state("mac")).willReturn(home());
         doThrow(new DeviceOfflineException("connection dropped")).when(commands).execute("mac", OPEN_ON_MAC);
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
                 .hasMessage("Living Room Mac lost its connection to Home Control")
-                .satisfies(e -> reasons.add(e.getMessage()));
+                .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
-        assertThat(reasons).hasSize(7).allSatisfy(reason -> assertThat(reason).hasSizeLessThanOrEqualTo(200));
         verifyNoPlayNow();
     }
 
