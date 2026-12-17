@@ -121,8 +121,8 @@ final class ThemeArchive {
         int method = u16(metadata, position + 10);
         int nameLength = u16(metadata, position + 28);
         int next = position + 46 + nameLength + u16(metadata, position + 30) + u16(metadata, position + 32);
-        int type = (metadata.getInt(position + 38) >>> 16) & 0170000;
-        boolean supportedType = type == 0 || type == 0100000 || type == 0040000;
+        int type = (metadata.getInt(position + 38) >>> 16) & 0_170000;
+        boolean supportedType = type == 0 || type == 0_100000 || type == 0_040000;
         if ((flags & ~0x080e) != 0 || (flags & 1) != 0 || (method != 0 && method != 8)
                 || !supportedType || next > end || u16(metadata, position + 34) != 0) {
             throw ThemeException.invalid("Encrypted, linked or unsupported ZIP entry.");

@@ -161,8 +161,10 @@ public class SonosDiscovery implements AutoCloseable {
         if (askedAt.size() >= MAX_ASKED) {
             askedAt.values().removeIf(then -> !recent(then, now));
         }
-        if (askedAt.size() < MAX_ASKED || askedAt.containsKey(address)) {
+        if (askedAt.size() < MAX_ASKED) {
             askedAt.put(address, now);
+        } else {
+            askedAt.replace(address, now);
         }
     }
 

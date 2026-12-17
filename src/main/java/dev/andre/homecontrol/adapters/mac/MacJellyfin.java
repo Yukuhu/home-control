@@ -183,7 +183,7 @@ final class MacJellyfin implements AutoCloseable {
                     approve(request);
                 } else {
                     log.debug("Refused Quick Connect request {} from {}: too many", request.id(), deviceName);
-                    answer(MacQuickConnectResult.refused(request.id(), "failed", MacRequests.TOO_MANY));
+                    answer(MacQuickConnectResult.refused(request.id(), MacRequests.CODE_FAILED, MacRequests.TOO_MANY));
                 }
             });
         } catch (RejectedExecutionException _) {
@@ -301,9 +301,12 @@ final class MacJellyfin implements AutoCloseable {
             }
             return;
         }
-        String verdict = approval instanceof Approval.Refused(var _, String reason)
-                ? "Jellyfin did not approve it: " + reason
-                : "approving it failed with " + (failure == null ? "no verdict" : failure.getClass().getName());
+        String verdict;
+        if (approval instanceof Approval.Refused(_, String reason)) {
+            verdict = "Jellyfin did not approve it: " + reason;
+        } else {
+            verdict = "approving it failed with " + (failure == null ? "no verdict" : failure.getClass().getName());
+        }
         if (why == Unanswered.CLOSED) {
             log.debug("Dropped Quick Connect request {} from {}: the connection closed; {}", request.id(), deviceName,
                     verdict);
@@ -317,7 +320,7 @@ final class MacJellyfin implements AutoCloseable {
     private MacQuickConnectResult failed(MacQuickConnect request, Throwable e) {
         log.warn("Approving Quick Connect request {} from {} failed with {}", request.id(), deviceName,
                 e.getClass().getName());
-        return MacQuickConnectResult.refused(request.id(), "failed", NOT_APPROVED);
+        return MacQuickConnectResult.refused(request.id(), MacRequests.CODE_FAILED, NOT_APPROVED);
     }
 
     private void answer(MacQuickConnectResult result) {
@@ -390,7 +393,7 @@ final class MacJellyfin implements AutoCloseable {
             case UNREACHABLE -> "unreachable";
             case EXPIRED -> "expired";
             case APPROVAL_UNSUPPORTED -> "approvalUnsupported";
-            case FAILED -> "failed";
+            case FAILED -> MacRequests.CODE_FAILED;
         };
     }
 

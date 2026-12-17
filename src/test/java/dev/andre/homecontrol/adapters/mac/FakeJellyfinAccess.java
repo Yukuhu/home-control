@@ -86,7 +86,7 @@ final class FakeJellyfinAccess implements JellyfinAccess {
         if (waitFor != null) {
             try {
                 waitFor.await();
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 interrupted = true;
                 Thread.currentThread().interrupt();
             }
@@ -105,7 +105,7 @@ final class FakeJellyfinAccess implements JellyfinAccess {
         if (waitFor != null) {
             try {
                 waitFor.await();
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 linkInterrupted = true;
                 Thread.currentThread().interrupt();
                 // An interrupted FileChannel write: the settings file wraps it in an unchecked exception.

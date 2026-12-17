@@ -28,6 +28,8 @@ public class YouTubeContentSource implements ContentSource {
             new RailDescriptor(YouTubeVideo.SOURCE_ID, WATCH_LATER, "Watch Later");
 
     /** This application's thumbnail path ({@link YouTubeThumbnailController}). */
+    // This app's own thumbnail route (same origin), not an environment-specific location to configure.
+    @SuppressWarnings("java:S1075")
     private static final String THUMBNAIL_PATH = "/sources/youtube/thumbnails/";
 
     private final YouTubeSetupService setup;

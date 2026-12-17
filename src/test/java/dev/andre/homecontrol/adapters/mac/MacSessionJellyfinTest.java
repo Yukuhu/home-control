@@ -334,7 +334,7 @@ class MacSessionJellyfinTest {
 
         mac.pushState("jellyfin-quick-connect.json");
 
-        await().during(NOTHING_WITHIN).atMost(WAIT).until(() -> access.approved.isEmpty());
+        await().during(NOTHING_WITHIN).atMost(WAIT).until(access.approved::isEmpty);
         assertThat(access.subscribers()).isZero();
         assertThat(access.endpointReads()).isZero();
     }

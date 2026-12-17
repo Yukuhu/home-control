@@ -13,7 +13,7 @@ RUN set -eux; \
     esac; \
     repo=https://repo1.maven.org/maven2/com/microsoft/playwright; \
     work=$(mktemp -d); cd "$work"; \
-    fetch() { curl --proto =https --proto-redir =https -fsSLo "$1" "$2"; }; \
+    fetch() { local file="$1" url="$2"; curl --proto =https --proto-redir =https -fsSLo "$file" "$url"; }; \
     fetch driver.jar "$repo/driver/$PLAYWRIGHT_VERSION/driver-$PLAYWRIGHT_VERSION.jar"; \
     fetch bundle.jar "$repo/driver-bundle/$PLAYWRIGHT_VERSION/driver-bundle-$PLAYWRIGHT_VERSION.jar"; \
     unzip -q driver.jar 'driver/package/*'; \

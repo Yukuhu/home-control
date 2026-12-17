@@ -78,8 +78,7 @@ public class JellyfinSessions {
     }
 
     private JellyfinSettings settings() {
-        return setup.settings().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        return setup.settings().orElseThrow(JellyfinException::notConnected);
     }
 
     public void playNow(String sessionId, String itemId, long startPositionTicks) {
@@ -173,8 +172,7 @@ public class JellyfinSessions {
     }
 
     private JellyfinConnection connection() {
-        return setup.connection().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        return setup.connection().orElseThrow(JellyfinException::notConnected);
     }
 
     private static Instant instant(String value) {

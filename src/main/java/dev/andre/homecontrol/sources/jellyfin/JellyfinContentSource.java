@@ -93,7 +93,15 @@ public class JellyfinContentSource implements ContentSource {
 
     private Optional<URI> deviceImage(String path) {
         return setup.settings().map(JellyfinSettings::deviceServerUrl)
-                .map(base -> URI.create(base.toString().replaceAll("/+$", "") + "/Items/" + path));
+                .map(base -> URI.create(withoutTrailingSlashes(base.toString()) + "/Items/" + path));
+    }
+
+    private static String withoutTrailingSlashes(String value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == '/') {
+            end--;
+        }
+        return value.substring(0, end);
     }
 
     @Override
@@ -166,8 +174,7 @@ public class JellyfinContentSource implements ContentSource {
     }
 
     JellyfinConnection connection() {
-        return setup.connection().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        return setup.connection().orElseThrow(JellyfinException::notConnected);
     }
 
     Map<String, String> listQuery(JellyfinConnection connection, String... extra) {

@@ -34,6 +34,9 @@ final class MacRequests implements AutoCloseable {
     static final int MAX_PLAYS_AT_ONCE = 2;
     static final int MAX_PLAYS_A_MINUTE = 10;
     static final String TOO_MANY = "Too many requests from this Mac";
+    /** Protocol v1's reason codes that more than one answer carries. */
+    static final String CODE_FAILED = "failed";
+    static final String CODE_NOT_FOUND = "notFound";
     private static final int MAX_LABEL = 100;
     private static final int MAX_REASON = 200;
     private static final Logger log = LoggerFactory.getLogger(MacRequests.class);
@@ -102,7 +105,7 @@ final class MacRequests implements AutoCloseable {
     private MacAnswer play(MacRequest.Play request) {
         Optional<ContentItem> item = feed.item(request.source(), request.item());
         if (item.isEmpty()) {
-            return MacAnswer.PlayResult.failed(request.id(), "notFound", "Home Control no longer has this");
+            return MacAnswer.PlayResult.failed(request.id(), CODE_NOT_FOUND, "Home Control no longer has this");
         }
         return switch (playback.play(deviceId, item.get(), request.fromStart())) {
             case DevicePlayback.Outcome.Played(String route) ->
@@ -131,7 +134,7 @@ final class MacRequests implements AutoCloseable {
                 .filter(each -> MacFeedWire.key(each.sourceId(), each.railId()).equals(request.rail()))
                 .findFirst();
         if (rail.isEmpty() || !feed.refresh(rail.get().sourceId(), rail.get().railId())) {
-            return MacAnswer.RefreshResult.failed(request.id(), "notFound", "Home Control has no such row");
+            return MacAnswer.RefreshResult.failed(request.id(), CODE_NOT_FOUND, "Home Control has no such row");
         }
         return MacAnswer.RefreshResult.done(request.id());
     }
@@ -142,9 +145,9 @@ final class MacRequests implements AutoCloseable {
 
     private static MacAnswer failure(MacRequest request, String reason) {
         return switch (request) {
-            case MacRequest.Play play -> MacAnswer.PlayResult.failed(play.id(), "failed", reason(reason));
+            case MacRequest.Play play -> MacAnswer.PlayResult.failed(play.id(), CODE_FAILED, reason(reason));
             case MacRequest.Preview preview -> new MacAnswer.PreviewResult(preview.id(), "maybe", null, null);
-            case MacRequest.Refresh refresh -> MacAnswer.RefreshResult.failed(refresh.id(), "failed", reason(reason));
+            case MacRequest.Refresh refresh -> MacAnswer.RefreshResult.failed(refresh.id(), CODE_FAILED, reason(reason));
         };
     }
 
@@ -202,9 +205,9 @@ final class MacRequests implements AutoCloseable {
     private static String code(DevicePlayback.Failure failure) {
         return switch (failure) {
             case NOT_PLAYABLE_HERE -> "notPlayableHere";
-            case NOT_FOUND -> "notFound";
+            case NOT_FOUND -> CODE_NOT_FOUND;
             case UNREACHABLE -> "unreachable";
-            case FAILED -> "failed";
+            case FAILED -> CODE_FAILED;
         };
     }
 

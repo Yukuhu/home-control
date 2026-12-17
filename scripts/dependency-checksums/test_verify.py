@@ -253,9 +253,10 @@ class RepositoryTest(unittest.TestCase):
             self.assertEqual(repo.fetch(*NEW, expected=digest(b'portal')).body, b'central')
         denied = HTTPError('https://plugins.gradle.org', 403, 'denied', {}, None)
         self.addCleanup(denied.close)
+        portal = digest(b'portal')
         with patch.object(repo, '_read', side_effect=[b'central', denied]):
             with self.assertRaisesRegex(VerificationError, 'HTTP 403'):
-                repo.fetch(*NEW, expected=digest(b'portal'))
+                repo.fetch(*NEW, expected=portal)
 
     def test_download_retries_are_bounded(self):
         repo = Repository()

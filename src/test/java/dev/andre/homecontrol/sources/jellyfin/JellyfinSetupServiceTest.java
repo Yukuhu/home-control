@@ -569,7 +569,7 @@ class JellyfinSetupServiceTest {
                 holding.countDown();
                 try {
                     release.await(WAIT.toSeconds(), TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }
