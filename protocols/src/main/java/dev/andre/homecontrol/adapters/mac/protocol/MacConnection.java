@@ -15,7 +15,9 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * One protocol v1 connection to a Mac Media Center at {@code wss://host:port/hc}. Blocking API with one request at a
@@ -65,16 +67,30 @@ public final class MacConnection implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(MacConnection.class);
 
+    /**
+     * Answers kept for the request in flight; more are dropped. A request reads one or two, and a ping drops the
+     * rest as it reads them, so only a Mac flooding Home Control reaches this.
+     */
+    static final int MAX_ANSWERS = 8;
+    /** The longest refusal text taken from the Mac into a log or a message. */
+    static final int MAX_REFUSAL_CHARS = 200;
+    private static final Pattern NOT_ONE_LINE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+
     private final MacOptions options;
     private final Listener listener;
-    private final BlockingQueue<Answer> answers = new LinkedBlockingQueue<>();
+    // One place more than MAX_ANSWERS: the end of the connection always finds room behind them.
+    private final BlockingQueue<Answer> answers = new LinkedBlockingQueue<>(MAX_ANSWERS + 1);
     private final AtomicLong pingIds = new AtomicLong();
     // Assigned only inside open(), before the connection is returned; TextWebSocket synchronizes itself.
     @SuppressWarnings("java:S3077")
     private volatile TextWebSocket socket;
-    private volatile String closedReason;
+    private final AtomicReference<String> closedReason = new AtomicReference<>();
+    /** Whether a request waits for an answer: an answer nobody asked for is dropped, not kept until the next ping. */
+    volatile boolean expecting;
 
-    private MacConnection(MacOptions options, Listener listener) {
+    // Package-private, as are expecting, received, closedByTheMac and next: MacConnectionTest feeds a connection
+    // frames without a socket, to show what a waiting request reads whatever the threads' timing.
+    MacConnection(MacOptions options, Listener listener) {
         this.options = options;
         this.listener = listener;
     }
@@ -102,7 +118,8 @@ public final class MacConnection implements AutoCloseable {
             connection.close();
             if (PinnedTls.isCertificateMismatch(e)) {
                 MacPairingException changed = new MacPairingException(MacPairingException.Reason.CERTIFICATE_CHANGED,
-                        "The Mac at " + host + " presents a different certificate from the one recorded at pairing");
+                        "The Mac at " + host + " presents a different certificate from the one recorded at pairing",
+                        false);
                 changed.initCause(e);
                 throw changed;
             }
@@ -116,8 +133,14 @@ public final class MacConnection implements AutoCloseable {
         if (hello.clientKey() == null || hello.clientKey().isBlank()) {
             throw new IllegalArgumentException("A paired hello carries the client key");
         }
-        send(MacMessages.hello(hello));
-        MacInbound answer = next(options.requestTimeout(), MacInbound.Pong.class::isInstance);
+        MacInbound answer;
+        expecting = true;
+        try {
+            send(MacMessages.hello(hello));
+            answer = next(options.requestTimeout(), MacInbound.Pong.class::isInstance);
+        } finally {
+            expecting = false;
+        }
         return switch (answer) {
             case null -> throw new DeviceTimeoutException(
                     "The Mac did not answer hello " + within(options.requestTimeout()));
@@ -141,18 +164,24 @@ public final class MacConnection implements AutoCloseable {
         if (hello.clientKey() != null) {
             throw new IllegalArgumentException("A pairing hello carries no client key");
         }
-        send(MacMessages.hello(hello));
-        MacInbound answer = next(options.requestTimeout(), MacInbound.Pong.class::isInstance);
-        switch (answer) {
-            case null -> throw new DeviceTimeoutException(
-                    "The Mac did not answer the pairing request " + within(options.requestTimeout()));
-            case MacInbound.PairPrompt _ -> answer = next(promptTimeout, MacInbound.Pong.class::isInstance);
-            case MacInbound.Rejected rejected -> throw pairingRefused(rejected);
-            default -> throw unexpected(answer, "the pairing request");
+        MacInbound answer;
+        expecting = true;
+        try {
+            send(MacMessages.hello(hello));
+            answer = next(options.requestTimeout(), MacInbound.Pong.class::isInstance);
+            switch (answer) {
+                case null -> throw new DeviceTimeoutException(
+                        "The Mac did not answer the pairing request " + within(options.requestTimeout()));
+                case MacInbound.PairPrompt _ -> answer = next(promptTimeout, MacInbound.Pong.class::isInstance);
+                case MacInbound.Rejected rejected -> throw pairingRefused(rejected);
+                default -> throw unexpected(answer, "the pairing request");
+            }
+        } finally {
+            expecting = false;
         }
         return switch (answer) {
             case null -> throw new MacPairingException(MacPairingException.Reason.TIMED_OUT,
-                    "Nobody answered the pairing request on the Mac " + within(promptTimeout));
+                    "Nobody answered the pairing request on the Mac " + within(promptTimeout), false);
             case MacInbound.PairedMessage(Paired paired)
                     when paired.clientKey() != null && !paired.clientKey().isBlank() -> paired;
             case MacInbound.PairedMessage _ -> throw new MacProtocolException("The Mac sent no client key");
@@ -198,17 +227,24 @@ public final class MacConnection implements AutoCloseable {
     /** Fails with {@link DeviceTimeoutException} when the matching {@code pong} does not come in time. */
     public void ping() throws IOException {
         long id = pingIds.incrementAndGet();
-        send(MacMessages.ping(id));
         // Anything but this ping's pong is skipped, a late pong to an earlier ping that timed out included.
         Predicate<MacInbound> notThisPong =
                 answer -> !(answer instanceof MacInbound.Pong(long answered) && answered == id);
-        if (next(options.requestTimeout(), notThisPong) == null) {
+        MacInbound pong;
+        expecting = true;
+        try {
+            send(MacMessages.ping(id));
+            pong = next(options.requestTimeout(), notThisPong);
+        } finally {
+            expecting = false;
+        }
+        if (pong == null) {
             throw new DeviceTimeoutException("The Mac did not answer a ping " + within(options.requestTimeout()));
         }
     }
 
     private void send(String text) throws IOException {
-        String closed = closedReason;
+        String closed = closedReason.get();
         if (closed != null) {
             throw new IOException(closed);
         }
@@ -219,7 +255,7 @@ public final class MacConnection implements AutoCloseable {
      * The next answer that {@code skip} does not match, or null when none comes within {@code timeout}. Reaching the
      * end of the connection fails the request; an answer the Mac sent before closing still comes first.
      */
-    private MacInbound next(Duration timeout, Predicate<MacInbound> skip) throws IOException {
+    MacInbound next(Duration timeout, Predicate<MacInbound> skip) throws IOException {
         long deadline = System.nanoTime() + timeout.toNanos();
         try {
             while (true) {
@@ -242,7 +278,7 @@ public final class MacConnection implements AutoCloseable {
         }
     }
 
-    private void received(String text) {
+    void received(String text) {
         switch (MacMessages.parse(text)) {
             case MacInbound.StateMessage(MacState state) -> {
                 try {
@@ -273,19 +309,38 @@ public final class MacConnection implements AutoCloseable {
                 }
             }
             case MacInbound.Ignored(String why) -> log.debug("Ignoring a message from the Mac: {}", why);
-            case MacInbound answer -> answers.add(new Answer.Received(answer));
+            case MacInbound answer -> keep(answer);
         }
     }
 
-    private void closedByTheMac(String reason) {
+    /**
+     * Only frames call this, one at a time, and the end of the connection is queued once: so the end always finds
+     * the place kept for it.
+     */
+    private void keep(MacInbound answer) {
+        if (!expecting) {
+            log.debug("Dropping a {} from the Mac that no request waits for", answer.getClass().getSimpleName());
+        } else if (answers.size() >= MAX_ANSWERS) {
+            log.debug("Dropping a {} from the Mac: {} answers are already waiting", answer.getClass().getSimpleName(),
+                    MAX_ANSWERS);
+        } else {
+            answers.add(new Answer.Received(answer));
+        }
+    }
+
+    void closedByTheMac(String reason) {
         failEverythingWaiting("The Mac closed the connection: " + reason);
         listener.onClosed(reason);
     }
 
-    /** Queued behind the answers already received: a {@code rejected} just before a close still reaches its waiter. */
+    /**
+     * Queued behind the answers already received: a {@code rejected} just before a close still reaches its waiter.
+     * The first end counts; a later close finds the connection already ended.
+     */
     private void failEverythingWaiting(String reason) {
-        closedReason = reason;
-        answers.add(new Answer.Closed(reason));
+        if (closedReason.compareAndSet(null, reason)) {
+            answers.add(new Answer.Closed(reason));
+        }
     }
 
     private static MacProtocolException pairingRefused(MacInbound.Rejected rejected) {
@@ -300,13 +355,33 @@ public final class MacConnection implements AutoCloseable {
         };
     }
 
-    /** The Mac's own words for an unknown refusal; they are meant for logs and hold no secret. */
-    private static String refusal(MacInbound.Rejected rejected) {
-        if (rejected.reason() != null && !rejected.reason().isBlank()) {
-            return rejected.reason();
+    /**
+     * The Mac's own words for an unknown refusal; they are meant for logs and hold no secret. They are the peer's, so
+     * they come on one line and cut to {@link #MAX_REFUSAL_CHARS}.
+     */
+    static String refusal(MacInbound.Rejected rejected) {
+        String reason = oneLine(rejected.reason());
+        if (!reason.isEmpty()) {
+            return reason;
         }
-        return rejected.reasonCode() == null ? "The Mac refused without a reason"
-                : "The Mac refused (" + rejected.reasonCode() + ")";
+        String code = oneLine(rejected.reasonCode());
+        return code.isEmpty() ? "The Mac refused without a reason" : "The Mac refused (" + code + ")";
+    }
+
+    /** Control, format and line-separator characters become spaces; a text longer than the limit is cut, with "…". */
+    private static String oneLine(String text) {
+        if (text == null) {
+            return "";
+        }
+        String flat = NOT_ONE_LINE.matcher(text).replaceAll(" ").strip();
+        if (flat.length() <= MAX_REFUSAL_CHARS) {
+            return flat;
+        }
+        int end = MAX_REFUSAL_CHARS - 1;
+        if (Character.isHighSurrogate(flat.charAt(end - 1))) {
+            end--;
+        }
+        return flat.substring(0, end) + "…";
     }
 
     private static MacProtocolException unexpected(MacInbound answer, String request) {
