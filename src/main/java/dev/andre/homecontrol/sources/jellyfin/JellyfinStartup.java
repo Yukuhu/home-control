@@ -21,6 +21,12 @@ enum JellyfinStartup {
             return device.name() + " did not connect; check that the Shield is reachable and paired";
         }
 
+        /** A lost connection leaves the display and the stage to say why, as before the Mac. */
+        @Override
+        Optional<String> lostConnection(Device device) {
+            return Optional.empty();
+        }
+
         @Override
         String notReady(Device device) {
             return "Jellyfin did not become ready on " + device.name() + "; check that the app is installed, "
@@ -101,9 +107,7 @@ enum JellyfinStartup {
      * Why the start failed when the device connected and was not connected when the time ran out, if that comes before
      * its display and the stage; empty to let them say why.
      */
-    Optional<String> lostConnection(Device device) {
-        return Optional.empty();
-    }
+    abstract Optional<String> lostConnection(Device device);
 
     /** Why the start failed when the time ran out while asking Jellyfin for the device's session. */
     abstract String notReady(Device device);
