@@ -192,7 +192,7 @@ Node test suites. Python is CI tooling, not an application dependency.
   no additional write credential in preparation logs, and an automatically triggered PR CI run on the new head.
   Confirm strict verification, build/tests, browser checks, and `CI passed` complete successfully. A failure
   elsewhere is investigated and reported, not hidden by the checksum update.
-- [ ] **Verify idempotence on the current head.** Rerun its checksum job and confirm it reports verified and creates
+- [x] **Verify idempotence on the current head.** Rerun its checksum job and confirm it reports verified and creates
   no commit. Confirm the generated subject passes `scripts/check-commits.sh`. Leave merging the dependency PR
   to the user's normal review workflow.
 
@@ -216,9 +216,10 @@ receive an unattended strict CI run, and a repeat check must make no further com
 
 - #191 was brought up to date with `main` (c398be00) and received exactly one generated metadata commit, 3eb3e415 by
   `yukuhu-home-control-checksums[bot]`, on the same branch. CI ran on that head by itself
-  (https://github.com/Yukuhu/home-control/actions/runs/37207070809): "Verify dependency checksums" and "CI passed"
-  succeeded, and "Update dependency checksums" was skipped, so the strict run on the generated head committed nothing
-  more. #191 was merged on 2026-10-04.
-- Not recorded: a separate rerun of the checksum job on that head, which the last step asks for. The step stays open.
+  (https://github.com/Yukuhu/home-control/actions/runs/37207070809/attempts/1, started by the bot at 13:50Z):
+  "Verify dependency checksums", "Check commit messages" and "CI passed" succeeded, and "Update dependency checksums"
+  was skipped, so the strict run on the generated head committed nothing more.
+- The owner reran the checksum job on that head at 14:02Z (attempt 2 of the same run): it verified again, the update
+  was skipped again, and #191 still had head 3eb3e415 when it was merged at 14:22Z, so the rerun committed nothing.
 - The bot has committed metadata to Dependabot's updates since, which reached `main` as f76f30d3 and eb079b6d
   (2026-11-28) and later. ADR 0008 is Accepted.

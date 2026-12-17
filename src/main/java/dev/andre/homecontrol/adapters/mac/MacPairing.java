@@ -79,8 +79,9 @@ public class MacPairing implements PromptPairing {
 
     /**
      * Blocks until the user answers on the Mac or the pairing timeout elapses. A client per call: it remembers the
-     * certificate of the one Mac it reached, and its thread ends once it is shut down. The pairing connection is
-     * closed before the key is stored and the Mac enrolled, so the Mac's first session never meets it.
+     * certificate of the one Mac it reached, and its thread ends once it is shut down. Pairing is over once the key is
+     * in hand: its connection is closed before the key is stored and the Mac enrolled, so a slow or failing save
+     * never keeps it open.
      */
     @Override
     public PromptPairingResult pair(String host, String name) {
