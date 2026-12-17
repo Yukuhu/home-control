@@ -57,9 +57,29 @@ public class JellyfinSessions {
     }
 
     public Optional<JellyfinSession> sessionFor(Device device) {
-        JellyfinSettings settings = setup.settings().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        JellyfinSettings settings = settings();
         return match(device.name(), addressesOfHost.apply(device.host()), controllable(), settings.sessionLinks().get(device.id()));
+    }
+
+    /**
+     * The session {@code device} linked as its own, and no other: for a device that links its session when it signs in
+     * through Home Control (a Mac). Before that link, a Jellyfin client at its address or with its name, such as a
+     * browser tab on the same Mac, is not taken for it. Jellyfin is asked even without a link, so that one that refuses
+     * or cannot be reached fails as it does for {@link #sessionFor(Device)}.
+     */
+    public Optional<JellyfinSession> linkedSessionFor(Device device) {
+        List<JellyfinSession> controllable = controllable();
+        // Read after the question, so that a link the device made meanwhile counts.
+        String link = settings().sessionLinks().get(device.id());
+        if (link == null || link.isBlank()) {
+            return Optional.empty();
+        }
+        return match(device.name(), Set.of(), controllable, link);
+    }
+
+    private JellyfinSettings settings() {
+        return setup.settings().orElseThrow(() ->
+                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
     }
 
     public void playNow(String sessionId, String itemId, long startPositionTicks) {

@@ -8,8 +8,8 @@ import java.util.Optional;
 /**
  * What {@link JellyfinRouteExecutor}'s startup loop needs to know of a kind of device: the link that opens Jellyfin,
  * the app the device reports while Jellyfin is in front, whether the link goes even then, whether a wake or launch
- * still being sent at the time is given up, and what to say when Jellyfin is not ready in time, a lost connection
- * included.
+ * still being sent at the time is given up, whether only the session the device linked counts as its own, and what
+ * to say when Jellyfin is not ready in time, a lost connection included.
  */
 enum JellyfinStartup {
 
@@ -51,6 +51,12 @@ enum JellyfinStartup {
         /** The Mac stops waiting for the play's answer 15 s after it asked, so a stalled send must not hold it. */
         @Override
         boolean cutsCommandsOffAtTheTime() {
+            return true;
+        }
+
+        /** The Mac links its session as it signs in, and the link is what starts that sign-in. */
+        @Override
+        boolean countsOnlyItsLinkedSession() {
             return true;
         }
 
@@ -113,6 +119,14 @@ enum JellyfinStartup {
      * Otherwise the loop waits for the send, as Android TV's always has.
      */
     boolean cutsCommandsOffAtTheTime() {
+        return false;
+    }
+
+    /**
+     * Whether only the session the device linked as its own counts as its session. Otherwise a session is matched by
+     * the link, then the device's address, then its name, so another Jellyfin client there may count.
+     */
+    boolean countsOnlyItsLinkedSession() {
         return false;
     }
 

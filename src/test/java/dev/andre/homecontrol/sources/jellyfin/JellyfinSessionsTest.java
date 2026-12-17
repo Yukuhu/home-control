@@ -136,6 +136,40 @@ class JellyfinSessionsTest {
     }
 
     @Test
+    void aDeviceThatLinksItsSessionCountsNoOtherBeforeItLinksOne() throws IOException {
+        connected(Map.of());
+        // At the Shield session's address and with the Firefox session's name: either would match it otherwise.
+        Device mac = device("Firefox", "192.168.1.50");
+
+        assertThat(sessions.sessionFor(mac)).isPresent();
+        int asked = fake.requests("GET", "/Sessions").size();
+
+        assertThat(sessions.linkedSessionFor(mac)).isEmpty();
+        assertThat(fake.requests("GET", "/Sessions")).hasSize(asked + 1);
+    }
+
+    @Test
+    void aDeviceThatLinksItsSessionCountsTheSessionItLinked() throws IOException {
+        connected(Map.of("dev-Mac", "TW96aWxsYS81LjAgKFgxMTsgTGludXg"));
+
+        assertThat(sessions.linkedSessionFor(device("Mac", "10.9.9.9"))).map(JellyfinSession::id)
+                .contains("2e3d4c5b6a7980f1e2d3c4b5a6978801");
+
+        fake.close();
+        connected(Map.of("dev-Mac", "gone-device"));
+        assertThat(sessions.linkedSessionFor(device("Mac", "192.168.1.50"))).isEmpty();
+    }
+
+    @Test
+    void aDeviceThatLinksItsSessionFailsLikeAnyOtherWhenJellyfinRefuses() throws IOException {
+        connected(Map.of());
+        fake.respondJson("GET", "/Sessions", 401, "{}");
+        Device mac = device("Mac", "192.168.1.60");
+
+        assertThatThrownBy(() -> sessions.linkedSessionFor(mac)).isInstanceOf(JellyfinException.class);
+    }
+
+    @Test
     void amongSeveralAddressMatchesPrefersTheNameThenTheMostRecent() {
         Instant t0800 = Instant.parse("2026-09-16T08:00:00Z");
         Instant t0900 = Instant.parse("2026-09-16T09:00:00Z");
@@ -219,6 +253,8 @@ class JellyfinSessionsTest {
         Device shield = device("Shield", "192.168.1.50");
 
         assertThatThrownBy(() -> sessions.sessionFor(shield))
+                .isInstanceOf(JellyfinException.class).hasMessage("Jellyfin is not connected");
+        assertThatThrownBy(() -> sessions.linkedSessionFor(shield))
                 .isInstanceOf(JellyfinException.class).hasMessage("Jellyfin is not connected");
         assertThatThrownBy(sessions::controllable)
                 .isInstanceOf(JellyfinException.class).hasMessage("Jellyfin is not connected");
