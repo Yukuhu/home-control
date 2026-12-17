@@ -332,7 +332,7 @@ class MacSessionTest {
     @ExtendWith(OutputCaptureExtension.class)
     void failuresNeverRepeatTheClientKey(CapturedOutput output) {
         mac.welcomeWith("{\"type\":\"rejected\",\"reasonCode\":\"odd\",\"reason\":\"No.\\nWARN forged line\"}");
-        started();
+        startedWithLivenessCheck();
         connected();
         mac.forgetPairings();
         mac.dropConnections();

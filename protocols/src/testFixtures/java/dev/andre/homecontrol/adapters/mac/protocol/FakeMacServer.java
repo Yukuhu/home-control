@@ -11,8 +11,13 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -29,6 +34,7 @@ public final class FakeMacServer implements AutoCloseable {
     public enum Prompt { ACCEPT, DECLINE, TIME_OUT, IGNORE }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     /** The key in {@code paired.json}: what pairing hands out and what a paired {@code hello} must carry. */
     public static final String CLIENT_KEY = JSON.readTree(fixture("paired.json")).path("clientKey").asString();
@@ -54,7 +60,10 @@ public final class FakeMacServer implements AutoCloseable {
     private volatile boolean keyKnown = true;
     private volatile boolean ignoringHellos;
     private volatile boolean ignoringPings;
-    private volatile boolean refusingWhileWelcomed;
+    private volatile boolean likeTheMac;
+    /** Keys handed out while pairing like the Mac; CLIENT_KEY stays paired while keyKnown. */
+    private final Set<String> pairedKeys = ConcurrentHashMap.newKeySet();
+    private final Map<FakeWebSocketServer.Connection, String> welcomedKeys = new ConcurrentHashMap<>();
     private boolean holdingPrompts; // guarded by prompts
     private FakeWebSocketServer.Connection heldPrompt; // guarded by prompts
 
@@ -131,6 +140,7 @@ public final class FakeMacServer implements AutoCloseable {
     /** The Mac forgets every client key: the next paired {@code hello} gets {@code rejected-unpaired.json}. */
     public void forgetPairings() {
         keyKnown = false;
+        pairedKeys.clear();
     }
 
     public void ignoreHellos(boolean ignore) {
@@ -142,12 +152,13 @@ public final class FakeMacServer implements AutoCloseable {
     }
 
     /**
-     * As the real Mac does: while another welcomed connection is open, a paired {@code hello} gets
-     * {@code rejected-in-use.json} and the connection is closed. A connection Home Control closed counts as closed
-     * once its close has arrived here.
+     * Pairs and welcomes as the real Mac does ({@code ControlHub}): each accepted pairing hands out a new key, which
+     * joins the keys already paired. While a welcomed connection is open, a paired {@code hello} with another key gets
+     * {@code rejected-in-use.json}, and one with the same key replaces that connection, which is closed. A connection
+     * Home Control closed counts as closed once its close has arrived here.
      */
-    public void refuseWhileWelcomed(boolean refuse) {
-        refusingWhileWelcomed = refuse;
+    public void pairLikeTheMac(boolean like) {
+        likeTheMac = like;
     }
 
     /** Sends the fixture {@code mac/v1/<fixtureName>} on every welcomed connection. */
@@ -220,6 +231,7 @@ public final class FakeMacServer implements AutoCloseable {
     private void forgetConnections() {
         synchronized (pushes) {
             welcomed.clear();
+            welcomedKeys.clear();
         }
         synchronized (prompts) {
             heldPrompt = null;
@@ -269,20 +281,28 @@ public final class FakeMacServer implements AutoCloseable {
         }
         hellos.incrementAndGet();
         JsonNode key = hello.get("clientKey");
-        if (keyKnown && key.isString() && CLIENT_KEY.equals(key.asString())) {
-            if (refusingWhileWelcomed && anotherWelcomedIsOpen(connection)) {
-                reject(connection, "rejected-in-use.json");
-            } else {
-                welcome(connection);
+        String given = key.isString() ? key.asString() : null;
+        if (given != null && (keyKnown && CLIENT_KEY.equals(given) || pairedKeys.contains(given))) {
+            if (likeTheMac) {
+                FakeWebSocketServer.Connection control = openWelcomedOtherThan(connection);
+                if (control != null && !given.equals(welcomedKeys.get(control))) {
+                    reject(connection, "rejected-in-use.json");
+                    return;
+                }
+                if (control != null) {
+                    control.closeNormally(); // Replaced: the same key is the same Home Control, restarted.
+                }
+                welcomedKeys.put(connection, given);
             }
+            welcome(connection);
         } else {
             reject(connection, "rejected-unpaired.json");
         }
     }
 
-    private boolean anotherWelcomedIsOpen(FakeWebSocketServer.Connection connection) {
+    private FakeWebSocketServer.Connection openWelcomedOtherThan(FakeWebSocketServer.Connection connection) {
         synchronized (pushes) {
-            return welcomed.stream().anyMatch(other -> other != connection && other.isOpen());
+            return welcomed.stream().filter(other -> other != connection && other.isOpen()).findFirst().orElse(null);
         }
     }
 
@@ -323,8 +343,16 @@ public final class FakeMacServer implements AutoCloseable {
         }
         switch (prompt) {
             case ACCEPT -> {
-                keyKnown = true;
-                connection.send(fixture("paired.json"));
+                if (likeTheMac) {
+                    byte[] bytes = new byte[32];
+                    RANDOM.nextBytes(bytes);
+                    String fresh = HexFormat.of().formatHex(bytes);
+                    pairedKeys.add(fresh);
+                    connection.send(paired(fresh));
+                } else {
+                    keyKnown = true;
+                    connection.send(fixture("paired.json"));
+                }
             }
             case DECLINE -> reject(connection, "rejected-declined.json");
             case TIME_OUT -> reject(connection, "rejected-timed-out.json");
@@ -338,6 +366,12 @@ public final class FakeMacServer implements AutoCloseable {
     private static void reject(FakeWebSocketServer.Connection connection, String fixtureName) {
         connection.send(fixture(fixtureName));
         connection.closeNormally();
+    }
+
+    private static String paired(String clientKey) {
+        ObjectNode paired = (ObjectNode) JSON.readTree(fixture("paired.json"));
+        paired.put("clientKey", clientKey);
+        return JSON.writeValueAsString(paired);
     }
 
     private static String pong(JsonNode id) {

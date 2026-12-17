@@ -297,10 +297,7 @@ class MacPairingTest {
                 .containsValue(FakeMacServer.CLIENT_KEY);
     }
 
-    /**
-     * The pairing connection is closed before the Mac is enrolled: its first session must not meet it, since the Mac
-     * refuses a second key while a connection is welcomed.
-     */
+    /** Pairing is over once the key is in hand: its connection is closed before the Mac is enrolled. */
     @Test
     void thePairingConnectionIsClosedBeforeTheMacIsEnrolled() {
         List<Integer> openWhenEnrolled = new CopyOnWriteArrayList<>();
