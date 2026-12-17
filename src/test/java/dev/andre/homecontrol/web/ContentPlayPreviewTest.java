@@ -186,7 +186,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
                 .andExpect(status().isOk());
         verify(playback).attempt(theItem, "living", Set.of("app-link", "cast:CC1AD845"));
 
-        String[] nine = new String[]{"a", "b", "c", "d", "e", "f", "g", "h", "i"};
+        String[] nine = {"a", "b", "c", "d", "e", "f", "g", "h", "i"};
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID)
                         .param("skip", nine))
                 .andExpect(status().isBadRequest());

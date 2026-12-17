@@ -45,7 +45,7 @@ public class JellyfinPlayableResolver implements PlayableResolver {
         Optional<JellyfinSettings> settings = setup.settings();
         Optional<JellyfinConnection> connection = setup.connection();
         if (settings.isEmpty() || connection.isEmpty()) {
-            return Resolution.note("Jellyfin is not connected");
+            return Resolution.note(JellyfinException.NOT_CONNECTED);
         }
         if (wanted.serverId() != null && !wanted.serverId().isBlank()
                 && !wanted.serverId().equalsIgnoreCase(settings.get().serverId())) {

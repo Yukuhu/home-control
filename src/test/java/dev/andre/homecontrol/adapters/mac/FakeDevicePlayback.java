@@ -39,7 +39,7 @@ final class FakeDevicePlayback implements DevicePlayback {
         if (waitFor != null) {
             try {
                 waitFor.await(5, TimeUnit.SECONDS);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
         }

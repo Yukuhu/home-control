@@ -174,7 +174,7 @@ class MacMessagesTest {
 
     @Test
     void aCodeNeverPrints() {
-        assertThat(new MacQuickConnect(3, "482913").toString()).isEqualTo("MacQuickConnect[id=3]");
+        assertThat(new MacQuickConnect(3, "482913")).hasToString("MacQuickConnect[id=3]");
         assertThat(MacMessages.parse("""
                 {"type":"jellyfinQuickConnect","id":3,"code":"48a913"}""").toString()).doesNotContain("48a913");
         assertThat(MacMessages.parse("""

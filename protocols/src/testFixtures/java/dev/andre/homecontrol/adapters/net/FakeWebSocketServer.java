@@ -246,7 +246,7 @@ public final class FakeWebSocketServer implements AutoCloseable {
                         length = (length << 8) | in.read();
                     }
                 }
-                byte[] mask = (second & 0x80) != 0 ? in.readNBytes(4) : null;
+                byte[] mask = (second & 0x80) == 0 ? null : in.readNBytes(4);
                 byte[] payload = in.readNBytes((int) length);
                 if (mask != null) {
                     for (int i = 0; i < payload.length; i++) {

@@ -55,7 +55,7 @@ final class MacFeed implements AutoCloseable {
         switch (change) {
             case HomeFeed.Change.Rails _ -> sendSnapshot();
             // A row of an older or newer snapshot than the one sent: the whole snapshot again.
-            case HomeFeed.Change.Rail(long version, var _) when version != sentVersion -> sendSnapshot();
+            case HomeFeed.Change.Rail(long version, _) when version != sentVersion -> sendSnapshot();
             case HomeFeed.Change.Rail(long version, var rail) -> {
                 MacFeedRail mapped = MacFeedWire.rail(rail, playable);
                 MacFeedRail before = sent.get(mapped.key());

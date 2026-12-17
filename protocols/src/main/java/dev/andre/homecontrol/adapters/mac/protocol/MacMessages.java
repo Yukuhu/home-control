@@ -24,7 +24,13 @@ final class MacMessages {
     private static final int MAX_ITEM = 256;
     /** A Jellyfin id as the Mac sends it: hex digits, with or without dashes. */
     private static final Pattern JELLYFIN_ID = Pattern.compile("[0-9a-fA-F-]{1,64}");
-    private static final Pattern QUICK_CONNECT_CODE = Pattern.compile("[0-9]{1,16}");
+    private static final Pattern QUICK_CONNECT_CODE = Pattern.compile("\\d{1,16}");
+    /** Field names that several messages share. */
+    private static final String VERSION = "version";
+    private static final String REASON_CODE = "reasonCode";
+    private static final String REASON = "reason";
+    private static final String TITLE = "title";
+    private static final String SOURCE_FIELD = "source";
 
     private MacMessages() {
     }
@@ -33,7 +39,7 @@ final class MacMessages {
         ObjectNode message = JSON.createObjectNode();
         message.put("type", "hello");
         message.put("protocol", 1);
-        message.putObject("hc").put("version", hello.hcVersion());
+        message.putObject("hc").put(VERSION, hello.hcVersion());
         ArrayNode features = message.putArray("features");
         hello.features().forEach(features::add);
         message.put("deviceName", hello.deviceName());
@@ -68,7 +74,7 @@ final class MacMessages {
     static String feedSnapshot(long version, List<MacFeedRail> rails) {
         ObjectNode message = JSON.createObjectNode();
         message.put("type", "feed.snapshot");
-        message.put("version", version);
+        message.put(VERSION, version);
         ArrayNode list = message.putArray("rails");
         rails.forEach(rail -> list.add(rail(rail)));
         return JSON.writeValueAsString(message);
@@ -77,7 +83,7 @@ final class MacMessages {
     static String feedRail(long version, MacFeedRail rail) {
         ObjectNode message = JSON.createObjectNode();
         message.put("type", "feed.rail");
-        message.put("version", version);
+        message.put(VERSION, version);
         message.set("rail", rail(rail));
         return JSON.writeValueAsString(message);
     }
@@ -85,28 +91,28 @@ final class MacMessages {
     static String answer(MacAnswer answer) {
         ObjectNode message = JSON.createObjectNode();
         switch (answer) {
-            case MacAnswer.PlayResult result -> {
+            case MacAnswer.PlayResult(var id, var ok, var route, var service, var reasonCode, var reason) -> {
                 message.put("type", "playResult");
-                message.put("id", result.id());
-                message.put("ok", result.ok());
-                putIfPresent(message, "route", result.route());
-                putIfPresent(message, "service", result.service());
-                putIfPresent(message, "reasonCode", result.reasonCode());
-                putIfPresent(message, "reason", result.reason());
+                message.put("id", id);
+                message.put("ok", ok);
+                putIfPresent(message, "route", route);
+                putIfPresent(message, "service", service);
+                putIfPresent(message, REASON_CODE, reasonCode);
+                putIfPresent(message, REASON, reason);
             }
-            case MacAnswer.PreviewResult result -> {
+            case MacAnswer.PreviewResult(var id, var playable, var route, var label) -> {
                 message.put("type", "previewResult");
-                message.put("id", result.id());
-                message.put("playable", result.playable());
-                putIfPresent(message, "route", result.route());
-                putIfPresent(message, "label", result.label());
+                message.put("id", id);
+                message.put("playable", playable);
+                putIfPresent(message, "route", route);
+                putIfPresent(message, "label", label);
             }
-            case MacAnswer.RefreshResult result -> {
+            case MacAnswer.RefreshResult(var id, var ok, var reasonCode, var reason) -> {
                 message.put("type", "refreshResult");
-                message.put("id", result.id());
-                message.put("ok", result.ok());
-                putIfPresent(message, "reasonCode", result.reasonCode());
-                putIfPresent(message, "reason", result.reason());
+                message.put("id", id);
+                message.put("ok", ok);
+                putIfPresent(message, REASON_CODE, reasonCode);
+                putIfPresent(message, REASON, reason);
             }
         }
         return JSON.writeValueAsString(message);
@@ -126,18 +132,18 @@ final class MacMessages {
         message.put("type", "jellyfinQuickConnectResult");
         message.put("id", result.id());
         message.put("ok", result.ok());
-        putIfPresent(message, "reasonCode", result.reasonCode());
-        putIfPresent(message, "reason", result.reason());
+        putIfPresent(message, REASON_CODE, result.reasonCode());
+        putIfPresent(message, REASON, result.reason());
         return JSON.writeValueAsString(message);
     }
 
     private static ObjectNode rail(MacFeedRail rail) {
         ObjectNode node = JSON.createObjectNode();
         node.put("key", rail.key());
-        node.put("title", rail.title());
+        node.put(TITLE, rail.title());
         node.put("status", rail.status());
         putIfPresent(node, "error", rail.error());
-        putIfPresent(node, "source", rail.source());
+        putIfPresent(node, SOURCE_FIELD, rail.source());
         ArrayNode items = node.putArray("items");
         rail.items().forEach(tile -> items.add(tile(tile)));
         return node;
@@ -145,10 +151,10 @@ final class MacMessages {
 
     private static ObjectNode tile(MacFeedTile tile) {
         ObjectNode node = JSON.createObjectNode();
-        node.put("source", tile.source());
+        node.put(SOURCE_FIELD, tile.source());
         node.put("item", tile.item());
         node.put("kind", tile.kind());
-        node.put("title", tile.title());
+        node.put(TITLE, tile.title());
         putIfPresent(node, "subtitle", tile.subtitle());
         putIfPresent(node, "artwork", tile.artwork());
         putIfPresent(node, "backdrop", tile.backdrop());
@@ -195,7 +201,7 @@ final class MacMessages {
         return switch (type) {
             case "pairPrompt" -> new MacInbound.PairPrompt(text(root, "name"));
             case "paired" -> new MacInbound.PairedMessage(new Paired(text(root, "clientKey"), text(root, "name")));
-            case "rejected" -> new MacInbound.Rejected(text(root, "reasonCode"), text(root, "reason"));
+            case "rejected" -> new MacInbound.Rejected(text(root, REASON_CODE), text(root, REASON));
             case "welcome" -> welcome(root);
             case "state" -> new MacInbound.StateMessage(state(root));
             case "pong" -> pong(root.path("id"));
@@ -215,7 +221,7 @@ final class MacMessages {
     /** A request that breaks protocol v1's rules is ignored, and the Mac's wait for its answer times out. */
     private static MacInbound request(String type, JsonNode root) {
         JsonNode id = root.path("id");
-        String source = text(root, "source");
+        String source = text(root, SOURCE_FIELD);
         if (!id.isNumber() || !id.canConvertToExactIntegral() || !id.canConvertToLong() || source == null
                 || !SOURCE.matcher(source).matches()) {
             return new MacInbound.Ignored(type + " without a valid id or source");
@@ -263,13 +269,13 @@ final class MacMessages {
             }
         }
         return new MacInbound.WelcomeMessage(new Welcome(
-                root.path("protocol").asInt(0), text(mmc, "version"), text(mmc, "name"), List.copyOf(features)));
+                root.path("protocol").asInt(0), text(mmc, VERSION), text(mmc, "name"), List.copyOf(features)));
     }
 
     private static MacState state(JsonNode root) {
         JsonNode playing = root.path("nowPlaying");
         MacNowPlaying nowPlaying = playing.isObject()
-                ? new MacNowPlaying(text(playing, "title"), text(playing, "state"),
+                ? new MacNowPlaying(text(playing, TITLE), text(playing, "state"),
                         seconds(playing, "position"), seconds(playing, "duration"))
                 : null;
         return new MacState(text(root, "currentApp"), "on".equals(text(root, "power")), nowPlaying);

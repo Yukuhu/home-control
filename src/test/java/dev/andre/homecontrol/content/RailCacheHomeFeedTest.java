@@ -63,7 +63,9 @@ class RailCacheHomeFeedTest {
         switch (event) {
             case RailsChangedEvent changed -> listening.get().onRailsChanged(changed);
             case RailUpdatedEvent updated -> listening.get().onRailUpdated(updated);
-            default -> { }
+            default -> {
+                // The feed listens to no other event.
+            }
         }
     };
     private final ContentSources sources = new ContentSources(List.of(source));

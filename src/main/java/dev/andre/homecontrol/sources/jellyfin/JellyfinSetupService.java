@@ -148,8 +148,7 @@ public class JellyfinSetupService {
 
     /** Pins a Jellyfin app (by its DeviceId) to one device; a blank device id unlinks it. */
     public synchronized void link(String jellyfinDeviceId, String deviceId) {
-        JellyfinSettings settings = settings().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        JellyfinSettings settings = settings().orElseThrow(JellyfinException::notConnected);
         for (Map.Entry<String, String> entry : settings.sessionLinks().entrySet()) {
             if (entry.getValue().equals(jellyfinDeviceId)) {
                 settings = settings.withSessionLink(entry.getKey(), null);
@@ -172,8 +171,7 @@ public class JellyfinSetupService {
      * is judged by the settings the link goes into: a connect as another user cannot come between them.
      */
     public synchronized Optional<LinkChange> linkOwn(String jellyfinDeviceId, String deviceId, String userId) {
-        JellyfinSettings settings = settings().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        JellyfinSettings settings = settings().orElseThrow(JellyfinException::notConnected);
         if (!settings.isUser(userId)) {
             return Optional.empty();
         }
@@ -192,8 +190,7 @@ public class JellyfinSetupService {
     }
 
     public String check() {
-        JellyfinSettings settings = settings().orElseThrow(() ->
-                new JellyfinException(ContentSourceException.Kind.INVALID_INPUT, "Jellyfin is not connected"));
+        JellyfinSettings settings = settings().orElseThrow(JellyfinException::notConnected);
         JellyfinConnection connection = connection().orElseThrow(() ->
                 new JellyfinException(ContentSourceException.Kind.UNAUTHORIZED, "The Jellyfin token is missing; reconnect Jellyfin"));
         JsonNode info = client.publicInfo(settings.serverUrl());

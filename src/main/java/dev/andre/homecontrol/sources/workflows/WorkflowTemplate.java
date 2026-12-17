@@ -58,11 +58,15 @@ public final class WorkflowTemplate {
         try {
             URI uri = HttpUrls.parse(VARIABLE.matcher(template).replaceAll("x"), TEMPLATE_URLS);
             String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-            int port = uri.getPort() >= 0 ? uri.getPort() : "https".equals(scheme) ? 443 : 80;
+            int port = uri.getPort() >= 0 ? uri.getPort() : defaultPort(scheme);
             return Optional.of(scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + ":" + port);
         } catch (HttpUrls.InvalidUrlException _) {
             return Optional.empty();
         }
+    }
+
+    private static int defaultPort(String scheme) {
+        return "https".equals(scheme) ? 443 : 80;
     }
 
     /** The variable names this template uses. */

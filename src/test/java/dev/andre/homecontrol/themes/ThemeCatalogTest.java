@@ -55,8 +55,8 @@ class ThemeCatalogTest {
     @Test void aFailedChangeLeavesWhatReadersSeeUnchanged() {
         ThemeCatalog catalog = catalog();
         var installed = catalog.install(zip(files("custom", null)), null);
-        assertThatThrownBy(() -> catalog.install(zip(files("custom", ":root { color: #234; }")), null))
-                .isInstanceOf(ThemeException.class);
+        byte[] update = zip(files("custom", ":root { color: #234; }"));
+        assertThatThrownBy(() -> catalog.install(update, null)).isInstanceOf(ThemeException.class);
         assertThatThrownBy(() -> catalog.remove("default")).isInstanceOf(ThemeException.class);
         assertThat(catalog.require("custom")).isEqualTo(installed);
         assertThat(catalog.asset(installed.stylesheet())).isPresent();
