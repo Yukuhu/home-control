@@ -401,11 +401,15 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
   key, and the Mac does not wake its display for playback in a surface already in front (fact 3). That is the Mac's
   to change; it is noted for that repository. A play from the dashboard in that state is answered as played while the
   screen stays dark; Home Control could send `WAKEUP` there too, and that choice is the owner's.
-- **Before its first sign-in a Mac has no link**, so the first question to Jellyfin falls back to matching by address
-  and then by name (`JellyfinSessions.match`). Another Jellyfin client on that Mac that Home Control's user can
-  control (a browser tab or Jellyfin Media Player, signed in as that user) then counts as its open session: `PlayNow`
-  goes there, and `mmc:jellyfin` is not sent. That lookup is the first half's and ends once the Mac is linked;
-  counting only the linked session for such a device is a later change.
+- **Before its first sign-in a Mac has no link** (changed on 2026-12-17, after this design was built). The first
+  half's lookup falls back to matching by address and then by name (`JellyfinSessions.match`), so another Jellyfin
+  client on that Mac that Home Control's user can control (a browser tab or Jellyfin Media Player, signed in as that
+  user) counted as its open session: `PlayNow` went there, and `mmc:jellyfin` was not sent. On this route only the
+  session the Mac linked counts now (`JellyfinSessions.linkedSessionFor`, chosen by
+  `JellyfinStartup.countsOnlyItsLinkedSession()`), for the first question and in the loop alike: without a link the
+  Mac has no open session, so the link goes and starts its sign-in. Jellyfin is still asked, so one that refuses
+  fails the play as before. The lookup where the resolver has no address for devices, and Android TV's, are
+  unchanged.
 - **Two plays at once for one Mac** (two taps on a dashboard) run two recipes, as two plays for an Android TV do
   today. The Mac itself sends one `play` at a time.
 - Removing a Mac's Jellyfin sign-in or link when it is forgotten (out of scope in the first half too).

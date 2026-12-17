@@ -509,7 +509,7 @@ class JellyfinRouteExecutorTest {
 
     @Test
     void aMacWithAnOpenSessionIsPlayedToAtOnce() {
-        given(sessions.sessionFor(mac)).willReturn(Optional.of(session("open")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.of(session("open")));
 
         macExecutor.execute(ON_MAC, mac);
 
@@ -524,7 +524,7 @@ class JellyfinRouteExecutorTest {
         given(devices.state("mac")).willAnswer(_ -> state.get());
         doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
                 .when(commands).execute("mac", OPEN_ON_MAC);
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
 
         macExecutor.execute(ON_MAC, mac);
 
@@ -536,6 +536,25 @@ class JellyfinRouteExecutorTest {
     }
 
     @Test
+    void anotherJellyfinClientOnTheMacIsNotTakenForItsSession() {
+        AtomicReference<DeviceState> state = new AtomicReference<>(home());
+        given(devices.state("mac")).willAnswer(_ -> state.get());
+        doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
+                .when(commands).execute("mac", OPEN_ON_MAC);
+        // Matched by the Mac's address or name, such as a browser tab on it, before the Mac linked its own session.
+        given(sessions.sessionFor(mac)).willReturn(Optional.of(session("browser-tab")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        macExecutor.execute(ON_MAC, mac);
+
+        var order = inOrder(commands, sessions);
+        order.verify(commands).execute("mac", OPEN_ON_MAC);
+        order.verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+        verify(sessions, never()).sessionFor(mac);
+        verify(sessions, never()).playNow(eq("browser-tab"), anyString(), anyLong(), any(Duration.class));
+    }
+
+    @Test
     void aSleepingMacIsWokenBeforeTheLink() {
         AtomicReference<DeviceState> state = new AtomicReference<>(home().withPower(false));
         given(devices.state("mac")).willAnswer(_ -> state.get());
@@ -543,7 +562,7 @@ class JellyfinRouteExecutorTest {
                 .when(commands).execute(eq("mac"), isA(Action.PressKey.class));
         doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
                 .when(commands).execute("mac", OPEN_ON_MAC);
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
 
         macExecutor.execute(ON_MAC, mac);
 
@@ -558,7 +577,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void theLinkGoesOnceEvenWhenJellyfinIsAlreadyInFront() {
         given(devices.state("mac")).willReturn(home().withCurrentApp("jellyfin"));
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.empty(), Optional.of(session("fresh")));
 
         macExecutor.execute(ON_MAC, mac);
 
@@ -571,7 +590,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void theLinkIsSentAgainWhileJellyfinIsNotInFront() {
         given(devices.state("mac")).willReturn(home());
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty());
         var retrying = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofMillis(500),
                 Duration.ofMillis(50), Duration.ofMillis(10));
 
@@ -590,7 +609,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void aSessionListedWhileJellyfinIsNotInFrontIsNotPlayedTo() {
         given(devices.state("mac")).willReturn(home());
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
 
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
                 .isInstanceOf(ActionFailedException.class)
@@ -598,14 +617,14 @@ class JellyfinRouteExecutorTest {
 
         verify(commands).execute("mac", OPEN_ON_MAC);
         verifyNoPlayNow();
-        verify(sessions, times(1)).sessionFor(mac);
+        verify(sessions, times(1)).linkedSessionFor(mac);
     }
 
     @Test
     void aMacThatConnectsDuringTheWaitIsOpenedAndPlayedTo() {
         given(devices.state("mac")).willReturn(DeviceState.initial(), DeviceState.initial(), home(),
                 home().withCurrentApp("jellyfin"));
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
 
         macExecutor.execute(ON_MAC, mac);
 
@@ -621,7 +640,7 @@ class JellyfinRouteExecutorTest {
         doThrow(new DeviceOfflineException("connection dropped"))
                 .doAnswer(_ -> { state.set(state.get().withCurrentApp("jellyfin")); return null; })
                 .when(commands).execute("mac", OPEN_ON_MAC);
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
 
         macExecutor.execute(ON_MAC, mac);
 
@@ -632,7 +651,7 @@ class JellyfinRouteExecutorTest {
     /** A Mac's reasons, word for word, written for a Mac and short enough for the TV's 200 characters. */
     @Test
     void aMacsStartupFailuresSayExactlyThis() {
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty());
 
         given(devices.state("mac")).willReturn(DeviceState.initial());
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(DeviceOfflineException.class)
@@ -686,7 +705,7 @@ class JellyfinRouteExecutorTest {
         given(devices.state("mac")).willReturn(home().withCurrentApp("jellyfin"));
         CountDownLatch cancelled = new CountDownLatch(1);
         CountDownLatch releaseLookup = new CountDownLatch(1);
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty()).willAnswer(_ -> {
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty()).willAnswer(_ -> {
             try {
                 releaseLookup.await();
             } catch (InterruptedException _) {
@@ -716,7 +735,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void aMacsLinkStillBeingSentWhenTheTimeRunsOutIsGivenUp() throws Exception {
         given(devices.state("mac")).willReturn(home());
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty());
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch givenUp = new CountDownLatch(1);
         AtomicReference<Thread> sender = new AtomicReference<>();
@@ -739,7 +758,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void aMacsWakeStillBeingSentWhenTheTimeRunsOutIsGivenUp() throws Exception {
         given(devices.state("mac")).willReturn(home().withPower(false));
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty());
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch givenUp = new CountDownLatch(1);
         AtomicReference<Thread> sender = new AtomicReference<>();
@@ -776,7 +795,7 @@ class JellyfinRouteExecutorTest {
             state.set(state.get().withCurrentApp("jellyfin"));
             return null;
         }).when(commands).execute("mac", OPEN_ON_MAC);
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
 
         quickRetry.execute(ON_MAC, mac);
 
@@ -805,7 +824,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void aMacsCommandThatTheMacRefusesEndsThePlay() {
         given(devices.state("mac")).willReturn(home());
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty());
         doThrow(new ActionFailedException("Living Room Mac refused to open a link: no"))
                 .when(commands).execute("mac", OPEN_ON_MAC);
 
@@ -854,7 +873,7 @@ class JellyfinRouteExecutorTest {
 
     @Test
     void aFirstQuestionJellyfinRefusesSendsTheMacNothing() {
-        given(sessions.sessionFor(mac)).willThrow(new JellyfinException(ContentSourceException.Kind.UNREACHABLE,
+        given(sessions.linkedSessionFor(mac)).willThrow(new JellyfinException(ContentSourceException.Kind.UNREACHABLE,
                 "Jellyfin is unreachable"));
 
         assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
@@ -868,7 +887,7 @@ class JellyfinRouteExecutorTest {
     @Test
     void aFirstQuestionJellyfinLeavesUnansweredEndsAtTheTime() {
         CountDownLatch releaseLookup = new CountDownLatch(1);
-        given(sessions.sessionFor(mac)).willAnswer(_ -> {
+        given(sessions.linkedSessionFor(mac)).willAnswer(_ -> {
             releaseLookup.await();
             return Optional.of(session("late"));
         });
@@ -891,14 +910,14 @@ class JellyfinRouteExecutorTest {
     @Test
     void anInterruptStopsAMacsStartupWithoutPlayback() {
         given(devices.state("mac")).willReturn(home());
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty());
         Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
                     .isInstanceOf(ActionFailedException.class).hasMessageContaining("interrupted");
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
 
-            given(sessions.sessionFor(mac)).willReturn(Optional.of(session("open")));
+            given(sessions.linkedSessionFor(mac)).willReturn(Optional.of(session("open")));
             assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
                     .isInstanceOf(ActionFailedException.class).hasMessageContaining("interrupted");
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -937,7 +956,7 @@ class JellyfinRouteExecutorTest {
     // The lookup's own time is what PlayNow's time is measured against, so it must take some.
     @SuppressWarnings("java:S2925")
     private void macSessionFoundAfterATenthOfASecond() {
-        given(sessions.sessionFor(mac)).willAnswer(_ -> {
+        given(sessions.linkedSessionFor(mac)).willAnswer(_ -> {
             Thread.sleep(100);
             return Optional.of(session("open"));
         });
@@ -967,7 +986,7 @@ class JellyfinRouteExecutorTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void theFirstLineNamesTheTimeThatApplies(CapturedOutput output) {
-        given(sessions.sessionFor(mac)).willReturn(Optional.of(session("open")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.of(session("open")));
         given(devices.state("shield")).willReturn(ready());
         given(sessions.sessionFor(shield)).willReturn(Optional.of(session("fresh")));
         var patient = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofSeconds(30),
@@ -1011,7 +1030,7 @@ class JellyfinRouteExecutorTest {
         doAnswer(_ -> { state.set(inFront.withStatus(DeviceStatus.DISCONNECTED)); return null; })
                 .doNothing()
                 .when(commands).execute("mac", OPEN_ON_MAC);
-        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+        given(sessions.linkedSessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
 
         macExecutor.execute(ON_MAC, mac);
 

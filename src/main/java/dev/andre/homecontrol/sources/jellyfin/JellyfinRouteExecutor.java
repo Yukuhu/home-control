@@ -117,7 +117,7 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         long deadline = System.nanoTime() + webStartup.toNanos();
         log.info("Playing in Jellyfin on {} (opening it if needed; at most {}s for its session)", device.id(),
                 webStartup.toSeconds());
-        Optional<JellyfinSession> open = findSession(device, deadline, NO_ANSWER);
+        Optional<JellyfinSession> open = findSession(device, JellyfinStartup.MAC, deadline, NO_ANSWER);
         // As after every lookup: an answer that comes with an interrupt or at the time is not played to.
         checkInterrupted();
         if (System.nanoTime() >= deadline) throw new ActionFailedException(NO_ANSWER);
@@ -258,7 +258,7 @@ public class JellyfinRouteExecutor implements RouteExecutor {
     private Optional<String> readySession(Device device, JellyfinStartup startup, long deadline,
                                           StartupProgress progress) {
         progress.stage = Stage.SESSION;
-        Optional<JellyfinSession> session = findSession(device, deadline, startup.notReady(device));
+        Optional<JellyfinSession> session = findSession(device, startup, deadline, startup.notReady(device));
         checkInterrupted();
         if (System.nanoTime() >= deadline) throw new ActionFailedException(startup.notReady(device));
         if (session.isPresent()) {
@@ -267,15 +267,22 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         return session.map(JellyfinSession::id);
     }
 
-    /** A stalled HTTP body or DNS lookup must not hold the Play request past its startup budget. */
-    private Optional<JellyfinSession> findSession(Device device, long deadline, String timeoutMessage) {
+    /**
+     * The device's session as {@code startup} counts it. A stalled HTTP body or DNS lookup must not hold the Play
+     * request past its startup budget.
+     */
+    private Optional<JellyfinSession> findSession(Device device, JellyfinStartup startup, long deadline,
+                                                  String timeoutMessage) {
         long remaining = deadline - System.nanoTime();
         if (remaining <= 0) {
             throw new ActionFailedException(timeoutMessage);
         }
         try {
             // The worker only queries readiness; even a late result can never send PlayNow.
-            return within(deadline, "jellyfin-session-probe", () -> sessions.sessionFor(device),
+            Callable<Optional<JellyfinSession>> lookup = startup.countsOnlyItsLinkedSession()
+                    ? () -> sessions.linkedSessionFor(device)
+                    : () -> sessions.sessionFor(device);
+            return within(deadline, "jellyfin-session-probe", lookup,
                     "Could not check the Jellyfin app on " + device.name());
         } catch (TimeoutException _) {
             throw new ActionFailedException(timeoutMessage);
