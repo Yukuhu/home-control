@@ -244,6 +244,14 @@ class MacEndToEndTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    /** {@code preview} answers the preview {@code id}: playable here, through the Jellyfin app's session. */
+    private static void assertPlayableThroughTheSession(JsonNode preview, int id) {
+        assertThat(preview).as("the answer to preview %d", id).isNotNull();
+        assertThat(preview.path("id").asInt()).isEqualTo(id);
+        assertThat(preview.path("playable").asString()).isEqualTo("yes");
+        assertThat(preview.path("route").asString()).isEqualTo("jellyfin-session");
+    }
+
     /** The messages the fake Mac received, up to and including the next of {@code type}. */
     private static List<JsonNode> upTo(String type) throws InterruptedException {
         List<JsonNode> messages = new ArrayList<>();
@@ -376,11 +384,7 @@ class MacEndToEndTest {
                 jellyfin.respondJson("GET", "/Sessions", 200, theAppsSession());
                 awaitTheTile(browser, tileSent);
                 MAC.pushRaw("{\"type\":\"preview\",\"id\":5,\"source\":\"jellyfin\",\"item\":\"" + EPISODE + "\"}");
-                JsonNode preview = nextOf("previewResult", tileSent, EPISODE);
-                assertThat(preview).isNotNull();
-                assertThat(preview.path("id").asInt()).isEqualTo(5);
-                assertThat(preview.path("playable").asString()).isEqualTo("yes");
-                assertThat(preview.path("route").asString()).isEqualTo("jellyfin-session");
+                assertPlayableThroughTheSession(nextOf("previewResult", tileSent, EPISODE), 5);
 
                 MAC.pushRaw("{\"type\":\"play\",\"id\":6,\"source\":\"jellyfin\",\"item\":\"" + EPISODE + "\"}");
                 JsonNode played = nextOf("playResult", tileSent, EPISODE);
@@ -431,11 +435,7 @@ class MacEndToEndTest {
                 // 3. A preview is answered yes, with the session route, without asking Jellyfin for its sessions.
                 int sessionQuestions = jellyfin.requests("GET", "/Sessions").size();
                 MAC.pushRaw("{\"type\":\"preview\",\"id\":11,\"source\":\"jellyfin\",\"item\":\"" + EPISODE + "\"}");
-                JsonNode preview = MAC.nextFeedOrAnswer("previewResult");
-                assertThat(preview).isNotNull();
-                assertThat(preview.path("id").asInt()).isEqualTo(11);
-                assertThat(preview.path("playable").asString()).isEqualTo("yes");
-                assertThat(preview.path("route").asString()).isEqualTo("jellyfin-session");
+                assertPlayableThroughTheSession(MAC.nextFeedOrAnswer("previewResult"), 11);
                 assertThat(jellyfin.requests("GET", "/Sessions")).hasSize(sessionQuestions);
 
                 // 4. A play: Jellyfin lists no session for the Mac, so Home Control sends it the link that opens
@@ -476,8 +476,7 @@ class MacEndToEndTest {
                                         + "/key/DPAD_UP"))
                                 .POST(HttpRequest.BodyPublishers.noBody()).build(),
                         HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(204);
-                assertThat(commandsBefore(fixture("key.json"))).allSatisfy(command -> assertThat(command)
-                        .isEqualTo(link));
+                assertThat(commandsBefore(fixture("key.json"))).isSubsetOf(List.of(link));
             } finally {
                 cleanUp(browser, id);
             }
