@@ -7,8 +7,9 @@ import java.util.Optional;
 
 /**
  * What {@link JellyfinRouteExecutor}'s startup loop needs to know of a kind of device: the link that opens Jellyfin,
- * the app the device reports while Jellyfin is in front, whether the link goes even then, and what to say when
- * Jellyfin is not ready in time, a lost connection included.
+ * the app the device reports while Jellyfin is in front, whether the link goes even then, whether a wake or launch
+ * still being sent at the time is given up, and what to say when Jellyfin is not ready in time, a lost connection
+ * included.
  */
 enum JellyfinStartup {
 
@@ -44,6 +45,12 @@ enum JellyfinStartup {
         /** The link is also what starts the Mac's sign-in to Jellyfin, so it goes while Jellyfin is in front, too. */
         @Override
         boolean opensAtLeastOnce() {
+            return true;
+        }
+
+        /** The Mac stops waiting for the play's answer 15 s after it asked, so a stalled send must not hold it. */
+        @Override
+        boolean cutsCommandsOffAtTheTime() {
             return true;
         }
 
@@ -97,6 +104,15 @@ enum JellyfinStartup {
      * not in front.
      */
     boolean opensAtLeastOnce() {
+        return false;
+    }
+
+    /**
+     * Whether a wake or a launch still being sent when the time runs out is given up, so that the answer is not later
+     * than the time. One that has not yet reached the connection is then never sent; one that has may still go.
+     * Otherwise the loop waits for the send, as Android TV's always has.
+     */
+    boolean cutsCommandsOffAtTheTime() {
         return false;
     }
 

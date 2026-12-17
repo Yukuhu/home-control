@@ -18,7 +18,9 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -191,10 +193,10 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         progress.connectedOnce = true;
         try {
             if (!state.powerOn()) {
-                wake(device, progress);
+                wake(device, startup, deadline, progress);
             } else if (!startup.app().equals(state.currentApp())
                     || (startup.opensAtLeastOnce() && !progress.linkSent)) {
-                launchApp(device, startup, progress);
+                launchApp(device, startup, deadline, progress);
             } else {
                 return readySession(device, startup, deadline, progress);
             }
@@ -213,24 +215,43 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         progress.linkSent = false;
     }
 
-    private void wake(Device device, StartupProgress progress) {
+    private void wake(Device device, JellyfinStartup startup, long deadline, StartupProgress progress) {
         progress.stage = Stage.WAKE;
         if (System.nanoTime() >= progress.nextCommand) {
             log.info("Sending WAKEUP for Jellyfin on {}", device.id());
-            commands.execute(device.id(), new Action.PressKey(RemoteKey.WAKEUP));
+            send(device, startup, new Action.PressKey(RemoteKey.WAKEUP), deadline);
             progress.nextCommand = System.nanoTime() + retryNanos;
         }
     }
 
-    private void launchApp(Device device, JellyfinStartup startup, StartupProgress progress) {
+    private void launchApp(Device device, JellyfinStartup startup, long deadline, StartupProgress progress) {
         // A wake confirmation permits the first launch immediately.
         if (progress.stage == Stage.WAKE) progress.nextCommand = 0;
         progress.stage = Stage.FOREGROUND;
         if (System.nanoTime() >= progress.nextCommand) {
             log.info("Sending Jellyfin app launch on {} via {}", device.id(), startup.link());
-            commands.execute(device.id(), new Action.OpenAppLink(startup.link()));
+            send(device, startup, new Action.OpenAppLink(startup.link()), deadline);
             progress.linkSent = true;
             progress.nextCommand = System.nanoTime() + retryNanos;
+        }
+    }
+
+    /**
+     * Sends a wake or a launch: on the caller's thread, or, where {@code startup} {@linkplain
+     * JellyfinStartup#cutsCommandsOffAtTheTime() cuts commands off at the time}, on a thread of its own that is given
+     * up at {@code deadline}. A command given up returns here as if sent, and the loop then finds the time up.
+     */
+    private void send(Device device, JellyfinStartup startup, Action action, long deadline) {
+        if (!startup.cutsCommandsOffAtTheTime()) {
+            commands.execute(device.id(), action);
+            return;
+        }
+        try {
+            within(deadline, "jellyfin-command", Executors.callable(() -> commands.execute(device.id(), action)),
+                    "Could not send Jellyfin's start to " + device.name());
+        } catch (TimeoutException _) {
+            // Its thread is interrupted, and an adapter that has not yet handed the command to the device drops it.
+            log.info("Gave up a command to {} that was still being sent when the time ran out", device.id());
         }
     }
 
@@ -252,12 +273,29 @@ public class JellyfinRouteExecutor implements RouteExecutor {
         if (remaining <= 0) {
             throw new ActionFailedException(timeoutMessage);
         }
-        FutureTask<Optional<JellyfinSession>> probe = new FutureTask<>(() -> sessions.sessionFor(device));
-        Thread.ofVirtual().name("jellyfin-session-probe").start(probe);
         try {
-            return probe.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            // The worker only queries readiness; even a late result can never send PlayNow.
+            return within(deadline, "jellyfin-session-probe", () -> sessions.sessionFor(device),
+                    "Could not check the Jellyfin app on " + device.name());
         } catch (TimeoutException _) {
             throw new ActionFailedException(timeoutMessage);
+        }
+    }
+
+    /**
+     * Runs {@code call} on a virtual thread of its own and waits for it until {@code deadline} (in
+     * {@link System#nanoTime()} terms), then throws {@link TimeoutException}. Unless it has finished by then, it is
+     * cancelled and its thread interrupted, and whatever it returns later is never used. A {@link RuntimeException}
+     * from the call is rethrown as it is; anything else it throws is logged at WARN and becomes an
+     * {@link ActionFailedException} with {@code failure}; an interrupt of the waiting thread ends the startup, the
+     * interrupt kept.
+     */
+    private static <T> T within(long deadline, String thread, Callable<T> call, String failure)
+            throws TimeoutException {
+        FutureTask<T> task = new FutureTask<>(call);
+        Thread.ofVirtual().name(thread).start(task);
+        try {
+            return task.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             throw new ActionFailedException("Jellyfin startup was interrupted");
@@ -265,10 +303,11 @@ public class JellyfinRouteExecutor implements RouteExecutor {
             if (e.getCause() instanceof RuntimeException cause) {
                 throw cause;
             }
-            throw new ActionFailedException("Could not check the Jellyfin app on " + device.name());
+            // The reason carries no cause; the log keeps it.
+            log.warn("{}", failure, e.getCause());
+            throw new ActionFailedException(failure);
         } finally {
-            // The worker only queries readiness; even a late result can never send PlayNow.
-            probe.cancel(true);
+            task.cancel(true);
         }
     }
 

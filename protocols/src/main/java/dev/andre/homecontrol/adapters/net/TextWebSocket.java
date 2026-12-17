@@ -36,6 +36,13 @@ public final class TextWebSocket implements AutoCloseable {
     private final Duration timeout;
     private final AtomicBoolean closed;
     private final Listener listener;
+    /**
+     * The send of a sender that was interrupted while the JDK still had its frame, or null. The JDK takes one send at a
+     * time, so the next sender waits for it first, until {@link #unfinishedBy}. Both guarded by {@code this}.
+     */
+    private CompletableFuture<WebSocket> unfinished;
+    /** When {@link #unfinished} counts as stuck: its own timeout, in {@link System#nanoTime()} terms. */
+    private long unfinishedBy;
 
     private TextWebSocket(WebSocket socket, Duration timeout, AtomicBoolean closed, Listener listener) {
         this.socket = socket;
@@ -144,14 +151,32 @@ public final class TextWebSocket implements AutoCloseable {
      * Sends one complete text message; one sender at a time (the JDK forbids overlapping sends).
      * A failed or stuck send means the connection is gone: when the peer drops the socket while a
      * send is in flight the JDK reports that only through the send, never to the listener, so this
-     * aborts the socket and reports the close itself (on the calling thread).
+     * aborts the socket and reports the close itself (on the calling thread). A sender interrupted
+     * before its turn, such as one given up while it waited for another send, sends nothing. One
+     * interrupted while the JDK has its frame returns at once; that frame may still go, and the next
+     * sender waits for it, until that frame's own timeout, before it sends.
      */
     public synchronized void send(String text) throws IOException {
         if (closed.get()) {
             throw new IOException("The connection is closed");
         }
+        if (Thread.currentThread().isInterrupted()) {
+            throw new IOException("Interrupted while sending");
+        }
+        if (unfinished != null) {
+            awaitSent(unfinished, unfinishedBy);
+            unfinished = null;
+        }
+        awaitSent(socket.sendText(text, true), System.nanoTime() + timeout.toNanos());
+    }
+
+    /**
+     * Waits under the monitor of {@link #send} for a send to be done by {@code by} (in {@link System#nanoTime()}
+     * terms); one that is stuck by then, or failed, loses the connection.
+     */
+    private void awaitSent(CompletableFuture<WebSocket> sending, long by) throws IOException {
         try {
-            socket.sendText(text, true).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            sending.get(Math.max(0, by - System.nanoTime()), TimeUnit.NANOSECONDS);
         } catch (ExecutionException e) {
             String reason = "Sending failed: " + e.getCause().getClass().getSimpleName();
             lost(reason);
@@ -160,6 +185,8 @@ public final class TextWebSocket implements AutoCloseable {
             lost("Sending timed out");
             throw new IOException("Sending timed out", e);
         } catch (InterruptedException e) {
+            unfinished = sending;
+            unfinishedBy = by;
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while sending", e);
         }

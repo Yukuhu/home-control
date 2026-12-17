@@ -210,6 +210,7 @@ with `jellyfin-session`, at once.
    - while the Mac is not connected, wait; once it connects again after a lost connection, what was sent before
      counts as unconfirmed, so the link goes once more (see "As built");
    - while its display is off, send `WAKEUP`, again every 2 s (fact 3);
+   - a `WAKEUP` or link still being sent when the time runs out is given up (see "As built");
    - send `mmc:jellyfin`: once in any case (and once more after each lost connection), also when Jellyfin is
      already in front, because the link is what starts the Mac's sign-in (fact 2); then again every 2 s while
      `currentApp` is not `jellyfin` **[designer's call]**;
@@ -425,7 +426,7 @@ there is an address for devices (through `JellyfinDeviceAccess` or a rule the tw
 
 ## As built
 
-The build differs from the wording above in six places.
+The build differs from the wording above in seven places.
 
 1. **A second check before playing to an open session.** After the first question to Jellyfin, the executor checks
    again for an interrupt and for the time being up, so an open session is never played to late or for a request that
@@ -448,6 +449,20 @@ The build differs from the wording above in six places.
    runs out inside Android TV's loop is not logged at WARN today either, and the Mac's lookups in the loop are the
    same. So the WARN that "Logs" names comes from the loop's own time-out alone, when the loop itself finds the time
    up.
+7. **A `WAKEUP` or link still being sent at the time is given up (decision L15).** Sending to the Mac can be held
+   up: a connection that stalls gives a send the Mac's connect timeout (3 s by default) before it counts as lost, and
+   a send waits its turn behind the rows and answers on their way to the Mac. A link sent at 11 s could then hold
+   the play until after the Mac's 15 s. So for a Mac each `WAKEUP` and link is sent on a thread of its own, and the
+   loop waits for it only until the time runs out. Then it gives the send up, interrupts its thread, logs one INFO
+   line, and fails at the stage it was at, as when the loop finds the time up ("Jellyfin did not open on <name>", or
+   "<name> did not wake up in time"). A send given up before its turn sends nothing: `TextWebSocket` sends no frame
+   for an interrupted thread and fails as it already did for one interrupted while sending. A frame already handed
+   to the connection may still reach the Mac. The JDK takes one send at a time, so the next sender, such as the
+   play's answer or a row, first waits for that frame until its own timeout; a second send at once would fail and
+   lose a healthy connection. On a connection that has stalled, that next send is what finds the frame stuck and the
+   connection lost, at the latest the Mac's next liveness ping, where the given-up sender used to find it itself.
+   Android TV's commands are still sent on the caller's thread and waited for, as before.
+   `JellyfinStartup.cutsCommandsOffAtTheTime()` tells the two apart.
 
 ## Decisions made here
 
@@ -467,3 +482,4 @@ The build differs from the wording above in six places.
 | L12 | The change is called working only after one run against `mmc-sim` and a real Jellyfin server | designer's call |
 | L13 | A question about the session that Jellyfin refuses, or cannot be reached for, ends the play at once; the Mac is sent nothing | designer's call |
 | L14 | The 15 s hold for the new route on a device that is a Mac alone; the fallback to today's lookup keeps that path's limits | designer's call |
+| L15 | A Mac's `WAKEUP` or link still being sent when the time runs out is given up, and one not yet handed to the connection is never sent; Android TV's commands are waited for as before | designer's call, after review |

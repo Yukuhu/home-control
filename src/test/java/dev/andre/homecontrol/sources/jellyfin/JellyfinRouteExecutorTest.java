@@ -33,6 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -323,6 +325,12 @@ class JellyfinRouteExecutorTest {
                 .hasMessage("Shield must be paired again before Jellyfin can start");
 
         given(devices.state("shield")).willReturn(ready().withPower(false));
+        assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("Shield did not wake up in time");
+
+        // Connected, then gone until the time ran out: Android TV names no lost connection, so its display, reported
+        // off, says why.
+        given(devices.state("shield")).willReturn(ready().withCurrentApp("launcher"), DeviceState.initial());
         assertThatThrownBy(() -> executor.execute(route, shield)).isInstanceOf(ActionFailedException.class)
                 .hasMessage("Shield did not wake up in time");
 
@@ -659,10 +667,14 @@ class JellyfinRouteExecutorTest {
                 .hasMessage("Living Room Mac lost its connection to Home Control")
                 .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
-        // Still reported connected, but no link could be sent until the time ran out: the stage says the same.
+        // Still reported connected, but no link could be sent until the time ran out: the stage says the same. One
+        // attempt, which fails at once, then a pause to the time: a link still being sent at the time would end at the
+        // stage before.
+        var oneAttempt = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofMillis(500),
+                Duration.ofSeconds(1), Duration.ofSeconds(1));
         given(devices.state("mac")).willReturn(home());
         doThrow(new DeviceOfflineException("connection dropped")).when(commands).execute("mac", OPEN_ON_MAC);
-        assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
+        assertThatThrownBy(() -> oneAttempt.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
                 .hasMessage("Living Room Mac lost its connection to Home Control")
                 .satisfies(e -> assertThat(e.getMessage()).hasSizeLessThanOrEqualTo(200));
 
@@ -694,6 +706,150 @@ class JellyfinRouteExecutorTest {
         } finally {
             releaseLookup.countDown();
         }
+    }
+
+    /**
+     * A link still being sent when the time runs out, held up by a stalled connection or by other messages to the Mac,
+     * does not hold the answer: it is given up at the time, its thread interrupted, and the play fails at the stage it
+     * was at.
+     */
+    @Test
+    void aMacsLinkStillBeingSentWhenTheTimeRunsOutIsGivenUp() throws Exception {
+        given(devices.state("mac")).willReturn(home());
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch givenUp = new CountDownLatch(1);
+        AtomicReference<Thread> sender = new AtomicReference<>();
+        doAnswer(_ -> awaitUntilGivenUp(sender, release, givenUp)).when(commands).execute("mac", OPEN_ON_MAC);
+
+        try {
+            assertTimeout(Duration.ofSeconds(2), () -> assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+                    .isInstanceOf(ActionFailedException.class)
+                    .hasMessage("Jellyfin did not open on Living Room Mac"));
+
+            assertThat(givenUp.await(1, TimeUnit.SECONDS)).isTrue();
+            assertThat(sender.get()).isNotEqualTo(Thread.currentThread());
+            verify(commands).execute("mac", OPEN_ON_MAC);
+            verifyNoPlayNow();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void aMacsWakeStillBeingSentWhenTheTimeRunsOutIsGivenUp() throws Exception {
+        given(devices.state("mac")).willReturn(home().withPower(false));
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch givenUp = new CountDownLatch(1);
+        AtomicReference<Thread> sender = new AtomicReference<>();
+        doAnswer(_ -> awaitUntilGivenUp(sender, release, givenUp))
+                .when(commands).execute(eq("mac"), isA(Action.PressKey.class));
+
+        try {
+            assertTimeout(Duration.ofSeconds(2), () -> assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+                    .isInstanceOf(ActionFailedException.class)
+                    .hasMessage("Living Room Mac did not wake up in time"));
+
+            assertThat(givenUp.await(1, TimeUnit.SECONDS)).isTrue();
+            verify(commands, never()).execute("mac", OPEN_ON_MAC);
+            verifyNoPlayNow();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    /**
+     * A Mac's link that takes a while to go out is waited for until the time, not for a shorter wait such as a pause
+     * step or the time to the next link: once it is out, Jellyfin opens and is played to, and the link's thread was
+     * never interrupted.
+     */
+    @Test
+    void aMacsLinkThatTakesAWhileButGoesOutInTimeIsWaitedFor() {
+        var quickRetry = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofSeconds(30),
+                Duration.ofMillis(100), Duration.ofMillis(10));
+        AtomicReference<DeviceState> state = new AtomicReference<>(home());
+        given(devices.state("mac")).willAnswer(_ -> state.get());
+        AtomicReference<Boolean> interrupted = new AtomicReference<>();
+        doAnswer(_ -> {
+            interrupted.set(slowSend());
+            state.set(state.get().withCurrentApp("jellyfin"));
+            return null;
+        }).when(commands).execute("mac", OPEN_ON_MAC);
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty(), Optional.of(session("fresh")));
+
+        quickRetry.execute(ON_MAC, mac);
+
+        verify(commands).execute("mac", OPEN_ON_MAC);
+        assertThat(interrupted.get()).isFalse();
+        verify(sessions).playNow(eq("fresh"), eq("item-1"), eq(600L), any(Duration.class));
+    }
+
+    /**
+     * Takes 300 ms: more than a pause step and the quick retry, less than the time. Says whether it was interrupted
+     * meanwhile.
+     */
+    // A send that takes time is what the test is about.
+    @SuppressWarnings("java:S2925")
+    private static boolean slowSend() {
+        try {
+            Thread.sleep(300);
+            return Thread.currentThread().isInterrupted();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return true;
+        }
+    }
+
+    /** A Mac's command that goes out in time is waited for, its failures included, as on the caller's thread. */
+    @Test
+    void aMacsCommandThatTheMacRefusesEndsThePlay() {
+        given(devices.state("mac")).willReturn(home());
+        given(sessions.sessionFor(mac)).willReturn(Optional.empty());
+        doThrow(new ActionFailedException("Living Room Mac refused to open a link: no"))
+                .when(commands).execute("mac", OPEN_ON_MAC);
+
+        assertThatThrownBy(() -> macExecutor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("Living Room Mac refused to open a link: no");
+        verify(commands).execute("mac", OPEN_ON_MAC);
+        verifyNoPlayNow();
+    }
+
+    /** Android TV's wake and launch are sent on the caller's thread and waited for, as before the Mac. */
+    @Test
+    void androidTvsCommandsAreSentOnTheCallersThread() {
+        AtomicReference<DeviceState> state = new AtomicReference<>(ready().withPower(false).withCurrentApp("launcher"));
+        given(devices.state("shield")).willAnswer(_ -> state.get());
+        List<Thread> senders = new ArrayList<>();
+        doAnswer(_ -> {
+            senders.add(Thread.currentThread());
+            state.set(state.get().withPower(true));
+            return null;
+        }).when(commands).execute(eq("shield"), isA(Action.PressKey.class));
+        doAnswer(_ -> {
+            senders.add(Thread.currentThread());
+            state.set(ready());
+            return null;
+        }).when(commands).execute("shield", LAUNCH);
+        given(sessions.sessionFor(shield)).willReturn(Optional.of(session("fresh")));
+
+        executor.execute(new JellyfinRoute.App("item-1", 0), shield);
+
+        assertThat(senders).containsExactly(Thread.currentThread(), Thread.currentThread());
+        verify(sessions).playNow("fresh", "item-1", 0);
+    }
+
+    /** Holds a command until {@code release}; counts {@code givenUp} down when its thread is interrupted first. */
+    private static Object awaitUntilGivenUp(AtomicReference<Thread> sender, CountDownLatch release,
+                                            CountDownLatch givenUp) {
+        sender.set(Thread.currentThread());
+        try {
+            release.await();
+        } catch (InterruptedException _) {
+            givenUp.countDown();
+            Thread.currentThread().interrupt();
+        }
+        return null;
     }
 
     @Test
