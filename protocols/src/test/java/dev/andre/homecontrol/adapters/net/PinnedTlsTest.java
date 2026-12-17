@@ -2,6 +2,9 @@ package dev.andre.homecontrol.adapters.net;
 
 import dev.andre.homecontrol.testsupport.TestTls;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.URI;
@@ -9,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -65,6 +69,37 @@ class PinnedTlsTest {
         }
     }
 
+    /** One hex digit off, at the start, in the middle or at the end, is another certificate. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 31, 63})
+    void aPinOneDigitOffIsRefused(int digit) throws Exception {
+        String pin = PinnedTls.fingerprintOf(TestTls.certificate("mac-a.invalid"));
+        char[] near = pin.toCharArray();
+        near[digit] = near[digit] == '0' ? '1' : '0';
+        String nearMiss = new String(near);
+        try (FakeWebSocketServer server = FakeWebSocketServer.tls(FakeWebSocketServer.Connection::send, "mac-a.invalid")) {
+            assertThatThrownBy(() -> TextWebSocket.connect(PinnedTls.pinnedClient(nearMiss, TIMEOUT),
+                    URI.create(server.url("/")), TIMEOUT, listener))
+                    .isInstanceOf(IOException.class)
+                    .satisfies(e -> assertThat(PinnedTls.isCertificateMismatch(e)).isTrue());
+        }
+    }
+
+    /** The pin is the only trust: a self-signed certificate past or before its dates still matches it. */
+    @ParameterizedTest
+    @EnumSource(value = TestTls.Validity.class, names = {"EXPIRED", "NOT_YET_VALID"})
+    void aPinnedClientDoesNotCheckTheValidityDates(TestTls.Validity validity) throws Exception {
+        String pin = PinnedTls.fingerprintOf(TestTls.certificate("mac-dates.invalid", validity));
+        try (FakeWebSocketServer server = FakeWebSocketServer.tls(FakeWebSocketServer.Connection::send,
+                TestTls.serverContext("mac-dates.invalid", validity));
+             TextWebSocket socket = TextWebSocket.connect(PinnedTls.pinnedClient(pin, TIMEOUT),
+                     URI.create(server.url("/")), TIMEOUT, listener)) {
+            socket.send("pinned");
+
+            assertThat(texts.poll(5, TimeUnit.SECONDS)).isEqualTo("pinned");
+        }
+    }
+
     @Test
     void anUnreachableHostIsNoCertificateMismatch() throws Exception {
         String pin = PinnedTls.fingerprintOf(TestTls.certificate("mac-a.invalid"));
@@ -91,6 +126,15 @@ class PinnedTlsTest {
     @Test
     void aPinThatIsNotA64CharacterUppercaseHexIsRefused() {
         String lowercase = "a".repeat(64);
+        String pin = PinnedTls.fingerprintOf(TestTls.certificate("mac-a.invalid"));
+        String shortByOne = pin.substring(1);
+        String longByOne = pin + "0";
+        String ownLowercase = pin.toLowerCase(Locale.ROOT);
+        assertThatThrownBy(() -> PinnedTls.pinnedClient(shortByOne, TIMEOUT))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PinnedTls.pinnedClient(longByOne, TIMEOUT)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PinnedTls.pinnedClient(ownLowercase, TIMEOUT))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> PinnedTls.pinnedClient("abc", TIMEOUT)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> PinnedTls.pinnedClient(lowercase, TIMEOUT))
                 .isInstanceOf(IllegalArgumentException.class);
