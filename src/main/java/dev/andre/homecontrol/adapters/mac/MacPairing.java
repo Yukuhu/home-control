@@ -16,6 +16,8 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.core.PromptPairing;
 import dev.andre.homecontrol.core.PromptPairingResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.Optional;
  */
 public class MacPairing implements PromptPairing {
 
+    private static final Logger log = LoggerFactory.getLogger(MacPairing.class);
     private static final String DEFAULT_DEVICE_NAME = "Mac Media Center";
 
     /** The Mac sends state only on a welcomed connection, and this one is closed as soon as pairing ends. */
@@ -76,33 +79,26 @@ public class MacPairing implements PromptPairing {
 
     /**
      * Blocks until the user answers on the Mac or the pairing timeout elapses. A client per call: it remembers the
-     * certificate of the one Mac it reached, and its thread ends once it is shut down.
+     * certificate of the one Mac it reached, and its thread ends once it is shut down. The pairing connection is
+     * closed before the key is stored and the Mac enrolled, so the Mac's first session never meets it.
      */
     @Override
     public PromptPairingResult pair(String host, String name) {
         String typed = name == null || name.isBlank() ? "" : name.trim();
         PinnedTls.CapturingClient tls = null;
         MacConnection connection = null;
+        Paired paired;
+        Optional<String> fingerprint;
         try {
             tls = PinnedTls.capturingClient(properties.connectTimeout());
             connection = MacConnection.open(tls.httpClient(), host, properties.options(), NOTHING_TO_FOLLOW);
-            Paired paired = connection.pair(new Hello(MacAdapter.HC_VERSION, List.of(Hello.FEATURE_CONTROL), typed,
+            paired = connection.pair(new Hello(MacAdapter.HC_VERSION, List.of(Hello.FEATURE_CONTROL), typed,
                     null), properties.pairingTimeout());
-            Optional<String> fingerprint = tls.lastFingerprint();
-            if (fingerprint.isEmpty()) {
-                return new PromptPairingResult.Failed(
-                        "The Mac at " + host + " presented no certificate to pin; try again");
-            }
-            String keyRef = keys.storePaired(devices.devices(), host, paired.clientKey());
-            Device device = enrollment.attach(host, deviceName(typed, paired), DeviceKind.MAC,
-                    MacSettings.ADAPTER_ID, Map.of(MacSettings.KEY_REF, keyRef, MacSettings.FINGERPRINT,
-                            fingerprint.get()));
-            return new PromptPairingResult.Paired(device);
+            fingerprint = tls.lastFingerprint();
         } catch (MacPairingException e) {
             return switch (e.reason()) {
                 case DECLINED -> new PromptPairingResult.Declined("The Mac declined the pairing request");
-                case TIMED_OUT -> new PromptPairingResult.Failed("Nobody pressed OK on the Mac within "
-                        + DurationText.of(properties.pairingTimeout()) + "; try again");
+                case TIMED_OUT -> timedOut(e);
                 case BUSY -> new PromptPairingResult.Failed(
                         "The Mac is already showing a pairing request; answer it on the TV and try again");
                 // Not expected while pairing: this hello carries no key, and this client pins nothing.
@@ -114,7 +110,8 @@ public class MacPairing implements PromptPairing {
             return new PromptPairingResult.Failed(
                     "Could not reach a Mac Media Center at " + host + ": " + e.getMessage());
         } catch (RuntimeException e) {
-            return new PromptPairingResult.Failed("Could not save the pairing: " + e.getMessage());
+            log.warn("Pairing with the Mac at {} failed unexpectedly", host, e);
+            return new PromptPairingResult.Failed("Could not pair with the Mac at " + host + "; try again");
         } finally {
             if (connection != null) {
                 connection.close();
@@ -124,6 +121,45 @@ public class MacPairing implements PromptPairing {
                 tls.httpClient().shutdown();
             }
         }
+        if (fingerprint.isEmpty()) {
+            return new PromptPairingResult.Failed("The Mac at " + host + " presented no certificate to pin; try again");
+        }
+        return save(host, deviceName(typed, paired), paired.clientKey(), fingerprint.get());
+    }
+
+    /** Stores the key and enrolls the Mac; a key that no entry names after a failure is removed again. */
+    private PromptPairingResult save(String host, String deviceName, String clientKey, String fingerprint) {
+        String keyRef = null;
+        try {
+            keyRef = keys.storePaired(devices.devices(), host, clientKey);
+            Device device = enrollment.attach(host, deviceName, DeviceKind.MAC, MacSettings.ADAPTER_ID,
+                    Map.of(MacSettings.KEY_REF, keyRef, MacSettings.FINGERPRINT, fingerprint));
+            return new PromptPairingResult.Paired(device);
+        } catch (RuntimeException e) {
+            log.warn("Could not save the pairing with the Mac at {}", host, e);
+            discardUnused(keyRef);
+            return new PromptPairingResult.Failed("Could not save the pairing: " + e.getMessage());
+        }
+    }
+
+    private void discardUnused(String keyRef) {
+        if (keyRef == null) {
+            return;
+        }
+        try {
+            keys.discardUnused(keyRef, devices.devices());
+        } catch (RuntimeException e) {
+            log.warn("Could not remove the unused key of a failed pairing", e);
+        }
+    }
+
+    /** Only Home Control's own wait has a timeout to quote: the Mac's prompt may close sooner. */
+    private PromptPairingResult timedOut(MacPairingException e) {
+        if (e.byTheMac()) {
+            return new PromptPairingResult.Failed("Nobody pressed OK on the Mac in time; try again");
+        }
+        return new PromptPairingResult.Failed("Nobody pressed OK on the Mac within "
+                + DurationText.of(properties.pairingTimeout()) + "; try again");
     }
 
     private static PromptPairingResult refused(MacProtocolException e) {

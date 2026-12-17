@@ -13,7 +13,10 @@ import dev.andre.homecontrol.testsupport.InMemoryDeviceSecrets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -21,6 +24,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +32,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -168,6 +173,17 @@ class MacPairingTest {
         nothingWasStored();
     }
 
+    /** The Mac's prompt may close before Home Control stops waiting: its timeout is then not the one to quote. */
+    @Test
+    void aPromptTheMacClosedFailsWithoutQuotingATimeout() {
+        mac.setPrompt(FakeMacServer.Prompt.TIME_OUT);
+
+        PromptPairingResult result = pairing(mac.port(), Duration.ofSeconds(10)).pair("127.0.0.1", "Living Room Mac");
+
+        assertThat(result).isEqualTo(new PromptPairingResult.Failed("Nobody pressed OK on the Mac in time; try again"));
+        nothingWasStored();
+    }
+
     @Test
     void aBusyMacExplainsWhatToDo() throws Exception {
         mac.holdPromptOpen(true);
@@ -236,6 +252,7 @@ class MacPairingTest {
         nothingWasStored();
     }
 
+    /** The key of a first pairing whose device could not be saved is removed again: no entry names it. */
     @Test
     void aStorageFailureIsAFailureNotAnException() {
         doThrow(new StorageException("Could not write devices.json"))
@@ -245,6 +262,59 @@ class MacPairingTest {
 
         assertThat(result).isEqualTo(
                 new PromptPairingResult.Failed("Could not save the pairing: Could not write devices.json"));
+        assertThat(secrets.all()).isEmpty();
+    }
+
+    /** The key is in hand when saving fails: the log says what failed, and neither it nor the result repeats the key. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFailedSaveIsLoggedWithoutTheKey(CapturedOutput output) {
+        doThrow(new StorageException("Could not write devices.json"))
+                .when(enrollment).attach(any(), any(), any(), any(), any());
+
+        PromptPairingResult result = pairing().pair("127.0.0.1", "Living Room Mac");
+
+        assertThat(result).isInstanceOfSatisfying(PromptPairingResult.Failed.class,
+                failed -> assertThat(failed.reason()).doesNotContain(FakeMacServer.CLIENT_KEY));
+        assertThat(output.getAll()).contains("Could not save the pairing with the Mac at 127.0.0.1")
+                .contains("Could not write devices.json")
+                .doesNotContain(FakeMacServer.CLIENT_KEY);
+    }
+
+    /** A re-pair whose save fails keeps the new key under the reference the entry already names. */
+    @Test
+    void aFailedSaveOfARePairKeepsTheKeyItsEntryNames() {
+        Device paired = new Device("mac-127-0-0-1", "Living Room Mac", DeviceKind.MAC, "127.0.0.1",
+                Map.of("mac", Map.of(MacSettings.KEY_REF, "kept", MacSettings.FINGERPRINT, mac.fingerprint())),
+                Instant.now());
+        when(devices.devices()).thenReturn(List.of(paired));
+        doThrow(new StorageException("Could not write devices.json"))
+                .when(enrollment).attach(any(), any(), any(), any(), any());
+
+        pairing().pair("127.0.0.1", "Living Room Mac");
+
+        assertThat(secrets.all()).containsOnlyKeys(MacSettings.secretName("kept"))
+                .containsValue(FakeMacServer.CLIENT_KEY);
+    }
+
+    /**
+     * The pairing connection is closed before the Mac is enrolled: its first session must not meet it, since the Mac
+     * refuses a second key while a connection is welcomed.
+     */
+    @Test
+    void thePairingConnectionIsClosedBeforeTheMacIsEnrolled() {
+        List<Integer> openWhenEnrolled = new CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            await().atMost(Duration.ofSeconds(5)).until(() -> mac.openConnections() == 0);
+            openWhenEnrolled.add(mac.openConnections());
+            return new Device("mac-127-0-0-1", call.getArgument(1), call.getArgument(2), call.getArgument(0),
+                    Map.of("mac", Map.of()), Instant.now());
+        }).when(enrollment).attach(any(), any(), any(), any(), any());
+
+        PromptPairingResult result = pairing().pair("127.0.0.1", "Living Room Mac");
+
+        assertThat(result).isInstanceOf(PromptPairingResult.Paired.class);
+        assertThat(openWhenEnrolled).containsExactly(0);
     }
 
     @Test

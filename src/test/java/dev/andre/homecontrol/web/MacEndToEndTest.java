@@ -334,12 +334,26 @@ class MacEndToEndTest {
         assertThat(registry.findById(id).orElseThrow().adapterSettings("mac")).isEqualTo(settings);
         awaitStatus(id, DeviceStatus.CONNECTED);
 
-        // 10. Forgetting removes the device and its client key.
+        // 10. Pairing again while connected closes the old session's connection. The Mac refuses a paired hello while
+        // another connection is welcomed, so an old connection left open would keep the new session out for good;
+        // one that closes a moment late only costs a retry.
+        MAC.refuseWhileWelcomed(true);
+        try {
+            int hellos = MAC.hellos();
+            assertThat(pairedId(post("/setup/prompt-pair", PAIR_FORM))).isEqualTo(id);
+            await().atMost(Duration.ofSeconds(10)).until(() -> MAC.hellos() >= hellos + 2
+                    && devices.state(id).status() == DeviceStatus.CONNECTED && MAC.openConnections() == 1);
+        } finally {
+            MAC.refuseWhileWelcomed(false);
+        }
+
+        // 11. Forgetting removes the device and its client key, and closes its connection.
         HttpResponse<String> forgotten = post("/setup/forget", "id=" + encode(id));
         assertThat(forgotten.statusCode()).isBetween(300, 399);
         assertThat(registry.findById(id)).isEmpty();
         assertThat(devices.states()).doesNotContainKey(id);
         assertThat(deviceSecrets.deviceSecret(secret)).isEmpty();
+        await().atMost(Duration.ofSeconds(10)).until(() -> MAC.openConnections() == 0);
     }
 
     /**

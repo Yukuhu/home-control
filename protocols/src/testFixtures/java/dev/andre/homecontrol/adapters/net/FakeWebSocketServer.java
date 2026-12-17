@@ -3,6 +3,7 @@ package dev.andre.homecontrol.adapters.net;
 import dev.andre.homecontrol.testsupport.TestTls;
 
 import javax.net.ServerSocketFactory;
+import javax.net.ssl.SSLContext;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -89,6 +90,11 @@ public final class FakeWebSocketServer implements AutoCloseable {
             sendFrame(0x8, new byte[]{0x03, (byte) 0xE8});
         }
 
+        /** False once either side closed it: a client's close is seen once its close frame or end of stream is read. */
+        public boolean isOpen() {
+            return !socket.isClosed();
+        }
+
         public void close() {
             try {
                 socket.close();
@@ -127,7 +133,12 @@ public final class FakeWebSocketServer implements AutoCloseable {
 
     /** As {@link #tls(Handler)}, presenting a self-signed certificate for {@code CN=<commonName>}. */
     public static FakeWebSocketServer tls(Handler handler, String commonName) throws IOException {
-        return new FakeWebSocketServer(TestTls.serverContext(commonName).getServerSocketFactory(), handler, true);
+        return tls(handler, TestTls.serverContext(commonName));
+    }
+
+    /** As {@link #tls(Handler)}, presenting the certificate of that context. */
+    public static FakeWebSocketServer tls(Handler handler, SSLContext context) throws IOException {
+        return new FakeWebSocketServer(context.getServerSocketFactory(), handler, true);
     }
 
     private FakeWebSocketServer(ServerSocketFactory factory, Handler handler, boolean tls) throws IOException {
@@ -148,6 +159,11 @@ public final class FakeWebSocketServer implements AutoCloseable {
     /** Completed WebSocket handshakes so far. */
     public int connections() {
         return handshakes.get();
+    }
+
+    /** Connections that are open now: one the client closed is gone once its close handshake is done. */
+    public int openConnections() {
+        return open.size();
     }
 
     /** A TV that is switched off: open connections drop, new ones are closed before the handshake. */

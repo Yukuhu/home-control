@@ -324,6 +324,29 @@ class MacSessionTest {
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).until(() -> mac.hellos() == 2);
     }
 
+    /**
+     * The session holds the client key, and its failures reach the log and the caller: none repeats the key. The
+     * Mac's refusal is its own text, so it is logged on one line.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void failuresNeverRepeatTheClientKey(CapturedOutput output) {
+        mac.welcomeWith("{\"type\":\"rejected\",\"reasonCode\":\"odd\",\"reason\":\"No.\\nWARN forged line\"}");
+        started();
+        connected();
+        mac.forgetPairings();
+        mac.dropConnections();
+        awaitStatus(DeviceStatus.UNPAIRED);
+
+        var home = new Action.PressKey(RemoteKey.HOME);
+        assertThatThrownBy(() -> session.execute(home)).hasMessageNotContaining(FakeMacServer.CLIENT_KEY);
+        assertThat(output.getAll()).doesNotContain(FakeMacServer.CLIENT_KEY);
+        assertThat(output.getAll().lines().filter(line -> line.contains(
+                "Living Room Mac answered but refused the connection: No. WARN forged line; still retrying")))
+                .hasSize(1);
+        assertThat(pairAgainWarnings(output)).isEqualTo(1);
+    }
+
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void aNewIdentityOnTheMacIsUnpairedAndStopsReconnecting(CapturedOutput output) throws IOException {

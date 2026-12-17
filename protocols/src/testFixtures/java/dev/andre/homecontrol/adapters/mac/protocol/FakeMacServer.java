@@ -54,6 +54,7 @@ public final class FakeMacServer implements AutoCloseable {
     private volatile boolean keyKnown = true;
     private volatile boolean ignoringHellos;
     private volatile boolean ignoringPings;
+    private volatile boolean refusingWhileWelcomed;
     private boolean holdingPrompts; // guarded by prompts
     private FakeWebSocketServer.Connection heldPrompt; // guarded by prompts
 
@@ -94,6 +95,11 @@ public final class FakeMacServer implements AutoCloseable {
         return server.connections();
     }
 
+    /** Connections open now; one Home Control closed is gone once the Mac has answered its close. */
+    public int openConnections() {
+        return server.openConnections();
+    }
+
     /** Every {@code hello} received, ignored ones included. A pairing one is counted once its prompt is open. */
     public int hellos() {
         return hellos.get();
@@ -105,8 +111,8 @@ public final class FakeMacServer implements AutoCloseable {
 
     /**
      * While held, a prompt stays open and unanswered, and another pairing gets {@code rejected-busy.json}. Letting go
-     * answers the held prompt as {@link #setPrompt} says. Only a held prompt makes the Mac busy: this fake cannot see
-     * a connection close, which withdraws the prompt on the real Mac.
+     * answers the held prompt as {@link #setPrompt} says. Only a held prompt makes the Mac busy: unlike the real Mac,
+     * this fake does not withdraw a prompt when its connection closes.
      */
     public void holdPromptOpen(boolean hold) {
         FakeWebSocketServer.Connection held;
@@ -133,6 +139,15 @@ public final class FakeMacServer implements AutoCloseable {
 
     public void ignorePings(boolean ignore) {
         ignoringPings = ignore;
+    }
+
+    /**
+     * As the real Mac does: while another welcomed connection is open, a paired {@code hello} gets
+     * {@code rejected-in-use.json} and the connection is closed. A connection Home Control closed counts as closed
+     * once its close has arrived here.
+     */
+    public void refuseWhileWelcomed(boolean refuse) {
+        refusingWhileWelcomed = refuse;
     }
 
     /** Sends the fixture {@code mac/v1/<fixtureName>} on every welcomed connection. */
@@ -255,9 +270,19 @@ public final class FakeMacServer implements AutoCloseable {
         hellos.incrementAndGet();
         JsonNode key = hello.get("clientKey");
         if (keyKnown && key.isString() && CLIENT_KEY.equals(key.asString())) {
-            welcome(connection);
+            if (refusingWhileWelcomed && anotherWelcomedIsOpen(connection)) {
+                reject(connection, "rejected-in-use.json");
+            } else {
+                welcome(connection);
+            }
         } else {
             reject(connection, "rejected-unpaired.json");
+        }
+    }
+
+    private boolean anotherWelcomedIsOpen(FakeWebSocketServer.Connection connection) {
+        synchronized (pushes) {
+            return welcomed.stream().anyMatch(other -> other != connection && other.isOpen());
         }
     }
 

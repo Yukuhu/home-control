@@ -406,6 +406,104 @@ class MacConnectionTest {
         assertThatThrownBy(() -> connection.hello(PAIRED)).isExactlyInstanceOf(MacProtocolException.class);
     }
 
+    /** A connection without a socket: the test plays the frames, and no thread races the request it starts. */
+    private MacConnection unopened() {
+        return new MacConnection(new MacOptions(0, TIMEOUT, TIMEOUT), listener);
+    }
+
+    private static String pong(long id) {
+        return "{\"type\":\"pong\",\"id\":" + id + "}";
+    }
+
+    /** Both are queued before the request reads: the rejection comes first, and only then the close. */
+    @Test
+    void anAnswerReceivedBeforeTheCloseStillReachesTheRequest() throws IOException {
+        MacConnection connection = unopened();
+        connection.expecting = true;
+        connection.received(fixture("rejected-in-use.json"));
+        connection.closedByTheMac("bye");
+
+        assertThat(connection.next(TIMEOUT, _ -> false))
+                .isEqualTo(new MacInbound.Rejected("inUse", "Another Home Control is connected to this Mac"));
+        assertThatThrownBy(() -> connection.next(TIMEOUT, _ -> false))
+                .isInstanceOf(IOException.class)
+                .hasMessage("The Mac closed the connection: bye");
+        assertThat(closes).containsExactly("bye");
+    }
+
+    /** Only the first end is queued, so a request reads one; and every later send fails with its reason. */
+    @Test
+    void theConnectionEndsOnce() throws IOException {
+        MacConnection connection = unopened();
+        connection.closedByTheMac("bye");
+        connection.close();
+
+        assertThatThrownBy(() -> connection.next(TIMEOUT, _ -> false)).hasMessage("The Mac closed the connection: bye");
+        assertThat(connection.next(Duration.ofMillis(50), _ -> false)).isNull();
+        assertThatThrownBy(connection::ping).isInstanceOf(IOException.class)
+                .hasMessage("The Mac closed the connection: bye");
+    }
+
+    /** An answer that arrives while no request waits is dropped, so a Mac cannot fill memory between pings. */
+    @Test
+    void anAnswerNoRequestWaitsForIsDropped() throws IOException {
+        MacConnection connection = unopened();
+        connection.received(pong(1));
+        connection.received(fixture("rejected-in-use.json"));
+
+        connection.expecting = true;
+        assertThat(connection.next(Duration.ofMillis(50), _ -> false)).isNull();
+    }
+
+    /** While a request waits, the Mac can queue a few answers and no more; the end of the connection still fits. */
+    @Test
+    void aRequestKeepsAFewAnswersAndTheEnd() throws IOException {
+        MacConnection connection = unopened();
+        connection.expecting = true;
+        for (long id = 1; id <= MacConnection.MAX_ANSWERS + 3; id++) {
+            connection.received(pong(id));
+        }
+        connection.closedByTheMac("bye");
+
+        for (long id = 1; id <= MacConnection.MAX_ANSWERS; id++) {
+            assertThat(connection.next(TIMEOUT, _ -> false)).isEqualTo(new MacInbound.Pong(id));
+        }
+        assertThatThrownBy(() -> connection.next(TIMEOUT, _ -> false)).hasMessage("The Mac closed the connection: bye");
+    }
+
+    /** Over the network: pongs nobody asked for, however many, do not keep the next ping from its own. */
+    @Test
+    void pongsNobodyAskedForDoNotDisturbTheNextPing() throws IOException {
+        MacConnection connection = open();
+        connection.hello(PAIRED);
+        await().until(() -> states.size() == 1);
+
+        for (int i = 0; i < MacConnection.MAX_ANSWERS * 2; i++) {
+            mac.pushRaw(pong(1000 + i));
+        }
+        mac.pushState("state-full.json");
+        await().until(() -> states.size() == 2);
+
+        connection.ping();
+    }
+
+    /** The Mac's own words reach logs and messages on one line, and cut short. */
+    @Test
+    void aRefusalIsOneLineAndShort() {
+        assertThat(MacConnection.refusal(new MacInbound.Rejected("odd", "Line one\r\nERROR forged\u202Eline\u2028end\t")))
+                .isEqualTo("Line one  ERROR forged line end");
+        assertThat(MacConnection.refusal(new MacInbound.Rejected("odd\ncode", " \n ")))
+                .isEqualTo("The Mac refused (odd code)");
+        assertThat(MacConnection.refusal(new MacInbound.Rejected(null, null))).isEqualTo("The Mac refused without a reason");
+
+        String cut = MacConnection.refusal(new MacInbound.Rejected("odd", "x".repeat(1000)));
+        assertThat(cut).hasSize(MacConnection.MAX_REFUSAL_CHARS).endsWith("x…");
+        // A cut never splits a character outside the Basic Multilingual Plane.
+        String emoji = MacConnection.refusal(new MacInbound.Rejected("odd",
+                "x".repeat(MacConnection.MAX_REFUSAL_CHARS - 2) + "\uD83D\uDE00".repeat(10)));
+        assertThat(emoji).hasSize(MacConnection.MAX_REFUSAL_CHARS - 1).endsWith("x…");
+    }
+
     @Test
     void helloNeedsAKeyAndPairingMustNotSendOne() throws IOException {
         MacConnection connection = open();

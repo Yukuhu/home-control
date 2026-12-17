@@ -87,6 +87,16 @@ public final class PairingKeys {
     }
 
     /**
+     * Removes the key stored under {@code keyRef} when none of the {@code registered} devices names it: a pairing that
+     * stored its key under a new reference and then failed to enroll the device leaves nothing behind.
+     */
+    public void discardUnused(String keyRef, List<Device> registered) {
+        if (registered.stream().noneMatch(device -> keyRef.equals(referenceOf(device)))) {
+            secrets.removeDeviceSecrets(List.of(secretName.apply(keyRef)));
+        }
+    }
+
+    /**
      * Removes the key of a device that is being forgotten, unless another of the {@code registered} devices still
      * names it: a re-pair can attach the adapter to another entry at the same address, which then shares the
      * reference.
