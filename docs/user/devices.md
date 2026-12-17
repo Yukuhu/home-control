@@ -201,11 +201,11 @@ Control logs one WARN about it. Once the Mac is signed in, **Jellyfin apps** sho
 and OK on a Jellyfin tile plays it in Jellyfin on the Mac. Only that linked app counts: another Jellyfin app on the
 Mac, such as a browser tab signed in as Home Control's user, is not played to in its place. When Jellyfin is not open
 on the Mac, Home Control opens it, wakes the Mac's display if needed, and then plays, unless the address is one the Mac
-cannot open: then a Jellyfin tile plays only while Jellyfin is already open there, and any Jellyfin app that Jellyfin
-lists at the Mac's address or under its name counts. A Mac that is not signed in yet shows its code on the TV and
-signs in first. If Jellyfin is not ready within 12 seconds, the TV says so and Jellyfin stays open, so OK now goes to
-Jellyfin: to play, go back to the home screen with Home and press OK on the tile again. What this lets a Mac do in
-Jellyfin is in [Security](security.md#a-paired-mac-and-jellyfin).
+cannot open: then a Jellyfin tile plays only while Jellyfin is already open there, in the linked app or, while the Mac
+has no link, in any Jellyfin app that Jellyfin lists at the Mac's address or under its name. A Mac that is not signed
+in yet shows its code on the TV and signs in first. If Jellyfin is not ready within 12 seconds, the TV says so and
+Jellyfin stays open, so OK now goes to Jellyfin: to play, go back to the home screen with Home and press OK on the tile
+again. What this lets a Mac do in Jellyfin is in [Security](security.md#a-paired-mac-and-jellyfin).
 
 Not yet: volume.
 
