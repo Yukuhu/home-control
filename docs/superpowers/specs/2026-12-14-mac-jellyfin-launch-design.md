@@ -2,8 +2,8 @@
 
 **Status:** design, approved by the owner on 2026-12-14; built on the local branch `feat/mac-jellyfin-launch` from
 [its plan](../plans/2026-12-14-mac-jellyfin-launch.md) on 2026-12-14, tested against fakes on both sides and, the
-same day, in a run against `mmc-sim` and a real Jellyfin 12.4 server ([what it showed](#the-run-2026-12-14)). Not
-pushed until the owner says so (a `feat:` on `main` releases to every Home Control user).
+same day, in a run against `mmc-sim` and a real Jellyfin 12.4 server ([what it showed](#the-run-2026-12-14)). Merged
+on 2026-12-17 as pull request 295 and released in v0.24.0 the same day.
 
 The second half of [the Mac's Jellyfin](2026-12-13-mac-jellyfin-design.md), whose "Out of scope" names it, and Home
 Control's side of the Mac Media Center design §12.2 ("If no session is open") and §14.5 (in the
@@ -387,9 +387,9 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
 
 ## Out of scope, and left as it is
 
-- **The Mac Media Center repository's documents.** Since 2026-12-14 its `main` says that Home Control signs the Mac in
-  and plays to it, and that the launch recipe is "still to come". They say this change is still to come, and are
-  brought up to date there once it is merged.
+- **The Mac Media Center repository's documents.** From 2026-12-14 its `main` said that Home Control signs the Mac in
+  and plays to it, and that the launch recipe was "still to come". They were brought up to date there on 2026-12-17
+  (its pull request 52), with the three points below that this change leaves.
 - **A Jellyfin page that is loaded but dead** (found while planning, 2026-12-14). A page that failed to load, for
   example because the server was down when the Mac loaded it, or whose jellyfin-web lost its connection and does not
   find it again by itself, is brought to the front as it is (fact 9). No session opens, Home Control answers that

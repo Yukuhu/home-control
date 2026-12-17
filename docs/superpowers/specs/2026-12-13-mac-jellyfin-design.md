@@ -2,8 +2,8 @@
 
 **Status:** design, approved by the owner on 2026-12-13; built on the local branch `feat/mac-jellyfin` from
 [its plan](../plans/2026-12-13-mac-jellyfin.md), tested against fakes on both sides and, on 2026-12-14, in a run
-against `mmc-sim` and a real Jellyfin 12.4 server ([what it showed](#the-run-2026-12-14)); not pushed until the owner
-says so (a `feat:` on `main` releases to every Home Control user).
+against `mmc-sim` and a real Jellyfin 12.4 server ([what it showed](#the-run-2026-12-14)); merged on 2026-12-14 as
+pull request 294 and released in v0.24.0 on 2026-12-17.
 Home Control's side of the Mac Media Center design §12.1, §14.5 and §14.9 (in the
 [Mac Media Center repository](https://github.com/Yukuhu/Mac-Media-Center), `docs/superpowers/specs/
 2026-12-06-mac-media-center-design.md`), whose Mac side is built: `2026-12-10-jellyfin-design.md`,
@@ -367,9 +367,9 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
 - Rows of a Jellyfin that is newly connected in Setup reach an already connected Mac only when the rail cache next
   reconciles (its timer, or a dashboard request). That is how `feed.v1` already behaves, and this change leaves it.
 - The `WEB_PAGES` capability and the Mac-only service links (design §14.8); volume through another device (§14.6).
-- The Mac Media Center repository's own documents: they still say Home Control's side is missing, and its protocol
-  README says `jellyfinClient` comes "after every welcome" where the Mac's code waits for a `jellyfin`. They are
-  brought up to date there once this is merged.
+- The Mac Media Center repository's own documents: they said Home Control's side is missing, and its protocol
+  README said `jellyfinClient` comes "after every welcome" where the Mac's code waits for a `jellyfin`. They were
+  brought up to date there on 2026-12-14 (its pull request 46).
 
 ## Documents that change with it
 
