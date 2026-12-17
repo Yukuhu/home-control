@@ -1,7 +1,7 @@
 # Automatic Dependency Checksums Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
-> Steps use checkbox (`- [x]`) syntax for tracking. Implementation is complete locally; review and live rollout are being tracked below.
+> Steps use checkbox (`- [x]`) syntax for tracking. Implemented, and rolled out on 2026-10-04 on #191; see "Rollout evidence" below.
 
 **Goal:** CI verifies and commits missing dependency checksums to the existing Dependabot PR, then automatically
 runs all normal checks on the committed update.
@@ -185,10 +185,10 @@ Node test suites. Python is CI tooling, not an application dependency.
   chat, logs, and the repository. Select and verify the full token-action commit SHA before enabling the job.
   If GitHub requires an owner interaction, prepare the exact setup and report that requirement; never silently
   substitute a broad personal token or a manual-per-PR process.
-- [ ] **Deploy the workflow and base helpers together.** Once available on `main`, update the existing #191 branch
+- [x] **Deploy the workflow and base helpers together.** Once available on `main`, update the existing #191 branch
   with the new base using `gh pr update-branch 191`, after checking its current head. Do not create a replacement
   dependency PR, post a command comment, or rerun only the old workflow revision.
-- [ ] **Observe the live result on #191.** Confirm exactly one generated metadata commit, the same branch/PR,
+- [x] **Observe the live result on #191.** Confirm exactly one generated metadata commit, the same branch/PR,
   no additional write credential in preparation logs, and an automatically triggered PR CI run on the new head.
   Confirm strict verification, build/tests, browser checks, and `CI passed` complete successfully. A failure
   elsewhere is investigated and reported, not hidden by the checksum update.
@@ -211,3 +211,14 @@ receive an unattended strict CI run, and a repeat check must make no further com
 - App variable/secrets and installation permissions were configured and authenticated before implementation.
 - Final independent review: no blocking findings; live rollout remains outstanding.
 - Real #191 strict-resolution replay: passed with the independently verified five-artifact update.
+
+## Rollout evidence (recorded 2026-12-17)
+
+- #191 was brought up to date with `main` (c398be00) and received exactly one generated metadata commit, 3eb3e415 by
+  `yukuhu-home-control-checksums[bot]`, on the same branch. CI ran on that head by itself
+  (https://github.com/Yukuhu/home-control/actions/runs/37207070809): "Verify dependency checksums" and "CI passed"
+  succeeded, and "Update dependency checksums" was skipped, so the strict run on the generated head committed nothing
+  more. #191 was merged on 2026-10-04.
+- Not recorded: a separate rerun of the checksum job on that head, which the last step asks for. The step stays open.
+- The bot has committed metadata to Dependabot's updates since, which reached `main` as f76f30d3 and eb079b6d
+  (2026-11-28) and later. ADR 0008 is Accepted.

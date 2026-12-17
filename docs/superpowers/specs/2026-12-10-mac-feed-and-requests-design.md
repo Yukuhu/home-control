@@ -1,7 +1,7 @@
 # The Mac's rows and requests: `feed.v1` and `requests.v1` in Home Control
 
-**Status:** built on a branch, as described here, for the owner to review; not pushed until the owner says so (a
-`feat:` on `main` releases to every Home Control user). Home Control's side of the Mac Media Center design §13 and §14.2–14.4 (in the
+**Status:** built as described here; merged on 2026-12-10 as pull request 289 and released in v0.23.0. Home
+Control's side of the Mac Media Center design §13 and §14.2–14.4 (in the
 [Mac Media Center repository](https://github.com/Yukuhu/Mac-Media-Center), `docs/superpowers/specs/
 2026-12-06-mac-media-center-design.md`), whose Mac side is built: `docs/superpowers/specs/2026-12-10-home-feed-design.md`
 and `2026-12-10-home-feed-part-2-design.md` there. Everything marked **[designer's call]** may still be changed.
