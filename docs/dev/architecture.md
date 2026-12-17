@@ -129,7 +129,7 @@ The roadmap's measures, updated by each workstream that moves them.
 | `JsonMapper` builders | 20 | 5 (`config.Json` and four adapter mappers) |
 | Summed test-class time | 495 s (one JVM) | 320 s (one JVM), 569 s (four JVMs) |
 | `test` task wall time | not measured | 3 min 27 s (four JVMs, 4 CPUs) |
-| Spring context starts per test run | 67 (one JVM) | 22 (four JVMs: 7, 7, 5, 3) |
+| Spring context starts per test run | 67 (one JVM) | 27 (four JVMs: 9, 7, 6, 5) |
 | CI "Build and test" job time | about 9 min | 3 min 45 s |
 | Wall-clock upper-bound assertions | 9 | 1 |
 | Copies of `MutableClock` | 5, one of them nested in `SsdpDiscoveryTest` | 1 |
