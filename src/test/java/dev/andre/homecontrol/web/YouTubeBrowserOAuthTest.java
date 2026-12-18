@@ -173,5 +173,7 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         assertThat(secrets.secret(YouTubeSettings.REFRESH_TOKEN)).isEmpty();
         assertThat(GOOGLE.count("/oauth/token")).isEqualTo(count);
         assertThat(GOOGLE.count("/oauth/revoke")).isEqualTo(1);
+        // The disconnect dropped the account's rail itself, without a dashboard read.
+        assertThat(youTubeRails()).isEmpty();
     }
 }

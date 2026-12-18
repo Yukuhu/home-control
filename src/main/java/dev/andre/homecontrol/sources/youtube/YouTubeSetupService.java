@@ -17,6 +17,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -56,6 +57,7 @@ public class YouTubeSetupService {
     private final ObjectProvider<YouTubeContentSource> source;
     private final ObjectProvider<YouTubePlaylists> playlists;
     private final ObjectProvider<DeviceQueries> devices;
+    private final List<Runnable> disconnectListeners = new CopyOnWriteArrayList<>();
 
     // Eleven distinct collaborators, four resolved lazily (the account and content source beans depend on this one).
     @SuppressWarnings("java:S107")
@@ -79,6 +81,14 @@ public class YouTubeSetupService {
 
     public YouTubeSettings settings() {
         return YouTubeSettings.read(sourceSettings);
+    }
+
+    /**
+     * Runs {@code listener} after every disconnect, once the account is forgotten here and before Google is asked to
+     * revoke it. A listener that fails is logged and keeps neither the others nor the revoke from running.
+     */
+    public void onDisconnected(Runnable listener) {
+        disconnectListeners.add(listener);
     }
 
     /**
@@ -291,6 +301,13 @@ public class YouTubeSetupService {
         YouTubeContentSource contentSource = source.getIfAvailable();
         if (contentSource != null) {
             contentSource.forgetAccount();
+        }
+        for (Runnable listener : disconnectListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException e) {
+                log.warn("YouTube post-disconnect step failed: {}", e.getMessage());
+            }
         }
         refreshToken.ifPresent(token -> {
             try {

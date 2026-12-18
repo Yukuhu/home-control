@@ -45,6 +45,19 @@ class YouTubeConfigurationTest {
     }
 
     @Test
+    void aDisconnectHasTheRailCacheDropTheAccountsRails() throws Exception {
+        YouTubeSetupService setup = mock(YouTubeSetupService.class);
+        RailCache rails = mock(RailCache.class);
+        new YouTubeConfiguration().youTubeDisconnectHook(setup, rails).run(new DefaultApplicationArguments());
+        ArgumentCaptor<Runnable> hook = ArgumentCaptor.forClass(Runnable.class);
+        verify(setup).onDisconnected(hook.capture());
+
+        hook.getValue().run();
+
+        verify(rails).accountChanged(YouTubeSettings.SOURCE_ID);
+    }
+
+    @Test
     void aForgottenDeviceIsLetGoAndASettingsFileThatCannotBeWrittenFailsNothingElse() {
         YouTubeSetupService setup = mock(YouTubeSetupService.class);
         doThrow(new StorageException("sources.json is read-only")).when(setup).forgetDevice("cast-10-0-0-9");
