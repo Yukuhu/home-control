@@ -35,6 +35,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -193,7 +199,7 @@ class YouTubeSetupServiceTest {
     void disconnectRevokesRemovesAndKeepsLounge() {
         YouTubeSettings original = new YouTubeSettings(Instant.parse("2026-09-16T10:00:00Z"), "chan-1", "Andre",
                 true, Map.of("PLa", "Music"), Set.of("living-room"), "remote-1");
-        service.save(original);
+        service.update(current -> original);
         given(secrets.secret(YouTubeSettings.REFRESH_TOKEN)).willReturn(Optional.of("rt"));
 
         service.disconnect();
@@ -306,6 +312,49 @@ class YouTubeSetupServiceTest {
     }
 
     @Test
+    void aDisconnectThatStartsAfterAChannelLookupFoundTheAccountConnectedClearsWhatTheLookupSaves()
+            throws InterruptedException {
+        AtomicBoolean refreshToken = new AtomicBoolean(true);
+        given(tokens.hasClient()).willReturn(true);
+        doAnswer(invocation -> {
+            refreshToken.set(false);
+            return null;
+        }).when(login).removeSecrets(any());
+        AtomicReference<Thread> disconnecting = new AtomicReference<>();
+        given(tokens.hasRefreshToken()).willAnswer(invocation -> {
+            boolean present = refreshToken.get();
+            if (disconnecting.get() == null) {
+                // The disconnect starts once the lookup has found the account connected, before the lookup writes.
+                disconnecting.set(InterleavedSourceSettings.interleave(service::disconnect));
+            }
+            return present;
+        });
+
+        assertThat(service.saveIfConnected(current -> current.withConnection(Instant.parse("2026-09-16T10:00:00Z"),
+                "chan-1", "Andre"))).isTrue();
+        InterleavedSourceSettings.await(disconnecting.get());
+
+        assertThat(service.settings().channelId()).isNull();
+    }
+
+    @Test
+    void aChannelLookupThatEndsJustBeforeADisconnectRemovesTheTokensKeepsNothing() {
+        AtomicBoolean refreshToken = new AtomicBoolean(true);
+        given(tokens.hasClient()).willReturn(true);
+        given(tokens.hasRefreshToken()).willAnswer(invocation -> refreshToken.get());
+        doAnswer(invocation -> {
+            assertThat(service.saveIfConnected(current -> current.withConnection(
+                    Instant.parse("2026-09-16T10:00:00Z"), "chan-1", "Andre"))).isTrue();
+            refreshToken.set(false);
+            return null;
+        }).when(login).removeSecrets(any());
+
+        service.disconnect();
+
+        assertThat(service.settings().channelId()).isNull();
+    }
+
+    @Test
     void choosePlaylistsStoresLoadedTitles() {
         YouTubePlaylists p = mock(YouTubePlaylists.class);
         given(playlists.getIfAvailable()).willReturn(p);
@@ -361,6 +410,69 @@ class YouTubeSetupServiceTest {
     }
 
     @Test
+    void forgettingADeviceSwitchesItsYouTubeCastOffAndKeepsTheRest() {
+        YouTubeSettings original = new YouTubeSettings(Instant.parse("2026-09-16T10:00:00Z"), "chan-1", "Andre",
+                true, Map.of("PLa", "Music"), Set.of("cast-10-0-0-9", "kitchen"), "remote-1");
+        service.update(current -> original);
+
+        service.forgetDevice("cast-10-0-0-9");
+        service.forgetDevice("never-on");
+
+        assertThat(service.settings()).isEqualTo(original.withLoungeDevice("cast-10-0-0-9", false));
+        assertThat(service.settings().loungeDevices()).containsExactly("kitchen");
+    }
+
+    @Test
+    void forgettingADeviceWhoseYouTubeCastIsOffWritesNothing() {
+        service.forgetDevice("never-on");
+
+        assertThat(tempDir.resolve("sources.json")).doesNotExist();
+    }
+
+    @Test
+    void aSwitchChangedWhileADeviceIsForgottenDoesNotWriteBackItsSwitch() throws InterruptedException {
+        InterleavedSourceSettings interleaved = new InterleavedSourceSettings(tempDir.resolve("interleaved.json"));
+        YouTubeSetupService racing = new YouTubeSetupService(secrets, login, interleaved, oauth, tokens, authorization,
+                account, ledger, source, playlists, devices);
+        DeviceQueries registered = mock(DeviceQueries.class);
+        given(devices.getIfAvailable()).willReturn(registered);
+        given(registered.device("kitchen")).willReturn(Optional.of(new Device("kitchen", "Kitchen", DeviceKind.CAST,
+                "10.0.0.9", Map.of("cast", Map.of()), Instant.now())));
+        given(registered.capabilities("kitchen")).willReturn(EnumSet.of(Capability.CAST_RECEIVER));
+        racing.update(current -> current.withLoungeDevice("cast-10-0-0-5", true));
+
+        interleaved.afterNextRead(() -> racing.forgetDevice("cast-10-0-0-5"));
+        racing.setLounge("kitchen", true);
+        interleaved.awaitOther();
+
+        assertThat(racing.settings().loungeDevices()).containsExactly("kitchen");
+    }
+
+    @Test
+    void aForgetDoesNotWaitForADisconnectThatWaitsForGoogle() throws Exception {
+        service.update(current -> current.withLoungeDevice("cast-10-0-0-5", true));
+        given(secrets.secret(YouTubeSettings.REFRESH_TOKEN)).willReturn(Optional.of("rt"));
+        CountDownLatch revoking = new CountDownLatch(1);
+        CountDownLatch googleAnswers = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            revoking.countDown();
+            googleAnswers.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(oauth).revoke("rt");
+        CompletableFuture<Void> disconnecting = CompletableFuture.runAsync(service::disconnect);
+        assertThat(revoking.await(5, TimeUnit.SECONDS)).isTrue();
+
+        try {
+            CompletableFuture.runAsync(() -> service.forgetDevice("cast-10-0-0-5")).get(2, TimeUnit.SECONDS);
+        } finally {
+            googleAnswers.countDown();
+        }
+
+        disconnecting.get(5, TimeUnit.SECONDS);
+        assertThat(service.settings().loungeDevices()).isEmpty();
+    }
+
+    @Test
     void loungeSwitchNeedsACastDevice() {
         DeviceQueries registered = mock(DeviceQueries.class);
         given(devices.getIfAvailable()).willReturn(registered);
@@ -384,7 +496,7 @@ class YouTubeSetupServiceTest {
                 .hasMessage("No device with id gone")
                 .extracting(e -> ((YouTubeException) e).kind()).isEqualTo(ContentSourceException.Kind.INVALID_INPUT);
 
-        service.save(service.settings().withLoungeDevice("gone", true));
+        service.update(current -> current.withLoungeDevice("gone", true));
         assertThat(service.setLounge("gone", false)).isEqualTo("gone");
         assertThat(service.settings().loungeDevices()).containsExactly("kitchen");
 
@@ -444,7 +556,7 @@ class YouTubeSetupServiceTest {
 
     @Test
     void choosingNoPlaylistsClearsThemAndAnyChoiceNeedsThemLoaded() {
-        service.save(service.settings().withPlaylists(Map.of("PLa", "Music")));
+        service.update(current -> current.withPlaylists(Map.of("PLa", "Music")));
 
         service.choosePlaylists(null);
         assertThat(service.settings().playlists()).isEmpty();
@@ -464,7 +576,7 @@ class YouTubeSetupServiceTest {
 
         assertThatThrownBy(() -> service.setLounge("kitchen", true))
                 .as("no device list").hasMessage("No device with id kitchen");
-        service.save(service.settings().withLoungeDevice("kitchen", true));
+        service.update(current -> current.withLoungeDevice("kitchen", true));
         assertThat(service.setLounge("kitchen", false)).isEqualTo("kitchen");
         assertThat(service.settings().loungeDevices()).isEmpty();
     }

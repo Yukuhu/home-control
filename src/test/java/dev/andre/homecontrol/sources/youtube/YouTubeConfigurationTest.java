@@ -1,14 +1,18 @@
 package dev.andre.homecontrol.sources.youtube;
 
 import dev.andre.homecontrol.content.RailCache;
+import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.content.ContentSourceException;
+import dev.andre.homecontrol.storage.StorageException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.boot.DefaultApplicationArguments;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -38,5 +42,17 @@ class YouTubeConfigurationTest {
         order.verify(source).forgetAccount();
         order.verify(rails).accountChanged(YouTubeSettings.SOURCE_ID);
         order.verify(account).refreshChannel();
+    }
+
+    @Test
+    void aForgottenDeviceIsLetGoAndASettingsFileThatCannotBeWrittenFailsNothingElse() {
+        YouTubeSetupService setup = mock(YouTubeSetupService.class);
+        doThrow(new StorageException("sources.json is read-only")).when(setup).forgetDevice("cast-10-0-0-9");
+        YouTubeConfiguration.ForgottenDevices forgotten = new YouTubeConfiguration().youTubeForgottenDevices(setup);
+
+        assertThatCode(() -> forgotten.forgotten(new DeviceForgottenEvent("cast-10-0-0-9")))
+                .doesNotThrowAnyException();
+
+        verify(setup).forgetDevice("cast-10-0-0-9");
     }
 }

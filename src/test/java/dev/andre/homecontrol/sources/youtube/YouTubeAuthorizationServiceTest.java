@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.sources.youtube;
 
 import dev.andre.homecontrol.core.content.ContentSourceException;
+import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
 import dev.andre.homecontrol.testsupport.MutableClock;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.io.IOException;
 import java.net.URI;
@@ -260,6 +262,60 @@ class YouTubeAuthorizationServiceTest {
         assertThat(settings.connectedAt()).isEqualTo(clock.instant());
         assertThat(connectedCount.get()).isEqualTo(1);
         assertThat(authorization.pollOnce()).isFalse();
+    }
+
+    /** A sign-in on {@code interleaved}, with a setup service on the same settings, to forget a device meanwhile. */
+    private YouTubeAuthorizationService authorizationOn(InterleavedSourceSettings interleaved) {
+        return new YouTubeAuthorizationService(new GoogleOAuthClient(new YouTubeHttp(fake.properties()),
+                URI.create(fake.base() + "/oauth"), clock), secrets, tokens, interleaved, clock, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private YouTubeSetupService setupOn(InterleavedSourceSettings interleaved, YouTubeAuthorizationService granting) {
+        return new YouTubeSetupService(secrets, mock(LoginService.class), interleaved, mock(GoogleOAuthClient.class),
+                tokens, granting, mock(ObjectProvider.class), mock(QuotaLedger.class), mock(ObjectProvider.class),
+                mock(ObjectProvider.class), mock(ObjectProvider.class));
+    }
+
+    @Test
+    void aGrantKeepsADeviceForgottenWhileItSavesTheAccount() throws InterruptedException {
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
+        InterleavedSourceSettings interleaved = new InterleavedSourceSettings(tempDir.resolve("interleaved.json"));
+        YouTubeAuthorizationService granting = authorizationOn(interleaved);
+        YouTubeSetupService setup = setupOn(interleaved, granting);
+        setup.update(current -> current.withLoungeDevice("cast-10-0-0-5", true).withLoungeDevice("kitchen", true));
+        granting.start();
+        clock.advance(Duration.ofSeconds(5));
+
+        interleaved.afterNextRead(() -> setup.forgetDevice("cast-10-0-0-5"));
+        assertThat(granting.pollOnce()).isFalse();
+        interleaved.awaitOther();
+
+        assertThat(setup.settings().connectedAt()).isEqualTo(clock.instant());
+        assertThat(setup.settings().loungeDevices()).containsExactly("kitchen");
+    }
+
+    @Test
+    void aGrantKeepsADeviceForgottenWhileItRestoresTheRailChoices() throws InterruptedException {
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
+        InterleavedSourceSettings interleaved = new InterleavedSourceSettings(tempDir.resolve("interleaved.json"));
+        YouTubeAuthorizationService granting = authorizationOn(interleaved);
+        YouTubeSetupService setup = setupOn(interleaved, granting);
+        setup.update(current -> current.withConnection(Instant.parse("2026-09-01T10:00:00Z"), "chan-1", "Andre")
+                .withPlaylists(Map.of("PLa", "Music")).withLoungeDevice("cast-10-0-0-5", true));
+        // The channel lookup finds the same channel, so the grant restores the rail choices: a forget comes meanwhile.
+        granting.onConnected(() -> {
+            setup.update(current -> current.withConnection(current.connectedAt(), "chan-1", "Andre"));
+            interleaved.afterNextRead(() -> setup.forgetDevice("cast-10-0-0-5"));
+        });
+        granting.start();
+        clock.advance(Duration.ofSeconds(5));
+
+        assertThat(granting.pollOnce()).isFalse();
+        interleaved.awaitOther();
+
+        assertThat(setup.settings().playlists()).containsOnlyKeys("PLa");
+        assertThat(setup.settings().loungeDevices()).isEmpty();
     }
 
     @Test

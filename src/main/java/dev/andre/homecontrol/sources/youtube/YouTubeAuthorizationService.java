@@ -284,7 +284,11 @@ public class YouTubeAuthorizationService implements AutoCloseable {
 
     /**
      * Keeps the grant unless {@code expected} is no longer the current generation. The hook runs outside the monitor;
-     * the status says CONNECTED only after it, so the page that reloads on that shows the channel.
+     * the status says CONNECTED only after it, so the page that reloads on that shows the channel. Each read and write
+     * of the settings holds their lock, as {@link YouTubeSetupService#update} does, so YouTube Cast switches and the
+     * Lounge remote id saved meanwhile, such as a forgotten device's switch, are kept. Watch Later and playlists chosen
+     * during the channel lookup are not: when Google names the channel signed in before, its earlier choices replace
+     * them.
      */
     private void storeGrant(long expected, GoogleOAuthClient.AccessToken accessToken, String refreshToken) {
         YouTubeSettings previous;
@@ -296,9 +300,11 @@ public class YouTubeAuthorizationService implements AutoCloseable {
                 secrets.putSecrets(Map.of(YouTubeSettings.REFRESH_TOKEN, refreshToken));
                 tokens.reset();
                 tokens.prime(accessToken);
-                previous = YouTubeSettings.read(settings);
-                settings.put(YouTubeSettings.SOURCE_ID,
-                        previous.withoutAccount().withConnection(clock.instant(), null, null));
+                synchronized (settings) {
+                    previous = YouTubeSettings.read(settings);
+                    settings.put(YouTubeSettings.SOURCE_ID,
+                            previous.withoutAccount().withConnection(clock.instant(), null, null));
+                }
             } catch (RuntimeException e) {
                 log.warn("Could not keep the YouTube authorization: {}", e.getMessage());
                 finish(State.FAILED, "Home Control could not keep the authorization: " + e.getMessage());
@@ -312,10 +318,12 @@ public class YouTubeAuthorizationService implements AutoCloseable {
             if (generation != expected) {
                 return;
             }
-            YouTubeSettings resolved = YouTubeSettings.read(settings);
-            if (previous.channelId() != null && previous.channelId().equals(resolved.channelId())) {
-                settings.put(YouTubeSettings.SOURCE_ID,
-                        resolved.withPlaylists(previous.playlists()).withWatchLater(previous.watchLater()));
+            synchronized (settings) {
+                YouTubeSettings resolved = YouTubeSettings.read(settings);
+                if (previous.channelId() != null && previous.channelId().equals(resolved.channelId())) {
+                    settings.put(YouTubeSettings.SOURCE_ID,
+                            resolved.withPlaylists(previous.playlists()).withWatchLater(previous.watchLater()));
+                }
             }
             finish(State.CONNECTED, "YouTube connected");
         }

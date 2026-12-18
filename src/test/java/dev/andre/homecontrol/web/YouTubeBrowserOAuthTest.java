@@ -146,7 +146,7 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         assertThat(GOOGLE.count("/oauth/token")).isEqualTo(count);
 
         // Reconnecting the same account retains rail choices; choosing another clears them and outer snapshots.
-        setup.save(setup.settings().withPlaylists(Map.of("PLold", "Keep my playlist")).withWatchLater(true));
+        setup.update(current -> current.withPlaylists(Map.of("PLold", "Keep my playlist")).withWatchLater(true));
         GOOGLE.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
         get(browser, callback(start(), Map.of("code", "same-account-code")));
         assertThat(setup.settings().playlists()).containsEntry("PLold", "Keep my playlist");

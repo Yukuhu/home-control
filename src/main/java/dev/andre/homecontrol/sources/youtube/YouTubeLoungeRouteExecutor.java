@@ -62,15 +62,23 @@ public class YouTubeLoungeRouteExecutor implements RouteExecutor {
         }
     }
 
-    /** One id per server, so the TV lists Home Control as one remote however often it plays. */
+    /**
+     * One id per server, so the TV lists Home Control as one remote however often it plays. The first play saves it
+     * through {@link YouTubeSetupService#update}, so an id another play saved meanwhile is the one used, and a YouTube
+     * Cast switch changed meanwhile is kept.
+     */
     private String remoteId() {
         YouTubeSettings settings = setup.settings();
-        if (settings.loungeRemoteId() != null && !settings.loungeRemoteId().isBlank()) {
+        if (hasRemoteId(settings)) {
             return settings.loungeRemoteId();
         }
         String created = UUID.randomUUID().toString();
-        setup.save(settings.withLoungeRemoteId(created));
-        return created;
+        return setup.update(current -> hasRemoteId(current) ? current : current.withLoungeRemoteId(created))
+                .loungeRemoteId();
+    }
+
+    private static boolean hasRemoteId(YouTubeSettings settings) {
+        return settings.loungeRemoteId() != null && !settings.loungeRemoteId().isBlank();
     }
 
     private static ActionFailedException failed(Device device, String reason) {

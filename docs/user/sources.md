@@ -405,10 +405,13 @@ with that video — the same route as any other app link. Cast-only devices (a p
 or the Cast side of a merged device) cannot open app links, so for them Home Control offers
 **YouTube Cast**, a **best-effort** route through YouTube's unofficial "Lounge" remote-control
 interface (the one phones use to cast). It is **off by default for every device** — switch it on
-per device under **YouTube Cast (best effort)** on the setup page. Google does not document this
-interface and can change or break it without notice; when it fails, the play sheet reports why
-and never retries automatically. It never replaces the app route: a device that can open the
-YouTube app always tries that first.
+per device under **YouTube Cast (best effort)** on the setup page. Forgetting a device on **Setup**
+switches it off, so a device added again at the same address starts with it off. A device
+forgotten while the YouTube module is switched off, or with v0.24.1 or earlier, keeps it: once
+the device is added again, its switch shows on, and switching it off there removes it. Google
+does not document this interface and can change or break it without notice; when it fails, the
+play sheet reports why and never retries automatically. It never replaces the app route: a device
+that can open the YouTube app always tries that first.
 
 ## Sport and DAZN
 

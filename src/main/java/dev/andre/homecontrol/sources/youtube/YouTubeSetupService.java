@@ -20,7 +20,11 @@ import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
-/** Connects, checks and disconnects the Google account; the only writer of YouTube's settings and secrets. */
+/**
+ * Connects, checks and disconnects the Google account. Every change of YouTube's settings goes through
+ * {@link #update}, but a new grant's: {@link YouTubeAuthorizationService} saves that, and the grant's refresh token,
+ * under the same lock.
+ */
 public class YouTubeSetupService {
 
     private static final Logger log = LoggerFactory.getLogger(YouTubeSetupService.class);
@@ -78,21 +82,36 @@ public class YouTubeSetupService {
     }
 
     /**
-     * Applies {@code change} to the settings while the account is still connected; true when it did. Under the lock
-     * disconnect takes, so a lookup that ends during a disconnect cannot write its account back.
+     * Applies {@code change} to the stored settings and saves the result, unless it changes nothing; returns the
+     * settings as stored then. Every change of YouTube's settings is made this way, or under the same lock, the
+     * settings file's own, which a new grant's write also takes ({@link YouTubeAuthorizationService}). So no change
+     * writes back what another has just changed, such as a forgotten device's YouTube Cast switch. Nothing that calls
+     * Google is done under it.
      */
-    public boolean saveIfConnected(UnaryOperator<YouTubeSettings> change) {
-        synchronized (changes) {
-            if (!connected()) {
-                return false;
+    public YouTubeSettings update(UnaryOperator<YouTubeSettings> change) {
+        synchronized (sourceSettings) {
+            YouTubeSettings current = settings();
+            YouTubeSettings next = change.apply(current);
+            if (!next.equals(current)) {
+                sourceSettings.put(YouTubeSettings.SOURCE_ID, next);
             }
-            save(change.apply(settings()));
-            return true;
+            return next;
         }
     }
 
-    public void save(YouTubeSettings settings) {
-        sourceSettings.put(YouTubeSettings.SOURCE_ID, settings);
+    /**
+     * Applies {@code change} to the settings while the account is still connected; true when it did. Under the lock
+     * of {@link #update}, which a disconnect takes to clear the account once its tokens are gone, so a lookup that ends
+     * during a disconnect cannot write its account back.
+     */
+    public boolean saveIfConnected(UnaryOperator<YouTubeSettings> change) {
+        synchronized (sourceSettings) {
+            if (!connected()) {
+                return false;
+            }
+            update(change);
+            return true;
+        }
     }
 
     public boolean hasClient() {
@@ -214,11 +233,11 @@ public class YouTubeSetupService {
             }
             chosen.put(id, loaded.get().title());
         }
-        save(settings().withPlaylists(chosen));
+        update(current -> current.withPlaylists(chosen));
     }
 
     public void setWatchLater(boolean enabled) {
-        save(settings().withWatchLater(enabled));
+        update(current -> current.withWatchLater(enabled));
     }
 
     /**
@@ -240,8 +259,17 @@ public class YouTubeSetupService {
                 throw new YouTubeException(ContentSourceException.Kind.INVALID_INPUT, "Only Cast devices can use YouTube Cast");
             }
         }
-        save(settings().withLoungeDevice(deviceId, enabled));
+        update(current -> current.withLoungeDevice(deviceId, enabled));
         return device.map(Device::name).orElse(deviceId);
+    }
+
+    /**
+     * Switches YouTube Cast off for a device that was forgotten, so that a device added again under its id does not
+     * find it on. Writes nothing when it was off. Through {@link #update}, so no other change of the settings, nor a
+     * new grant, writes the switch back, and a connect or disconnect that waits for Google does not hold it up.
+     */
+    public void forgetDevice(String deviceId) {
+        update(current -> current.withLoungeDevice(deviceId, false));
     }
 
     public void disconnect() {
@@ -258,7 +286,7 @@ public class YouTubeSetupService {
         authorization.cancel();
         Optional<String> refreshToken = secrets.secret(YouTubeSettings.REFRESH_TOKEN);
         login.removeSecrets(List.of(YouTubeSettings.CLIENT_ID, YouTubeSettings.CLIENT_SECRET, YouTubeSettings.REFRESH_TOKEN));
-        save(settings().withoutAccount());
+        update(YouTubeSettings::withoutAccount);
         tokens.reset();
         YouTubeContentSource contentSource = source.getIfAvailable();
         if (contentSource != null) {

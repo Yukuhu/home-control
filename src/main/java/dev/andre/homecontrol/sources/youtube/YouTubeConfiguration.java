@@ -5,6 +5,7 @@ import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.DeviceCommands;
+import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.playback.RefStrategy;
 import dev.andre.homecontrol.core.playback.RouteStrategy;
@@ -13,12 +14,15 @@ import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
 
 import java.time.Clock;
 
@@ -120,6 +124,36 @@ public class YouTubeConfiguration {
     @Bean
     public LoungeClient youTubeLoungeClient(YouTubeHttp http, YouTubeProperties properties) {
         return new LoungeClient(http, properties.loungeBaseUrl());
+    }
+
+    @Bean
+    public ForgottenDevices youTubeForgottenDevices(YouTubeSetupService setup) {
+        return new ForgottenDevices(setup);
+    }
+
+    /**
+     * A forgotten device's YouTube Cast switch goes with it. This module is off, and hears nothing, while
+     * {@code home-control.youtube.enabled} is false: a device forgotten then keeps its switch.
+     */
+    public static final class ForgottenDevices {
+
+        private static final Logger log = LoggerFactory.getLogger(ForgottenDevices.class);
+
+        private final YouTubeSetupService setup;
+
+        ForgottenDevices(YouTubeSetupService setup) {
+            this.setup = setup;
+        }
+
+        /** The device is gone by now, so a settings file that cannot be written fails nothing else of the forget. */
+        @EventListener
+        public void forgotten(DeviceForgottenEvent event) {
+            try {
+                setup.forgetDevice(event.deviceId());
+            } catch (RuntimeException e) {
+                log.warn("Could not switch YouTube Cast off for the forgotten device {}", event.deviceId(), e);
+            }
+        }
     }
 
     /** Needs no Google account: the Lounge switch per Cast device is all that decides. */
