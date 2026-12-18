@@ -54,6 +54,8 @@ class AndroidTvSessionTest {
     /** A flat 50 ms retry ramp, so tests that need several attempts take well under a second. */
     private static final AndroidTvTimings FAST_RETRY =
             new AndroidTvTimings(Duration.ofSeconds(10), Duration.ofMillis(50), Duration.ofMillis(50));
+    /** FAST_RETRY without the wait before an UNPAIRED latch: five verdicts in a row decide alone. */
+    private static final AndroidTvTimings LATCH_ON_COUNT = FAST_RETRY.withUnpairedLatchAfter(Duration.ZERO);
     /** A 1 s stale timeout for the stalled-handshake test, retrying like FAST_RETRY. */
     private static final AndroidTvTimings SHORT_TIMEOUT =
             new AndroidTvTimings(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50));
@@ -223,7 +225,7 @@ class AndroidTvSessionTest {
     @Test
     void launchedMediaExpiresWhileTheSessionReconnects() throws Exception {
         AndroidTvTimings quick = new AndroidTvTimings(Duration.ofSeconds(10), Duration.ofMillis(300),
-                Duration.ofMillis(300), Duration.ofMillis(500), Duration.ZERO);
+                Duration.ofMillis(300), AndroidTvTimings.UNPAIRED_LATCH_AFTER, Duration.ofMillis(500), Duration.ZERO);
         try (AndroidTvSession expiring = sessionWith(quick)) {
             expiring.start();
             await().until(() -> expiring.state().status() == DeviceStatus.CONNECTED);
@@ -455,14 +457,49 @@ class AndroidTvSessionTest {
     void latchesUnpairedAfterFiveConsecutiveAmbiguousVerdicts() {
         // Pins the other half of the rule: once the ambiguous verdicts have spanned a
         // reboot-sized window (never a real fingerprint mismatch here), the session gives
-        // up and latches.
+        // up and latches. Without a wait, the fifth in a row decides.
         fakeDevice.closeNextConnections(5);
 
-        try (AndroidTvSession retrying = fastRetryingSession()) {
+        try (AndroidTvSession retrying = sessionWith(LATCH_ON_COUNT)) {
             retrying.start();
 
             await().atMost(Duration.ofSeconds(30))
                     .until(() -> retrying.state().status() == DeviceStatus.UNPAIRED);
+        }
+    }
+
+    @Test
+    void fiveVerdictsInARowDoNotLatchBeforeTheWaitHasPassed() {
+        // A Shield booting after a power cut can tear down five connections in the first 15 s of the
+        // production ramp. Five quick verdicts, well inside a 10 s wait, then a device that takes the
+        // certificate: the session connects, and never says the pairing is gone.
+        fakeDevice.closeNextConnections(5);
+        RecordingStateListener states = new RecordingStateListener();
+
+        try (AndroidTvSession booting = sessionWith(FAST_RETRY.withUnpairedLatchAfter(Duration.ofSeconds(10)),
+                states)) {
+            booting.start();
+
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> booting.state().status() == DeviceStatus.CONNECTED);
+            assertThat(fakeDevice.connections()).isEqualTo(6);
+            assertThat(states.all()).extracting(DeviceState::status).doesNotContain(DeviceStatus.UNPAIRED);
+        }
+    }
+
+    @Test
+    void verdictsThatGoOnPastTheWaitLatch() {
+        fakeDevice.closeNextConnections(1_000);
+        Duration wait = Duration.ofMillis(500);
+        long started = System.nanoTime();
+
+        try (AndroidTvSession refused = sessionWith(FAST_RETRY.withUnpairedLatchAfter(wait))) {
+            refused.start();
+
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> refused.state().status() == DeviceStatus.UNPAIRED);
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(wait);
+            assertThat(fakeDevice.connections()).isGreaterThanOrEqualTo(5);
         }
     }
 
@@ -506,7 +543,7 @@ class AndroidTvSessionTest {
         ClientCertificate credential = ClientCertificate.generate("shield-remote");
 
         try (AndroidTvSession retrying = new AndroidTvSession(device,
-                credential, FAST_RETRY, state -> {
+                credential, LATCH_ON_COUNT, state -> {
                     if (state.status() == DeviceStatus.CONNECTED) {
                         publishedConnected.set(true);
                     }

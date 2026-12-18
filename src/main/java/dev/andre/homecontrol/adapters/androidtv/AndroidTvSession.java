@@ -47,13 +47,15 @@ public class AndroidTvSession implements DeviceHandle {
      * A single UNPAIRED verdict is ambiguous: it fires both for a genuinely de-paired
      * device and for a connection that drops before the app-level handshake finishes
      * (indistinguishable from here — see {@code RemoteConnection.classify}). Requiring
-     * this many in a row before latching keeps an ordinary reboot from being mistaken
-     * for a de-pairing: on the default 1s-doubling ramp the fifth verdict lands about
-     * half a minute after the first, past the window in which a rebooting device is
-     * accepting TLS connections but tearing them down again. Latching earlier is the
-     * damaging mistake, because UNPAIRED never schedules another attempt — while a real
-     * re-pair only has to be noticed eventually, and a fingerprint MISMATCH, which is
-     * not ambiguous at all, still latches on the first occurrence.
+     * this many in a row, and {@link AndroidTvTimings#unpairedLatchAfter()} (a minute) between
+     * the first and the last, before latching keeps an ordinary reboot from being mistaken
+     * for a de-pairing. The count alone is not enough: on the default 1s-doubling ramp the
+     * fifth verdict lands 15 s after the first (1+2+4+8), while a Shield booting after a power
+     * cut can accept TLS connections and tear them down again for longer; the minute is
+     * reached at the seventh, about 63 s after the first. Latching early is the damaging
+     * mistake, because UNPAIRED never schedules another attempt — while a real re-pair only
+     * has to be noticed eventually, and a fingerprint MISMATCH, which is not ambiguous at all,
+     * still latches on the first occurrence.
      */
     private static final int UNPAIRED_CONFIRMATION_THRESHOLD = 5;
 
@@ -66,9 +68,12 @@ public class AndroidTvSession implements DeviceHandle {
     private final Reconnector reconnector;
     private final ConnectionSlot<RemoteConnection> connection;
     private final Runnable onClosed;
+    private final Duration unpairedLatchAfter;
 
     /** Loop thread only. */
     private int consecutiveUnpaired;
+    /** Loop thread only: the {@link System#nanoTime()} of the first of the {@link #consecutiveUnpaired} verdicts. */
+    private long firstUnpairedAt;
     /** Loop thread only. Outlives a reconnect: the device keeps playing. */
     private final InferredPlayback playback;
 
@@ -105,6 +110,7 @@ public class AndroidTvSession implements DeviceHandle {
                 timings.reconnectMaxDelay()), this::connect);
         this.connection = new ConnectionSlot<>("shield-session-" + device.id());
         this.onClosed = onClosed;
+        this.unpairedLatchAfter = timings.unpairedLatchAfter();
     }
 
     public void start() {
@@ -231,21 +237,28 @@ public class AndroidTvSession implements DeviceHandle {
     /**
      * Counts an ambiguous UNPAIRED verdict — from either {@link RemoteConnection.UnpairedException}
      * or {@link DisconnectCause#UNPAIRED} — and says whether to retry like an ordinary drop: until it
-     * has happened {@value #UNPAIRED_CONFIRMATION_THRESHOLD} times in a row, spanning a plausible
+     * has happened {@value #UNPAIRED_CONFIRMATION_THRESHOLD} times in a row and the run has lasted
+     * {@link AndroidTvTimings#unpairedLatchAfter()} on the monotonic clock, spanning a plausible
      * device reboot. Then the session latches UNPAIRED.
      * A certificate fingerprint MISMATCH is not ambiguous and does not go through here —
      * it latches immediately, on the first occurrence (see {@link TlsSockets.CertificateMismatchException}).
      */
     private boolean ambiguousUnpaired() {
+        long now = System.nanoTime();
+        if (consecutiveUnpaired == 0) {
+            firstUnpairedAt = now;
+        }
         consecutiveUnpaired++;
-        if (consecutiveUnpaired < UNPAIRED_CONFIRMATION_THRESHOLD) {
-            log.info("Device {} looked unpaired ({}/{}); retrying before giving up",
-                    device.id(), consecutiveUnpaired, UNPAIRED_CONFIRMATION_THRESHOLD);
+        long seconds = Duration.ofNanos(now - firstUnpairedAt).toSeconds();
+        if (consecutiveUnpaired < UNPAIRED_CONFIRMATION_THRESHOLD
+                || now - firstUnpairedAt < unpairedLatchAfter.toNanos()) {
+            log.info("Device {} looked unpaired ({} in a row over {} s); retrying before giving up",
+                    device.id(), consecutiveUnpaired, seconds);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
             return true;
         }
-        log.warn("Could not establish the remote session for {} after {} authentication-like failures; try pairing again",
-                device.id(), consecutiveUnpaired);
+        log.warn("Could not establish the remote session for {} after {} authentication-like failures over {} s;"
+                + " try pairing again", device.id(), consecutiveUnpaired, seconds);
         publisher.update(state -> state.withStatus(DeviceStatus.UNPAIRED));
         return false;
     }
