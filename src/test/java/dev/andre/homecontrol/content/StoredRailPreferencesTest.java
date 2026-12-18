@@ -3,6 +3,7 @@ package dev.andre.homecontrol.content;
 import dev.andre.homecontrol.core.content.ContentSource;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
+import dev.andre.homecontrol.core.content.SourcePreferences;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import org.junit.jupiter.api.Test;
@@ -13,8 +14,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class StoredRailPreferencesTest {
 
@@ -132,6 +136,67 @@ class StoredRailPreferencesTest {
 
         tube.available = true;
         assertThat(prefs.allRailsInOrder(sources)).containsExactly(SUBS, LATEST, RESUME, NEXT_UP);
+    }
+
+    @Test
+    void aRailMovesOnePlaceUpOrDownAndTheWholeOrderIsSaved() {
+        SourcePreferencesService service = service(dir.resolve("sources.json"), properties);
+        StoredRailPreferences prefs = new StoredRailPreferences(service, properties);
+
+        prefs.moveRail(sources, "jellyfin/latest", true);
+        assertThat(prefs.allRailsInOrder(sources)).containsExactly(RESUME, LATEST, NEXT_UP, SUBS);
+        assertThat(service.current().railOrder())
+                .containsExactly("jellyfin/resume", "jellyfin/latest", "jellyfin/next-up", "tube/subs");
+
+        prefs.moveRail(sources, "jellyfin/resume", false);
+        assertThat(prefs.allRailsInOrder(sources)).containsExactly(LATEST, RESUME, NEXT_UP, SUBS);
+
+        prefs.moveRail(sources, "jellyfin/latest", true);
+        prefs.moveRail(sources, "tube/subs", false);
+        assertThat(prefs.allRailsInOrder(sources)).as("the ends stay put")
+                .containsExactly(LATEST, RESUME, NEXT_UP, SUBS);
+    }
+
+    @Test
+    void aRailNoSourceOffersCannotBeMovedAndNothingIsSaved() {
+        Path file = dir.resolve("sources.json");
+        SourcePreferencesService service = service(file, properties);
+        service.update(p -> p.withSourceEnabled("tube", false));
+        StoredRailPreferences prefs = new StoredRailPreferences(service, properties);
+
+        assertThatThrownBy(() -> prefs.moveRail(sources, "unknown/rail", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("No rail unknown/rail");
+        assertThatThrownBy(() -> prefs.moveRail(sources, "tube/subs", true))
+                .as("a switched-off source's rail")
+                .hasMessage("No rail tube/subs");
+        assertThat(service.current().railOrder()).isEmpty();
+    }
+
+    /**
+     * Two tabs move a rail at once: the other tab's move is saved after this one looked at the order the setup page
+     * shows, and before this one is saved. Both moves stay.
+     */
+    @Test
+    void aMoveSavedMeanwhileFromAnotherTabIsKept() {
+        AtomicReference<Runnable> otherTab = new AtomicReference<>();
+        SourcePreferencesService service = new SourcePreferencesService(
+                new JsonFileSourceSettings(dir.resolve("sources.json")), properties, event -> { }) {
+            @Override
+            public synchronized SourcePreferences update(UnaryOperator<SourcePreferences> change) {
+                Runnable move = otherTab.getAndSet(null);
+                if (move != null) {
+                    move.run();
+                }
+                return super.update(change);
+            }
+        };
+        StoredRailPreferences prefs = new StoredRailPreferences(service, properties);
+        otherTab.set(() -> prefs.moveRail(sources, "tube/subs", true));
+
+        prefs.moveRail(sources, "jellyfin/next-up", true);
+
+        assertThat(prefs.allRailsInOrder(sources)).containsExactly(NEXT_UP, RESUME, SUBS, LATEST);
     }
 
     @Test

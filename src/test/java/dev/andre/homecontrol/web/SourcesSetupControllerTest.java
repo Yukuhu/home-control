@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.times;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
@@ -161,20 +162,22 @@ class SourcesSetupControllerTest extends WebSliceTest {
 
     @Test
     void movesARail() throws Exception {
-        ArgumentCaptor<UnaryOperator<SourcePreferences>> captor = captor();
-
         mockMvc.perform(post("/setup/sources/preferences/rails/move")
                         .param("rail", "jellyfin/next-up").param("direction", "up"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/setup#sources"))
                 .andExpect(flash().attribute("sourcesMessage", "Rail order saved"));
-        verify(sourcePreferences).update(captor.capture());
-        assertThat(captor.getValue().apply(SourcePreferences.defaults("de-DE", "DE")).railOrder())
-                .containsExactly("jellyfin/next-up", "jellyfin/resume", "jellyfin/latest");
+        verify(railPreferences).moveRail(List.of(jellyfin), "jellyfin/next-up", true);
+
+        mockMvc.perform(post("/setup/sources/preferences/rails/move")
+                        .param("rail", "jellyfin/latest").param("direction", "down"))
+                .andExpect(flash().attribute("sourcesMessage", "Rail order saved"));
+        verify(railPreferences).moveRail(List.of(jellyfin), "jellyfin/latest", false);
 
         mockMvc.perform(post("/setup/sources/preferences/rails/move")
                         .param("rail", "jellyfin/next-up").param("direction", "sideways"))
                 .andExpect(flash().attribute("sourcesError", "Choose up or down"));
+        verify(railPreferences, times(2)).moveRail(any(), any(), anyBoolean());
     }
 
     @Test
@@ -219,25 +222,21 @@ class SourcesSetupControllerTest extends WebSliceTest {
     }
 
     @Test
-    void movingAnUnknownRailOrTheFirstOneUpChangesNothing() throws Exception {
-        ArgumentCaptor<UnaryOperator<SourcePreferences>> captor = captor();
+    void movingAnUnknownRailShowsWhy() throws Exception {
+        willThrow(new IllegalArgumentException("No rail unknown/rail"))
+                .given(railPreferences).moveRail(List.of(jellyfin), "unknown/rail", false);
 
         mockMvc.perform(post("/setup/sources/preferences/rails/move")
                         .param("rail", "unknown/rail").param("direction", "down"))
-                .andExpect(flash().attribute("sourcesError", "No rail unknown/rail"));
-        verify(sourcePreferences, never()).update(any());
-
-        mockMvc.perform(post("/setup/sources/preferences/rails/move")
-                        .param("rail", "jellyfin/resume").param("direction", "up"))
-                .andExpect(flash().attribute("sourcesMessage", "Rail order saved"));
-        verify(sourcePreferences).update(captor.capture());
-        assertThat(captor.getValue().apply(SourcePreferences.defaults("de-DE", "DE")).railOrder())
-                .containsExactly("jellyfin/resume", "jellyfin/next-up", "jellyfin/latest");
+                .andExpect(flash().attribute("sourcesError", "No rail unknown/rail"))
+                .andExpect(flash().attributeCount(1));
     }
 
     @Test
     void preferencesThatCannotBeSavedShowTheReasonInsteadOfAMessage() throws Exception {
         willThrow(new IllegalArgumentException("At most 200 rails can be ordered")).given(sourcePreferences).update(any());
+        willThrow(new IllegalArgumentException("At most 200 rails can be ordered"))
+                .given(railPreferences).moveRail(any(), any(), anyBoolean());
 
         mockMvc.perform(post("/setup/sources/preferences/rails/move")
                         .param("rail", "jellyfin/next-up").param("direction", "up"))
