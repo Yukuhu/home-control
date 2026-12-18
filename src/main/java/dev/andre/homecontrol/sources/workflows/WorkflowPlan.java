@@ -94,10 +94,10 @@ public final class WorkflowPlan {
         // Sorted, so the same draft always reports the same first problem.
         for (String name : new java.util.TreeSet<>(used)) {
             String owner = owners.get(name);
-            if (owner == null) fail(call, "uses {" + name + "}, which no call defines");
-            if (position.get(owner) >= position.get(call.name())) fail(call, "uses {" + name + "}, which is defined by a call further down");
+            if (owner == null) throw fail(call, "uses {" + name + "}, which no call defines");
+            if (position.get(owner) >= position.get(call.name())) throw fail(call, "uses {" + name + "}, which is defined by a call further down");
             if (entryVariables.contains(name) && call.scope() != CallScope.ENTRY) {
-                fail(call, "uses the entry value {" + name + "}; make it a per-entry call");
+                throw fail(call, "uses the entry value {" + name + "}; make it a per-entry call");
             }
             needed.add(owner);
         }
@@ -202,7 +202,7 @@ public final class WorkflowPlan {
         return Set.copyOf(needed);
     }
 
-    private static void fail(Call call, String detail) {
-        throw new WorkflowException(WorkflowException.Stage.WORKFLOW, "call " + call.name() + ": " + detail);
+    private static WorkflowException fail(Call call, String detail) {
+        return new WorkflowException(WorkflowException.Stage.WORKFLOW, "call " + call.name() + ": " + detail);
     }
 }

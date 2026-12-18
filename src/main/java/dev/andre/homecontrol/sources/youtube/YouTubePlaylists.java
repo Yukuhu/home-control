@@ -111,7 +111,7 @@ public class YouTubePlaylists {
             videos = items(WATCH_LATER_ID);
         } catch (YouTubeException e) {
             if (e.kind() == ContentSourceException.Kind.NOT_FOUND) {
-                return rethrowWatchLaterUnavailable(now);
+                throw watchLaterUnavailable(now);
             }
             throw e;
         }
@@ -119,7 +119,7 @@ public class YouTubePlaylists {
             synchronized (this) {
                 memos.remove(WATCH_LATER_ID);
             }
-            return rethrowWatchLaterUnavailable(now);
+            throw watchLaterUnavailable(now);
         }
         synchronized (this) {
             watchLaterUnavailableAt = null;
@@ -127,9 +127,10 @@ public class YouTubePlaylists {
         return videos;
     }
 
-    private synchronized List<YouTubeVideo> rethrowWatchLaterUnavailable(Instant now) {
+    /** Remembers when Watch Later was found unavailable, and returns the refusal for the caller to throw. */
+    private synchronized ContentSourceException watchLaterUnavailable(Instant now) {
         watchLaterUnavailableAt = now;
-        throw new ContentSourceException(ContentSourceException.Kind.NOT_FOUND, WATCH_LATER_UNAVAILABLE);
+        return new ContentSourceException(ContentSourceException.Kind.NOT_FOUND, WATCH_LATER_UNAVAILABLE);
     }
 
     public synchronized void clear() {
