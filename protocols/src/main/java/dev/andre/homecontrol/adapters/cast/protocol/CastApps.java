@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.cast.protocol;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -147,8 +148,9 @@ public final class CastApps {
         return ReceiverStatus.parse(reply.payload().path(STATUS_FIELD)).app(appId).orElseThrow();
     }
 
+    /** A custom receiver's message, {@link DeviceText#quote quoted}: it may echo the URL it was asked to play. */
     private static String reason(CastIncoming reply) {
         String reason = reply.payload().path("message").asString("");
-        return reason.isBlank() ? reply.type() : reason;
+        return DeviceText.quote(reason.isBlank() ? reply.type() : reason);
     }
 }

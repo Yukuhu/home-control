@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.cast.protocol;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -191,6 +192,32 @@ class CastAppsTest {
         assertThatThrownBy(() -> apps.send(app, NS, playNow))
                 .isInstanceOf(CastRefusedException.class)
                 .hasMessage("Missing one or more required params");
+    }
+
+    @Test
+    void aCustomReceiversMessageIsQuotedWithoutTheStreamUrlsQuery() throws Exception {
+        receiver.appSpeaks(CUSTOM_APP, NS);
+        receiver.answerCustom(NS, json("""
+                {"type":"error","message":"Could not play\\nhttp://jf/Videos/1/stream?static=true&ApiKey=secret"}
+                """));
+        ReceiverStatus.ReceiverApp app = apps.running(null, CUSTOM_APP);
+        Map<String, Object> playNow = Map.of("command", "PlayNow");
+
+        assertThatThrownBy(() -> apps.send(app, NS, playNow))
+                .isInstanceOf(CastRefusedException.class)
+                .hasMessage("Could not play http://jf/Videos/1/stream?…");
+    }
+
+    @Test
+    void aReceiversReasonIsQuotedWithoutTheStreamUrlsQuery() {
+        CastIncoming failed = new CastIncoming(MEDIA, "transport-1", "sender-0", json("""
+                {"type":"LOAD_FAILED","requestId":3,"reason":"http://jf/Videos/1/stream?ApiKey=secret"}
+                """));
+        CastIncoming chatty = new CastIncoming(MEDIA, "transport-1", "sender-0",
+                json("{\"type\":\"LOAD_FAILED\",\"reason\":\"" + "x".repeat(1000) + "\"}"));
+
+        assertThat(failed.describeFailure()).isEqualTo("LOAD_FAILED: http://jf/Videos/1/stream?…");
+        assertThat(chatty.describeFailure()).hasSize(DeviceText.MAX_CHARS).endsWith("…");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.webos.protocol;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
 import dev.andre.homecontrol.adapters.net.FakeWebSocketServer;
 import dev.andre.homecontrol.adapters.net.InsecureTls;
@@ -339,6 +340,26 @@ class SsapConnectionTest {
                 .hasMessage("401 insufficient permissions");
     }
 
+    /** The setup page shows the TV's answer to a registration: on one line, cut, and without a URL's query. */
+    @Test
+    void theTvsRegistrationErrorIsQuoted() throws IOException {
+        SsapConnection echoing = openScripted((tv, text) -> tv.send("{\"type\":\"error\",\"id\":\"register_0\","
+                + "\"error\":\"403 User denied\\nthe access to http://jf/Videos/1/stream?ApiKey=secret\"}"));
+
+        assertThatThrownBy(() -> echoing.register(null, Duration.ofSeconds(1)))
+                .isInstanceOfSatisfying(SsapPairingException.class,
+                        e -> assertThat(e.reason()).isEqualTo(SsapPairingException.Reason.DECLINED))
+                .hasMessage("403 User denied the access to http://jf/Videos/1/stream?…");
+        echoing.close();
+
+        SsapConnection chatty = openScripted((tv, text) -> tv.send("{\"type\":\"error\",\"id\":\"register_0\","
+                + "\"error\":\"" + "x".repeat(1000) + "\"}"));
+
+        assertThatThrownBy(() -> chatty.register(null, Duration.ofSeconds(1)))
+                .isInstanceOf(SsapPairingException.class)
+                .hasMessage("x".repeat(DeviceText.MAX_CHARS - 1) + "…");
+    }
+
     @Test
     void anUnexpectedRegistrationAnswerIsRefused() throws IOException {
         SsapConnection opened = openScripted((tv, text) -> tv.send("{\"type\":\"hello\",\"id\":\"register_0\"}"));
@@ -457,6 +478,24 @@ class SsapConnectionTest {
                 .hasMessage("ssap://audio/setVolume failed: busy");
         assertThatThrownBy(() -> SsapConnection.payloadOf("ssap://audio/setVolume", silent))
                 .hasMessage("ssap://audio/setVolume failed: the TV refused");
+    }
+
+    @Test
+    void theTvsErrorTextIsQuotedWithoutTheStreamUrlsQuery() {
+        JsonNode error = SsapMessages.JSON.readTree("{\"type\":\"error\",\"error\":\"500 Application error\","
+                + "\"payload\":{\"errorText\":\"Cannot open\\nhttp://jf/Videos/1/stream?ApiKey=secret\"}}");
+        JsonNode refused = SsapMessages.JSON.readTree("{\"type\":\"response\",\"payload\":{\"returnValue\":false,"
+                + "\"errorText\":\"http://user:pass@jf/Videos/1/stream?ApiKey=secret\"}}");
+        JsonNode chatty = SsapMessages.JSON.readTree("{\"type\":\"error\",\"error\":\"" + "x".repeat(1000) + "\"}");
+
+        assertThatThrownBy(() -> SsapConnection.payloadOf("ssap://system.launcher/open", error))
+                .hasMessage("ssap://system.launcher/open failed: 500 Application error"
+                        + " (Cannot open http://jf/Videos/1/stream?…)");
+        assertThatThrownBy(() -> SsapConnection.payloadOf("ssap://system.launcher/open", refused))
+                .hasMessage("ssap://system.launcher/open failed: http://…@jf/Videos/1/stream?…");
+        assertThatThrownBy(() -> SsapConnection.payloadOf("ssap://system.launcher/open", chatty))
+                .hasMessageEndingWith("…")
+                .hasMessageNotContaining("x".repeat(DeviceText.MAX_CHARS));
     }
 
     @Test

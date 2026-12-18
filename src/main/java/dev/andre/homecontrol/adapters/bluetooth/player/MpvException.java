@@ -1,5 +1,7 @@
 package dev.andre.homecontrol.adapters.bluetooth.player;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
+
 /** mpv answered, but refused. */
 public class MpvException extends Exception {
 
@@ -15,7 +17,7 @@ public class MpvException extends Exception {
     }
 
     public static MpvException loadFailed(String reason) {
-        return new MpvException("the stream could not be loaded (" + StreamRedaction.redact(reason) + ")", reason);
+        return new MpvException("the stream could not be loaded (" + DeviceText.redact(reason) + ")", reason);
     }
 
     public String error() {

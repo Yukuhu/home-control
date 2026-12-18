@@ -1,5 +1,7 @@
 package dev.andre.homecontrol.adapters.bluetooth.player;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -69,7 +71,7 @@ public final class ProcessMpvLauncher implements MpvLauncher {
                 process.destroyForcibly();
                 throw new IOException("mpv did not finish within " + timeout.toMillis() + " ms");
             }
-            return StreamRedaction.redact(output.get(2, TimeUnit.SECONDS));
+            return DeviceText.redact(output.get(2, TimeUnit.SECONDS));
         } catch (InterruptedException _) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
@@ -110,7 +112,7 @@ public final class ProcessMpvLauncher implements MpvLauncher {
             try (BufferedReader reader = process.errorReader(StandardCharsets.UTF_8)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    String safe = StreamRedaction.redact(line);
+                    String safe = DeviceText.redact(line);
                     synchronized (errors) {
                         errors.addLast(safe.length() > 300 ? safe.substring(0, 300) : safe);
                         while (errors.size() > ERROR_LINES) {

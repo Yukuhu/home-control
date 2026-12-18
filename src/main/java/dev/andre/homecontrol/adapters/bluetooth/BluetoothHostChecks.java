@@ -9,7 +9,7 @@ import dev.andre.homecontrol.adapters.bluetooth.player.AudioDevice;
 import dev.andre.homecontrol.adapters.bluetooth.player.AudioDevices;
 import dev.andre.homecontrol.adapters.bluetooth.player.MpvLauncher;
 import dev.andre.homecontrol.adapters.bluetooth.player.MpvNotInstalledException;
-import dev.andre.homecontrol.adapters.bluetooth.player.StreamRedaction;
+import dev.andre.homecontrol.adapters.net.DeviceText;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -137,7 +137,7 @@ public class BluetoothHostChecks {
         } catch (MpvNotInstalledException _) {
             return new HostCheck("mpv", MPV_LABEL, false, BluetoothSpeakerSession.MPV_MISSING);
         } catch (IOException e) {
-            return new HostCheck("mpv", MPV_LABEL, false, "mpv did not run: " + StreamRedaction.redact(e.getMessage()));
+            return new HostCheck("mpv", MPV_LABEL, false, "mpv did not run: " + DeviceText.redact(e.getMessage()));
         }
     }
 
@@ -165,7 +165,7 @@ public class BluetoothHostChecks {
             }
             return new HostCheck(AUDIO_OUTPUT_ID, AUDIO_OUTPUT_LABEL, false, detail.toString());
         } catch (IOException e) {
-            return new HostCheck(AUDIO_OUTPUT_ID, AUDIO_OUTPUT_LABEL, false, "mpv did not run: " + StreamRedaction.redact(e.getMessage()));
+            return new HostCheck(AUDIO_OUTPUT_ID, AUDIO_OUTPUT_LABEL, false, "mpv did not run: " + DeviceText.redact(e.getMessage()));
         }
     }
 }

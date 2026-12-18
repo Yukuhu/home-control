@@ -9,7 +9,7 @@ import dev.andre.homecontrol.adapters.bluetooth.player.MpvException;
 import dev.andre.homecontrol.adapters.bluetooth.player.MpvNotInstalledException;
 import dev.andre.homecontrol.adapters.bluetooth.player.MpvPlayer;
 import dev.andre.homecontrol.adapters.bluetooth.player.PlayerStatus;
-import dev.andre.homecontrol.adapters.bluetooth.player.StreamRedaction;
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
 import dev.andre.homecontrol.core.Action;
@@ -173,7 +173,7 @@ public class BluetoothSpeakerSession implements DeviceHandle {
             if (closed) {
                 throw new DeviceOfflineException(device.name() + " is not connected");
             }
-            throw new ActionFailedException(device.name() + " could not play the stream: " + StreamRedaction.redact(e.getMessage()));
+            throw new ActionFailedException(device.name() + " could not play the stream: " + DeviceText.redact(e.getMessage()));
         }
     }
 
@@ -195,7 +195,7 @@ public class BluetoothSpeakerSession implements DeviceHandle {
         try {
             call.run();
         } catch (IOException | MpvException e) {
-            throw new ActionFailedException(device.name() + " did not " + what + ": " + StreamRedaction.redact(e.getMessage()));
+            throw new ActionFailedException(device.name() + " did not " + what + ": " + DeviceText.redact(e.getMessage()));
         }
     }
 

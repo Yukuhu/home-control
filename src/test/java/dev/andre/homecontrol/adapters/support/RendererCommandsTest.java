@@ -98,6 +98,17 @@ class RendererCommandsTest {
     }
 
     @Test
+    void aRefusalThatEchoesTheStreamUrlNeverShowsItsKey() {
+        fake.fail("SetAVTransportURI", 716, "Resource not found: http://jf/Videos/1/stream?ApiKey=secret", 1);
+        ProtocolInfo sink = ProtocolInfo.parseSink(AUDIO_SINK);
+
+        assertThatThrownBy(() -> commands.playUri(av, sink, song, DidlLite.DLNA_STREAMING))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Kitchen Speaker refused to play the stream"
+                        + " (UPnP error 716: Resource not found: http://jf/Videos/1/stream?…)");
+    }
+
+    @Test
     void refusesAFormatTheRendererCannotPlay() {
         Action.PlayMedia film = new Action.PlayMedia(URI.create("http://h/film.mp4"), "video/mp4", "Film", null);
 
