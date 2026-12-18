@@ -279,8 +279,8 @@ jobs:
           persist-credentials: false
 
       # Conventional commits decide whether there is anything to release at all:
-      # feat -> minor, fix/perf -> patch, breaking -> minor while still pre-1.0.
-      # A push of only docs/ci/chore/test/refactor commits releases nothing.
+      # feat -> minor, fix/revert -> patch, breaking -> major, which the next step refuses.
+      # A push of only docs/ci/chore/test/refactor/build commits releases nothing.
       # On a pull request this is a rehearsal: it says what merging would release.
       - name: Work out the next version
         id: version
@@ -298,8 +298,9 @@ jobs:
           skip-on-empty: true
           output-file: false
 
-      # Below 1.0 a breaking change bumps the minor; it must not promote the
-      # project to 1.0.0. Fail loudly rather than cut a release nobody intended.
+      # A breaking change makes the action above propose 1.0.0. The project stays
+      # below 1.0 until that is chosen deliberately, here. Fail loudly rather than
+      # cut a release nobody intended (docs/dev/ci-and-releases.md#releases).
       - name: Check the pre-1.0 rule held and decide whether to release
         id: plan
         env:
@@ -319,7 +320,9 @@ jobs:
           previous=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)
           if [[ "$previous" == v0.* && "$NEXT" != 0.* ]]; then
             echo "::error::Refusing to promote $previous to $NEXT. This project stays pre-1.0:"
-            echo "::error::a breaking change should bump the minor. Adjust deliberately if 1.0 is intended."
+            echo "::error::write a breaking change as feat: or fix:, with no line of its body beginning with" \
+              "the words breaking change, and revert one that is on main already" \
+              "(docs/dev/ci-and-releases.md#releases). Change this check deliberately if 1.0 is intended."
             exit 1
           fi
           echo "$previous -> $NEXT"

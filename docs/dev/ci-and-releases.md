@@ -80,9 +80,30 @@ messages, and a push to `main` releases automatically:
 | Commit type | Effect |
 |---|---|
 | `feat:` | Minor bump |
-| `fix:`, `perf:` | Patch bump |
-| `feat!:` or `BREAKING CHANGE:` | Minor bump, because this project is still pre-1.0 |
-| `docs:`, `ci:`, `chore:`, `test:`, `refactor:` | No release |
+| `fix:`, `revert:` | Patch bump |
+| `docs:`, `ci:`, `chore:`, `test:`, `refactor:`, `build:` | No release |
+| A breaking change: `!` before the colon, or a line of the body that begins with the words breaking change | No release: the run stops with an error |
+
+These are the types `scripts/check-commits.sh` accepts. It refuses `perf:`, which the changelog action
+would release as a patch, so a performance improvement worth releasing is a `fix:`.
+
+A breaking change makes the changelog action propose 1.0.0. This project stays below 1.0 until that is
+chosen deliberately, by changing the check in the `Build the jar` job, so the job stops with an error
+instead of releasing. It does so on a pull request that changes code too, before merging. A pull
+request that changes only documentation does not build the jar, and `scripts/check-commits.sh` reads
+only subjects and lets a `!` through, so nothing stops a breaking change there. Once such a commit is
+on `main`, every run of `main` stops there, and so does every pull request that changes code, because
+the commit stays among those since the last tag.
+
+So write a breaking change as `feat:` or `fix:`, and describe the break in the body in words such as
+"This breaks …". The changelog action takes any line of the body that begins with the words
+`breaking change` or `breaking-change`, in any letter case, for a breaking-change footer, even where
+wrapping the body put those words at the start of a line.
+
+To clear a breaking change that reached `main`, revert it with `git revert <hash>`, which writes
+`This reverts commit <hash>.` in the body, in a pull request of its own. The changelog action leaves
+a reverted commit out together with its revert, so the next run of `main` releases again. Then land
+the change once more with a message that is not breaking.
 
 A release builds the jar with that version, publishes the multi-arch image, then
 creates the tag and the GitHub release from the generated changelog — in that

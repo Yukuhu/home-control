@@ -6,8 +6,9 @@
 #   git log --no-merges --format=%s BASE..HEAD | scripts/check-commits.sh
 set -euo pipefail
 
-# A type, an optional (scope), an optional ! for a breaking change, then ": " and a description; or what GitHub's
-# Revert button writes, Revert "<the reverted subject>", which the changelog reads as a revert too.
+# A type, an optional (scope), an optional !, then ": " and a description; or what GitHub's Revert button writes,
+# Revert "<the reverted subject>", which the changelog reads as a revert too. A ! marks a breaking change, which
+# passes here but stops the release while the project is below 1.0 (docs/dev/ci-and-releases.md#releases).
 pattern='^(feat|fix|refactor|test|docs|build|ci|chore|revert)(\([^()]+\))?!?: [^[:space:]]|^Revert ".+"$'
 bad=0
 while IFS= read -r subject || [[ -n "$subject" ]]; do
