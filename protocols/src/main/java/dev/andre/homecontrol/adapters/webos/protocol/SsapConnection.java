@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.webos.protocol;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
 import dev.andre.homecontrol.adapters.net.DeviceUris;
 import dev.andre.homecontrol.adapters.net.TextWebSocket;
@@ -99,7 +100,7 @@ public final class SsapConnection implements AutoCloseable {
      * With a stored key the TV answers {@code registered} at once. Without one it answers
      * {@code response} with {@code pairingType: PROMPT}, shows the prompt, then sends
      * {@code registered} (accepted) or {@code error} (declined). A PROMPT despite a stored key means
-     * the TV forgot this client.
+     * the TV forgot this client. The TV's error is {@link DeviceText#quote quoted}, as a request's is.
      */
     public String register(String clientKey, Duration promptTimeout) throws IOException {
         registration.clear();
@@ -130,7 +131,7 @@ public final class SsapConnection implements AutoCloseable {
             }
             case ERROR_FIELD -> throw new SsapPairingException(
                     clientKey == null ? SsapPairingException.Reason.DECLINED : SsapPairingException.Reason.KEY_REJECTED,
-                    answer.path(ERROR_FIELD).asString("The TV refused the registration"));
+                    DeviceText.quote(answer.path(ERROR_FIELD).asString("The TV refused the registration")));
             case "closed" -> throw new IOException("The TV closed the connection during registration");
             default -> throw new SsapException("Unexpected registration answer of type " + type(answer));
         };
@@ -200,16 +201,18 @@ public final class SsapConnection implements AutoCloseable {
                 offered.getRawPath() + query);
     }
 
+    /** The TV's error and errorText are {@link DeviceText#quote quoted}: it may echo the URL it was asked to open. */
     static JsonNode payloadOf(String uri, JsonNode message) throws SsapException {
         JsonNode payload = message.path(PAYLOAD_FIELD);
         if (type(message).equals(ERROR_FIELD)) {
-            String errorText = payload.path("errorText").asString("");
-            throw new SsapException(uri + " failed: " + message.path(ERROR_FIELD).asString("unknown error")
-                    + (errorText.isEmpty() ? "" : " (" + errorText + ")"));
+            String error = DeviceText.quote(message.path(ERROR_FIELD).asString("unknown error"));
+            String errorText = DeviceText.quote(payload.path("errorText").asString(""));
+            throw new SsapException(uri + " failed: " + error + (errorText.isEmpty() ? "" : " (" + errorText + ")"));
         }
         JsonNode returnValue = payload.path("returnValue");
         if (!returnValue.isMissingNode() && !returnValue.asBoolean(true)) {
-            throw new SsapException(uri + " failed: " + payload.path("errorText").asString("the TV refused"));
+            throw new SsapException(uri + " failed: "
+                    + DeviceText.quote(payload.path("errorText").asString("the TV refused")));
         }
         return payload;
     }

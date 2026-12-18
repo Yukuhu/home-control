@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.upnp.protocol;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
 import dev.andre.homecontrol.discovery.ssdp.protocol.DeviceFetch;
 import org.w3c.dom.Element;
@@ -108,14 +109,15 @@ public final class SoapClient {
         }
     }
 
+    /** The device's description is {@link DeviceText#quote quoted}: a renderer may echo the stream URL it refused. */
     static SoapFault fault(byte[] body, String action) {
         try {
             Element root = UpnpXml.parse(body);
             Optional<Element> error = UpnpXml.firstDescendant(root, "UPnPError");
             int code = error.flatMap(e -> UpnpXml.childText(e, "errorCode")).map(Integer::parseInt).orElse(0);
-            String description = error.flatMap(e -> UpnpXml.childText(e, "errorDescription"))
+            String description = DeviceText.quote(error.flatMap(e -> UpnpXml.childText(e, "errorDescription"))
                     .or(() -> UpnpXml.firstDescendant(root, "faultstring").map(e -> e.getTextContent().trim()))
-                    .orElse("");
+                    .orElse(""));
             return code == 0 && description.isEmpty() ? new SoapFault(0, "HTTP 500 for " + action) : new SoapFault(code, description);
         } catch (IllegalArgumentException _) { // includes NumberFormatException
             return new SoapFault(0, "HTTP 500 for " + action);

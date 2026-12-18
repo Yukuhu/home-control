@@ -2,6 +2,7 @@ package dev.andre.homecontrol.adapters.bluetooth.player;
 
 import tools.jackson.databind.JsonNode;
 
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.core.ActionFailedException;
 
 import java.io.IOException;
@@ -312,6 +313,6 @@ public final class MpvPlayer implements AutoCloseable {
     private static IOException withErrors(IOException e, MpvProcess process) {
         String errors = process.recentErrors();
         return errors == null || errors.isBlank() ? e
-                : new IOException(StreamRedaction.redact(e.getMessage()) + " (mpv: " + errors + ")", e);
+                : new IOException(DeviceText.redact(e.getMessage()) + " (mpv: " + errors + ")", e);
     }
 }

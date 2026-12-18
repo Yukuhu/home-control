@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.adapters.upnp.protocol;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.net.DeviceTimeoutException;
 import dev.andre.homecontrol.testsupport.Fixtures;
 import org.junit.jupiter.api.AfterEach;
@@ -218,6 +219,48 @@ class SoapClientTest {
 
         assertThat(parsed.errorCode()).isZero();
         assertThat(parsed.description()).isEqualTo("Busy");
+    }
+
+    @Test
+    void aFaultThatEchoesTheStreamUrlIsQuotedWithoutItsQuery() {
+        String echoed = FRAME_START + "<s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring>"
+                + "<detail><UPnPError><errorCode>716</errorCode><errorDescription>Cannot open\n"
+                + UpnpXml.escape("http://jf/Videos/1/stream?static=true&ApiKey=secret") + "</errorDescription>"
+                + "</UPnPError></detail></s:Fault>" + FRAME_END;
+        String faultString = FRAME_START + "<s:Fault><faultcode>s:Server</faultcode><faultstring>"
+                + UpnpXml.escape("http://user:pass@jf/a.flac?ApiKey=secret") + "</faultstring></s:Fault>" + FRAME_END;
+
+        SoapFault fault = SoapClient.fault(echoed.getBytes(StandardCharsets.UTF_8), "SetAVTransportURI");
+
+        assertThat(fault.getMessage()).isEqualTo("UPnP error 716: Cannot open http://jf/Videos/1/stream?…");
+        assertThat(SoapClient.fault(faultString.getBytes(StandardCharsets.UTF_8), "Play").description())
+                .isEqualTo("http://…@jf/a.flac?…");
+    }
+
+    /** Sonos gets a Jellyfin stream without a container by its radio scheme, and a device may quote it encoded. */
+    @Test
+    void aFaultThatEchoesARadioOrAnEncodedUrlKeepsNoKey() {
+        String radio = FRAME_START + "<s:Fault><detail><UPnPError><errorCode>714</errorCode><errorDescription>"
+                + UpnpXml.escape("Illegal MIME-type x-rincon-mp3radio://jf:8096/Audio/abc/stream"
+                + "?static=true&mediaSourceId=abc&ApiKey=secret") + "</errorDescription></UPnPError></detail>"
+                + "</s:Fault>" + FRAME_END;
+        String encoded = FRAME_START + "<s:Fault><faultcode>s:Client</faultcode><faultstring>Cannot open "
+                + "http%3A%2F%2Fjf%3A8096%2FAudio%2Fabc%2Fstream%3Fstatic%3Dtrue%26ApiKey%3Dsecret</faultstring>"
+                + "</s:Fault>" + FRAME_END;
+
+        assertThat(SoapClient.fault(radio.getBytes(StandardCharsets.UTF_8), "SetAVTransportURI").description())
+                .isEqualTo("Illegal MIME-type x-rincon-mp3radio://jf:8096/Audio/abc/stream?…");
+        assertThat(SoapClient.fault(encoded.getBytes(StandardCharsets.UTF_8), "SetAVTransportURI").description())
+                .isEqualTo("Cannot open http%3A%2F%2Fjf%3A8096%2FAudio%2Fabc%2Fstream%3Fstatic%3Dtrue%26ApiKey%3D…");
+    }
+
+    @Test
+    void aLongFaultDescriptionIsCut() {
+        String chatty = FRAME_START + "<s:Fault><detail><UPnPError><errorCode>501</errorCode><errorDescription>"
+                + "x".repeat(1000) + "</errorDescription></UPnPError></detail></s:Fault>" + FRAME_END;
+
+        assertThat(SoapClient.fault(chatty.getBytes(StandardCharsets.UTF_8), "Play").description())
+                .hasSize(DeviceText.MAX_CHARS).endsWith("…");
     }
 
     @Test

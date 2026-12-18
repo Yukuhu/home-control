@@ -37,6 +37,11 @@ useless without it. Once you start the app with `HOME_CONTROL_SECRET` set, chang
 that value stops the app from starting until the original value is restored — there is no
 partial recovery.
 
+A stream URL that Home Control hands a device can carry your Jellyfin key. When a speaker, a Cast receiver, an LG
+TV or the Bluetooth player quotes a URL in an error, Home Control removes the URL's query, whatever its scheme, and
+any user name and password, and hides any `api_key`, `ApiKey` or `token` value left in the text, percent-encoded or
+not, before the error reaches its log or your browser.
+
 **Forgotten login password:** start the app with `HOME_CONTROL_RESET_LOGIN=true`. The first
 start with it removes the login password and the content sources' credentials, and logs that it
 did; the TV pairings stay. The reset runs only once, so a setting left in place does no harm, but
