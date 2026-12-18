@@ -96,6 +96,11 @@ class EnrollmentTest {
         }
 
         @Override
+        public boolean exists() {
+            return files.exists();
+        }
+
+        @Override
         public Optional<Device> findById(String id) {
             return files.findById(id);
         }

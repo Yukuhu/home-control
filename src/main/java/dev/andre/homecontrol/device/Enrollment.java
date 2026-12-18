@@ -104,17 +104,34 @@ final class Enrollment implements DeviceEnrollment {
 
     /**
      * Checks every entry of a running adapter before anything connects, so a bad one stops startup. Then brings each
-     * device's settings up to date and connects it. An entry of a switched-off module is left as it is until its
-     * module is on.
+     * device's settings up to date and connects it, and lets each adapter remove the credentials no entry holds. An
+     * entry of a switched-off module is left as it is until its module is on. A registry that was never saved, or
+     * whose file is gone, says nothing about which credentials are in use: then none is removed.
      */
     void start() {
         List<Device> registered = registry.findAll();
         registered.forEach(this::validate);
         AfterLock after = new AfterLock();
+        List<Device> current;
         synchronized (lock) {
-            registered.forEach(device -> after.connect(migrate(device)));
+            current = registered.stream().map(this::migrate).toList();
+            current.forEach(after::connect);
         }
         after.run();
+        if (registry.exists()) {
+            adapters.values().forEach(adapter -> retainCredentials(adapter, current));
+        } else {
+            log.info("No device registry has been saved, so every adapter keeps the credentials it stored");
+        }
+    }
+
+    /** Housekeeping: a failure is logged, and startup goes on. */
+    private static void retainCredentials(DeviceAdapter adapter, List<Device> registered) {
+        try {
+            adapter.retainCredentials(registered);
+        } catch (RuntimeException e) {
+            log.warn("Could not remove the {} adapter's unused credentials", adapter.id(), e);
+        }
     }
 
     private void validate(Device device) {

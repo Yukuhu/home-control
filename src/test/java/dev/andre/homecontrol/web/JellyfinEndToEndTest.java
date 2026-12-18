@@ -12,6 +12,7 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.sources.jellyfin.FakeJellyfinServer;
 import dev.andre.homecontrol.testsupport.FullAppTest;
 import dev.andre.homecontrol.testsupport.RailHtml;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -107,7 +108,7 @@ class JellyfinEndToEndTest extends FullAppTest {
              FakeRemoteServer shieldRemote = new FakeRemoteServer();
              FakeCastReceiver kitchenCast = new FakeCastReceiver()) {
 
-            certificates.loadOrCreate("shield-e2e");
+            certificates.save("shield-e2e", TestCredentials.clientCertificate());
             enrollment.adopt(AndroidTvSettings.device("shield-e2e", "Shield", "127.0.0.1", shieldRemote.port(), null, Instant.now()));
             kitchenCast.appSpeaks("F007D354", "urn:x-cast:com.connectsdk");
             enrollment.adopt(new Device("kitchen-e2e", "Kitchen", DeviceKind.CAST, "127.0.0.1",

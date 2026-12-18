@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -178,6 +179,12 @@ public class JsonFileDeviceRegistry implements DeviceRegistry {
     @Override
     public List<Device> findAll() {
         return file.read();
+    }
+
+    /** Forgetting the last device writes an empty list: only a file that is not there says nothing was saved. */
+    @Override
+    public boolean exists() {
+        return Files.exists(file.file());
     }
 
     @Override

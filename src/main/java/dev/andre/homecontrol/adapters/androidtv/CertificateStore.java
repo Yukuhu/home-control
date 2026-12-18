@@ -20,11 +20,15 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * PKCS12-backed storage for pairing credentials, one entry per device alias. The password is asked for once, the
@@ -111,14 +115,6 @@ public class CertificateStore {
         }
     }
 
-    public synchronized ClientCertificate loadOrCreate(String alias) {
-        return load(alias).orElseGet(() -> {
-            ClientCertificate created = ClientCertificate.generate("shield-remote");
-            save(alias, created);
-            return created;
-        });
-    }
-
     public synchronized void save(String alias, ClientCertificate credential) {
         try {
             KeyStore keyStore = openOrEmpty();
@@ -143,6 +139,36 @@ public class CertificateStore {
         } catch (Exception e) {
             throw new StorageException(
                     "Could not delete credential " + alias + " from keystore " + file
+                            + "; check the keystore password and file permissions",
+                    e);
+        }
+    }
+
+    /**
+     * Removes every entry whose alias is not in {@code kept}, compared without case as PKCS12 aliases are, and returns
+     * the aliases it removed. A keystore that does not exist stays so, and asks for no password.
+     */
+    public synchronized List<String> retainOnly(Set<String> kept) {
+        if (Files.notExists(file)) {
+            return List.of();
+        }
+        Set<String> keep = kept.stream().map(alias -> alias.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        try {
+            KeyStore keyStore = openOrEmpty();
+            List<String> removed = new ArrayList<>();
+            for (String alias : Collections.list(keyStore.aliases())) {
+                if (!keep.contains(alias.toLowerCase(Locale.ROOT))) {
+                    keyStore.deleteEntry(alias);
+                    removed.add(alias);
+                }
+            }
+            if (!removed.isEmpty()) {
+                write(keyStore);
+            }
+            return removed;
+        } catch (Exception e) {
+            throw new StorageException(
+                    "Could not remove unused credentials from keystore " + file
                             + "; check the keystore password and file permissions",
                     e);
         }

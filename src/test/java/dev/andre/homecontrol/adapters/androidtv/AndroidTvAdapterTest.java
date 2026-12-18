@@ -14,6 +14,7 @@ import dev.andre.homecontrol.core.playback.ServiceLinks;
 import dev.andre.homecontrol.discovery.MdnsBrowser;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -97,7 +98,7 @@ class AndroidTvAdapterTest {
     void executesAKeyPressOnceConnected() throws Exception {
         try (FakeRemoteServer remote = new FakeRemoteServer()) {
             CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
-            certificates.loadOrCreate("shield");
+            certificates.save("shield", TestCredentials.clientCertificate());
             Device device = AndroidTvSettings.device("shield", "Shield", "127.0.0.1", remote.port(), null, Instant.now());
 
             try (DeviceHandle handle = adapter(certificates).connect(device, state -> { })) {
@@ -114,7 +115,7 @@ class AndroidTvAdapterTest {
     void aDeviceThatAnnouncesItselfIsReconnectedAtOnce() throws Exception {
         try (FakeRemoteServer remote = new FakeRemoteServer()) {
             CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
-            certificates.loadOrCreate("shield");
+            certificates.save("shield", TestCredentials.clientCertificate());
             Device device = AndroidTvSettings.device("shield", "Shield", "127.0.0.1", remote.port(), null, Instant.now());
             MdnsDiscovery discovery = new MdnsDiscovery(false);
             // Retries a minute apart: only the announcement can bring the device back within the test.
@@ -139,7 +140,7 @@ class AndroidTvAdapterTest {
     void opensAnAppLinkOnceConnected() throws Exception {
         try (FakeRemoteServer remote = new FakeRemoteServer()) {
             CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
-            certificates.loadOrCreate("shield");
+            certificates.save("shield", TestCredentials.clientCertificate());
             Device device = AndroidTvSettings.device("shield", "Shield", "127.0.0.1", remote.port(), null, Instant.now());
 
             try (DeviceHandle handle = adapter(certificates).connect(device, state -> { })) {
@@ -156,7 +157,7 @@ class AndroidTvAdapterTest {
     void sendsCanonicalServiceLinksVerbatim() throws Exception {
         try (FakeRemoteServer remote = new FakeRemoteServer()) {
             CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
-            certificates.loadOrCreate("shield");
+            certificates.save("shield", TestCredentials.clientCertificate());
             Device device = AndroidTvSettings.device("shield", "Shield", "127.0.0.1", remote.port(), null, Instant.now());
 
             try (DeviceHandle handle = adapter(certificates).connect(device, state -> { })) {
@@ -174,8 +175,26 @@ class AndroidTvAdapterTest {
     }
 
     @Test
+    void retainingCredentialsKeepsTheKeysOfRegisteredAndroidTvsOnly() {
+        CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
+        certificates.save("living", TestCredentials.clientCertificate());
+        certificates.save("kitchen", TestCredentials.clientCertificate());
+        certificates.save("abandoned", TestCredentials.clientCertificate());
+        Device living = AndroidTvSettings.device("living", "Living", "10.0.0.9", 6466, null, Instant.now());
+        Device kitchenSpeaker = new Device("kitchen", "Kitchen", DeviceKind.CAST, "10.0.0.10",
+                java.util.Map.of("cast", java.util.Map.of("port", "8009")), Instant.now());
+
+        adapter(certificates).retainCredentials(List.of(living, kitchenSpeaker));
+
+        assertThat(certificates.load("living")).isPresent();
+        assertThat(certificates.load("kitchen")).isEmpty();
+        assertThat(certificates.load("abandoned")).isEmpty();
+    }
+
+    @Test
     void anUnreadableKeystoreFailsAtAdapterStart() {
-        new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "correct".toCharArray()).loadOrCreate("x");
+        new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "correct".toCharArray())
+                .save("x", TestCredentials.clientCertificate());
         AndroidTvAdapter adapter = adapter(new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "wrong".toCharArray()));
 
         assertThatThrownBy(adapter::verifyCredentialStore)
@@ -187,8 +206,8 @@ class AndroidTvAdapterTest {
     @Test
     void forgetDeletesOnlyThatDevicesCredential() {
         CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
-        certificates.loadOrCreate("forgotten");
-        certificates.loadOrCreate("kept");
+        certificates.save("forgotten", TestCredentials.clientCertificate());
+        certificates.save("kept", TestCredentials.clientCertificate());
         Device device = AndroidTvSettings.device("forgotten", "Shield", "127.0.0.1", 6466, null, Instant.now());
 
         adapter(certificates).forget(device);

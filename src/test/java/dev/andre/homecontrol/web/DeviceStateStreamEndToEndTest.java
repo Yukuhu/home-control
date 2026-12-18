@@ -8,6 +8,7 @@ import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.testsupport.EventStreamReader;
 import dev.andre.homecontrol.testsupport.FullAppTest;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -49,8 +50,8 @@ class DeviceStateStreamEndToEndTest extends FullAppTest {
         HttpClient http = HttpClient.newHttpClient();
         EventStreamReader events = null;
         try (FakeRemoteServer fakeA = new FakeRemoteServer(); FakeRemoteServer fakeB = new FakeRemoteServer()) {
-            certificates.loadOrCreate("shield-a");
-            certificates.loadOrCreate("shield-b");
+            certificates.save("shield-a", TestCredentials.clientCertificate());
+            certificates.save("shield-b", TestCredentials.clientCertificate());
             enrollment.adopt(AndroidTvSettings.device("shield-a", "Shield A", "127.0.0.1", fakeA.port(),
                     null, Instant.now()));
             enrollment.adopt(AndroidTvSettings.device("shield-b", "Shield B", "127.0.0.1", fakeB.port(),

@@ -8,7 +8,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.interfaces.RSAPublicKey;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,11 +35,12 @@ class CertificateStoreTest {
         Path file = dir.resolve("keystore.p12");
         CertificateStore store = new CertificateStore(file, "secret".toCharArray());
 
-        ClientCertificate created = store.loadOrCreate("shield");
+        ClientCertificate created = TestCredentials.clientCertificate();
+        store.save("shield", created);
         assertThat(Files.exists(file)).isTrue();
 
         CertificateStore reopened = new CertificateStore(file, "secret".toCharArray());
-        ClientCertificate reloaded = reopened.loadOrCreate("shield");
+        ClientCertificate reloaded = reopened.load("shield").orElseThrow();
 
         assertThat(reloaded.certificate()).isEqualTo(created.certificate());
         assertThat(reloaded.keyPair().getPrivate()).isEqualTo(created.keyPair().getPrivate());
@@ -65,8 +68,9 @@ class CertificateStoreTest {
     void deletesOnlyTheRequestedAlias() {
         Path file = dir.resolve("keystore.p12");
         CertificateStore store = new CertificateStore(file, "secret".toCharArray());
-        store.loadOrCreate("living-room");
-        ClientCertificate bedroom = store.loadOrCreate("bedroom");
+        store.save("living-room", TestCredentials.clientCertificate());
+        ClientCertificate bedroom = TestCredentials.clientCertificate();
+        store.save("bedroom", bedroom);
 
         store.delete("living-room");
 
@@ -80,7 +84,7 @@ class CertificateStoreTest {
     @Test
     void aWrongPasswordIsAStorageFailureNotAMissingAlias() {
         Path file = dir.resolve("keystore.p12");
-        new CertificateStore(file, "correct".toCharArray()).loadOrCreate("shield");
+        new CertificateStore(file, "correct".toCharArray()).save("shield", TestCredentials.clientCertificate());
 
         CertificateStore wrongPassword = new CertificateStore(file, "wrong".toCharArray());
         assertThatThrownBy(() -> wrongPassword.load("shield"))
@@ -104,7 +108,7 @@ class CertificateStoreTest {
     @Test
     void deletingWithAWrongPasswordIsAStorageFailure() {
         Path file = dir.resolve("keystore.p12");
-        new CertificateStore(file, "correct".toCharArray()).loadOrCreate("shield");
+        new CertificateStore(file, "correct".toCharArray()).save("shield", TestCredentials.clientCertificate());
 
         CertificateStore wrongPassword = new CertificateStore(file, "wrong".toCharArray());
         assertThatThrownBy(() -> wrongPassword.delete("shield"))
@@ -115,7 +119,7 @@ class CertificateStoreTest {
     @Test
     void aKeystoreOpensOnlyWithItsPassword() {
         Path file = dir.resolve("keystore.p12");
-        new CertificateStore(file, "correct".toCharArray()).loadOrCreate("shield");
+        new CertificateStore(file, "correct".toCharArray()).save("shield", TestCredentials.clientCertificate());
 
         assertThat(CertificateStore.opens(file, "correct".toCharArray())).isTrue();
         assertThat(CertificateStore.opens(file, "wrong".toCharArray())).isFalse();
@@ -125,7 +129,8 @@ class CertificateStoreTest {
     @Test
     void reprotectingMovesTheKeystoreAndItsKeysToTheNewPassword() {
         Path file = dir.resolve("keystore.p12");
-        ClientCertificate created = new CertificateStore(file, "old".toCharArray()).loadOrCreate("shield");
+        ClientCertificate created = TestCredentials.clientCertificate();
+        new CertificateStore(file, "old".toCharArray()).save("shield", created);
 
         assertThat(CertificateStore.reprotect(file, "wrong".toCharArray(), "new".toCharArray())).isFalse();
         assertThat(CertificateStore.reprotect(file, "old".toCharArray(), "new".toCharArray())).isTrue();
@@ -133,6 +138,45 @@ class CertificateStoreTest {
         assertThat(CertificateStore.opens(file, "old".toCharArray())).isFalse();
         assertThat(new CertificateStore(file, "new".toCharArray()).load("shield"))
                 .hasValueSatisfying(loaded -> assertThat(loaded.certificate()).isEqualTo(created.certificate()));
+    }
+
+    @Test
+    void retainingKeepsOnlyTheNamedAliasesAndSaysWhichWentWithoutMindingTheirCase() {
+        Path file = dir.resolve("keystore.p12");
+        CertificateStore store = new CertificateStore(file, "secret".toCharArray());
+        store.save("living-room", TestCredentials.clientCertificate());
+        store.save("abandoned", TestCredentials.clientCertificate());
+        store.save("typo-host", TestCredentials.clientCertificate());
+
+        assertThat(store.retainOnly(Set.of("Living-Room", "never-saved")))
+                .containsExactlyInAnyOrder("abandoned", "typo-host");
+
+        CertificateStore reopened = new CertificateStore(file, "secret".toCharArray());
+        assertThat(reopened.load("living-room")).isPresent();
+        assertThat(reopened.load("abandoned")).isEmpty();
+        assertThat(reopened.load("typo-host")).isEmpty();
+    }
+
+    @Test
+    void retainingWhatIsAllThereLeavesTheFileAsItIs() throws Exception {
+        Path file = dir.resolve("keystore.p12");
+        CertificateStore store = new CertificateStore(file, "secret".toCharArray());
+        store.save("living-room", TestCredentials.clientCertificate());
+        Files.setLastModifiedTime(file, FileTime.fromMillis(0));
+
+        assertThat(store.retainOnly(Set.of("living-room"))).isEmpty();
+        assertThat(Files.getLastModifiedTime(file)).isEqualTo(FileTime.fromMillis(0));
+    }
+
+    @Test
+    void retainingWithoutAKeystoreCreatesNoneAndAsksForNoPassword() {
+        Path file = dir.resolve("keystore.p12");
+        CertificateStore store = new CertificateStore(file, () -> {
+            throw new AssertionError("no password is needed without a keystore");
+        });
+
+        assertThat(store.retainOnly(Set.of())).isEmpty();
+        assertThat(file).doesNotExist();
     }
 
     @Test

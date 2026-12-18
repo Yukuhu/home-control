@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.adapters.androidtv;
 
 import dev.andre.homecontrol.HomeControlApplication;
+import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import dev.andre.homecontrol.storage.SecretStore;
 import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.nio.file.Path;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,6 +36,9 @@ class KeystoreUpgradeStartupTest {
     void anInstallThatUsedTheOldDefaultStartsWithItsKeystoreReprotected(@TempDir Path dataDir) {
         Path keystore = dataDir.resolve("keystore.p12");
         new CertificateStore(keystore, "shield".toCharArray()).save("shield-1", TestCredentials.clientCertificate());
+        // Port 1 refuses at once; the entry keeps its key through the start.
+        new JsonFileDeviceRegistry(dataDir.resolve("devices.json"))
+                .save(AndroidTvSettings.device("shield-1", "Shield", "127.0.0.1", 1, null, Instant.now()));
 
         try (ConfigurableApplicationContext app = start(dataDir)) {
             String password = app.getBean(SecretStore.class).deviceSecret(KeystorePassword.SECRET).orElseThrow();

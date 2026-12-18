@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.core;
 
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -55,6 +56,14 @@ public interface DeviceAdapter {
      */
     default Device migrate(Device device) {
         return device;
+    }
+
+    /**
+     * Removes at startup the credentials this adapter stored for devices that {@code registered}, every device of the
+     * registry after {@link #migrate}, does not hold. Not called when the registry does not {@link
+     * DeviceRegistry#exists exist}. Default: nothing to remove.
+     */
+    default void retainCredentials(List<Device> registered) {
     }
 
 }

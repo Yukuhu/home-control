@@ -15,9 +15,12 @@ The app stores its Remote v2 client certificate in `data/keystore.p12` and its
 paired-device registry in `data/devices.json`. **The certificate is the pairing
 credential** — losing it means the Shield must be paired again. The keystore's password is
 generated with it and kept encrypted in `data/secrets.json`, unless you set
-`HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD`; then keep that value stable. Keep the whole data
-directory mounted persistently. LG and Samsung TVs' pairing keys are kept in `data/secrets.json`
-too.
+`HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD`; then keep that value stable. A certificate is
+written to the keystore only once a pairing succeeds, and each start removes those that no
+Android TV in `data/devices.json` uses, so a mistyped address leaves nothing behind. While
+`data/devices.json` does not exist, a start removes none. Keep the whole data directory mounted
+persistently, and restore the two files together. LG and Samsung TVs' pairing keys are kept in
+`data/secrets.json` too.
 
 An Android TV that was switched off or lost the network is reconnected as soon as it announces
 itself over mDNS again, instead of at the next retry, which can be up to a minute away.
