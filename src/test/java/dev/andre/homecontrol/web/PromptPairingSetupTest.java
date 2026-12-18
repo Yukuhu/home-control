@@ -49,13 +49,20 @@ class PromptPairingSetupTest extends WebSliceTest {
     void aDiscoveredTvGetsAPromptPairingForm() throws Exception {
         given(enrollment.pairable()).willReturn(List.of(new DiscoveredDevice("webos", "[LG] webOS TV", "192.168.1.60", 3000)));
 
-        String html = mockMvc.perform(get("/setup"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("action=\"/setup/prompt-pair\"")))
-                .andExpect(content().string(containsString("Accept the request on the TV.")))
+        String html = mockMvc.perform(get("/setup")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(html).containsPattern(Pattern.compile("name=\"adapter\"\\s+value=\"webos\""));
+        // The form for adding a device by address has this action and this hint too, so only the TV's own item tells.
+        assertThat(discoveredItem(html, "192.168.1.60")).contains("action=\"/setup/prompt-pair\"")
+                .containsPattern(Pattern.compile("name=\"adapter\"\\s+value=\"webos\""))
+                .contains("<p class=\"hint\">Allow Home Control on the TV within 60 seconds.</p>");
+    }
+
+    /** The list item of the device discovered at {@code host}: its form, its button and its hint. */
+    private static String discoveredItem(String html, String host) {
+        int field = html.indexOf("name=\"host\" value=\"" + host + "\"");
+        assertThat(field).as("a discovered device at " + host).isNotNegative();
+        return html.substring(html.lastIndexOf("<li>", field), html.indexOf("</li>", field));
     }
 
     @Test
@@ -74,7 +81,26 @@ class PromptPairingSetupTest extends WebSliceTest {
         String html = mockMvc.perform(get("/setup")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(html).containsPattern(Pattern.compile("<select name=\"adapter\"[^>]*>\\s*<option value=\"webos\">LG webOS TV</option>"));
+        assertThat(html).containsPattern(Pattern.compile("<select name=\"adapter\"[^>]*>\\s*<option value=\"webos\">LG webOS TV</option>"
+                + "\\s*<option value=\"mac\">Mac Media Center</option>\\s*</select>"));
+    }
+
+    @Test
+    void manualEntrySaysDeviceAndGivesEachTypesInstructions() throws Exception {
+        String html = mockMvc.perform(get("/setup")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // A Mac pairs here too, so the form does not call itself a smart TV's.
+        assertThat(html).contains("<summary>Add another device by address</summary>")
+                .contains("aria-label=\"Device type\"")
+                .doesNotContain("smart TV", "TV type");
+        // Macs are never discovered, so this is the only place their instructions and time limit can show: every
+        // type's, each under its name.
+        int start = html.indexOf("<summary>Add another device by address</summary>");
+        String manual = html.substring(start, html.indexOf("</details>", start));
+        assertThat(manual).contains(
+                "<p class=\"hint\">LG webOS TV: Allow Home Control on the TV within 60 seconds.</p>",
+                "<p class=\"hint\">Mac Media Center: Press OK on the Mac remote within 30 seconds.</p>");
     }
 
     @Test

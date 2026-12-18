@@ -105,7 +105,8 @@ no pairing.
 LG and Samsung TVs are paired by accepting a request on the TV itself.
 
 - Open **Setup**. TVs found on the network appear under **Find a device**; press **Pair**, or
-  enter the TV's address under **Add another smart TV by address**.
+  enter the TV's address under **Add another device by address**, with the TV's brand as the
+  **Device type**.
 - The TV shows a prompt ("allow Home Control"). Accept it with the TV remote. The setup page
   waits for your answer — up to 60 seconds for LG, 30 seconds for Samsung — and then opens the
   dashboard for the new TV. Declining shows "declined" and stores nothing.
@@ -164,8 +165,8 @@ A Mac connected to the TV and running Mac Media Center is added by its address a
 pressing OK on the Mac's remote. The module is **off by default**; switch it on with
 `HOME_CONTROL_MAC_ENABLED=true`.
 
-- Open **Setup**, open **Add another smart TV by address**, choose **Mac Media Center** as the
-  TV type and enter the Mac's IP address.
+- Open **Setup**, open **Add another device by address**, choose **Mac Media Center** as the
+  **Device type** and enter the Mac's IP address.
 - The Mac asks whether to allow Home Control. Press OK on the Mac's remote; the setup page waits
   up to 60 seconds and then opens the dashboard for the new device. Declining stores nothing.
 - Reserve the Mac's address in your router (a DHCP reservation). A paired Mac is only ever

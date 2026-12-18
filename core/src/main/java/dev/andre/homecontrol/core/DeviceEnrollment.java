@@ -17,9 +17,9 @@ public interface DeviceEnrollment {
     void adopt(Device device);
 
     /**
-     * For prompt-paired adapters (webOS, Tizen): adds {@code adapterId} with {@code settings} to the registered device
-     * at {@code host}, or registers a new device there, and (re)connects it. Like {@link #adopt}, it merges in the
-     * pairing-free receivers at that address as well.
+     * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} with {@code settings} to the registered
+     * device at {@code host}, or registers a new device there, and (re)connects it. Like {@link #adopt}, it merges in
+     * the pairing-free receivers at that address as well.
      */
     Device attach(String host, String name, DeviceKind kind, String adapterId, Map<String, String> settings);
 

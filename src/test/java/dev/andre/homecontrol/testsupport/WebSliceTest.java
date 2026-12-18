@@ -14,6 +14,8 @@ import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceSettings;
+import dev.andre.homecontrol.core.PromptPairing;
+import dev.andre.homecontrol.core.PromptPairingResult;
 import dev.andre.homecontrol.core.content.ContentSources;
 import dev.andre.homecontrol.core.content.SourcePreferences;
 import dev.andre.homecontrol.playback.DeepLinkTestProperties;
@@ -218,6 +220,22 @@ public abstract class WebSliceTest {
         @Bean
         StubPromptPairing promptPairing() {
             return new StubPromptPairing();
+        }
+
+        /** A second prompt-paired type, so a page that lists every type is checked with more than one. */
+        @Bean
+        PromptPairing listedPromptPairing() {
+            return new ListedPromptPairing("mac", "Mac Media Center", "Press OK on the Mac remote within 30 seconds.");
+        }
+    }
+
+    /** Listed on the setup page only: the slice's tests pair through {@link StubPromptPairing}. */
+    private record ListedPromptPairing(String adapterId, String displayName, String instructions)
+            implements PromptPairing {
+
+        @Override
+        public PromptPairingResult pair(String host, String name) {
+            return new PromptPairingResult.Failed("The web slice pairs only through StubPromptPairing");
         }
     }
 }
