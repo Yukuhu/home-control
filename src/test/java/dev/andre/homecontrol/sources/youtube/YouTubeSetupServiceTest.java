@@ -212,6 +212,29 @@ class YouTubeSetupServiceTest {
     }
 
     @Test
+    void aDisconnectTellsItsListenersOnceTheAccountIsForgottenHereAndBeforeGoogleIsAsked() {
+        given(secrets.secret(YouTubeSettings.REFRESH_TOKEN)).willReturn(Optional.of("rt"));
+        YouTubeContentSource contentSource = mock(YouTubeContentSource.class);
+        given(source.getIfAvailable()).willReturn(contentSource);
+        Runnable failing = mock(Runnable.class);
+        doThrow(new IllegalStateException("the rail cache is closed")).when(failing).run();
+        Runnable listener = mock(Runnable.class);
+        service.onDisconnected(failing);
+        service.onDisconnected(listener);
+
+        service.disconnect();
+
+        InOrder order = inOrder(login, tokens, contentSource, failing, listener, oauth);
+        order.verify(login).removeSecrets(List.of(YouTubeSettings.CLIENT_ID, YouTubeSettings.CLIENT_SECRET,
+                YouTubeSettings.REFRESH_TOKEN));
+        order.verify(tokens).reset();
+        order.verify(contentSource).forgetAccount();
+        order.verify(failing).run();
+        order.verify(listener).run();
+        order.verify(oauth).revoke("rt");
+    }
+
+    @Test
     void aFailedRevokeStillDisconnects() {
         given(secrets.secret(YouTubeSettings.REFRESH_TOKEN)).willReturn(Optional.of("rt"));
         doThrow(new YouTubeException(ContentSourceException.Kind.UNREACHABLE, "Could not reach Google")).when(oauth).revoke("rt");

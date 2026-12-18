@@ -190,4 +190,13 @@ public class YouTubeConfiguration {
             account.refreshChannel();
         });
     }
+
+    /**
+     * After a disconnect, the rail cache drops the account's rails and lists what YouTube offers now, which is none, at
+     * once, so a connected Mac stops showing them without waiting for a dashboard read or the next tick.
+     */
+    @Bean
+    public ApplicationRunner youTubeDisconnectHook(YouTubeSetupService setup, RailCache rails) {
+        return args -> setup.onDisconnected(() -> rails.accountChanged(YouTubeSettings.SOURCE_ID));
+    }
 }
