@@ -10,6 +10,7 @@ import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -23,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,6 +76,20 @@ class EventStreamControllerTest extends WebSliceTest {
         // A tab that missed a rail appearing or going while it was away learns of it from the list.
         assertThat(body).contains("\"railId\":\"a\"").doesNotContain("Big Buck Bunny")
                 .contains("event:rails").contains("{\"rails\":[\"jellyfin/a\"]}");
+    }
+
+    @Test
+    void theStreamAsksAProxyNeitherToBufferNorToCacheIt() throws Exception {
+        given(devices.states()).willReturn(Map.of());
+        sendsTheSnapshotAtOnce();
+        given(rails.peek()).willReturn(List.of());
+
+        mockMvc.perform(get("/events").accept("text/event-stream"))
+                .andExpect(status().isOk())
+                .andExpect(request().asyncStarted())
+                .andExpect(header().string("X-Accel-Buffering", "no"))
+                .andExpect(header().string("Cache-Control", "no-cache"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM));
     }
 
     /** The stream sends a new tab's snapshot from that tab's own queue; here it runs at once, as on an idle stream. */

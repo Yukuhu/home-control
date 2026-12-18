@@ -8,7 +8,9 @@ import dev.andre.homecontrol.core.DeviceStateChangedEvent;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -37,10 +39,15 @@ public class EventStreamController {
         }
     }
 
+    /**
+     * The headers ask a reverse proxy to pass each event on as it comes: nginx, and so Nginx Proxy Manager, buffers a
+     * proxied response unless it says {@code X-Accel-Buffering: no}, and would hold live updates back.
+     */
     @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter events(LoginContext login) {
+    public ResponseEntity<SseEmitter> events(LoginContext login) {
         // Bound to the session, not the request: the stream outlives the request that opened it.
-        return stream.subscribe(login.whileLoggedIn(), this::snapshot);
+        return ResponseEntity.ok().cacheControl(CacheControl.noCache()).header("X-Accel-Buffering", "no")
+                .body(stream.subscribe(login.whileLoggedIn(), this::snapshot));
     }
 
     /**
