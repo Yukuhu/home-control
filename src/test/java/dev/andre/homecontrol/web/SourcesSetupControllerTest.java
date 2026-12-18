@@ -3,6 +3,7 @@ package dev.andre.homecontrol.web;
 import dev.andre.homecontrol.core.content.ContentSource;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.content.SourcePreferences;
+import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,6 +92,24 @@ class SourcesSetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(containsString("name=\"locale\"")))
                 .andExpect(content().string(containsString("value=\"de-DE\"")))
                 .andExpect(content().string(containsString("value=\"netflix\"")));
+    }
+
+    @Test
+    void preferencesThatCannotBeReadAreShownInTheirSectionAndTheRestOfSetupOpens() throws Exception {
+        String problem = "Could not read source preferences in /data/sources.json; "
+                + "fix or delete the \"preferences\" object";
+        given(sourcePreferences.current()).willThrow(new StorageException(problem, null));
+
+        String page = mockMvc.perform(get("/setup"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String sources = section(page, "sources");
+        assertThat(sources)
+                .contains("Could not read source preferences in /data/sources.json; fix or delete the "
+                        + "&quot;preferences&quot; object")
+                .doesNotContain("<form", "Jellyfin");
+        assertThat(page).contains("id=\"devices\"");
     }
 
     @Test

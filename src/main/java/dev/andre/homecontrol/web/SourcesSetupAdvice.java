@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.content.ContentSources;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.content.SourcePreferences;
 import dev.andre.homecontrol.core.content.StreamingProviders;
+import dev.andre.homecontrol.storage.StorageException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -14,7 +15,10 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Tells the setup page which sources, rails and streaming services to show (spec D4). */
+/**
+ * Tells the setup page which sources, rails and streaming services to show (spec D4). Preferences that cannot be read
+ * are shown as the section's problem, so the rest of the setup page still opens.
+ */
 @ControllerAdvice(assignableTypes = SetupController.class)
 public class SourcesSetupAdvice {
 
@@ -37,8 +41,15 @@ public class SourcesSetupAdvice {
         if (prefsService == null || railPreferences == null || contentSources == null) {
             return null;
         }
-        SourcePreferences current = prefsService.current();
         List<ContentSource> all = contentSources.all();
+        SourcePreferences current;
+        List<RailDescriptor> ordered;
+        try {
+            current = prefsService.current();
+            ordered = railPreferences.allRailsInOrder(all);
+        } catch (StorageException e) {
+            return SourcesSetupView.unreadable(e.getMessage());
+        }
 
         List<SourcesSetupView.SourceRow> sourceRows = all.stream()
                 .map(source -> new SourcesSetupView.SourceRow(source.id(), source.displayName(),
@@ -48,7 +59,6 @@ public class SourcesSetupAdvice {
                         railPreferences.defaultRefreshInterval(source).toMinutes()))
                 .toList();
 
-        List<RailDescriptor> ordered = railPreferences.allRailsInOrder(all);
         List<SourcesSetupView.RailRow> railRows = new ArrayList<>();
         for (int i = 0; i < ordered.size(); i++) {
             RailDescriptor descriptor = ordered.get(i);
@@ -64,6 +74,6 @@ public class SourcesSetupAdvice {
                         current.providers().contains(entry.getKey())))
                 .toList();
 
-        return new SourcesSetupView(sourceRows, railRows, current.locale(), current.region(), providerRows);
+        return new SourcesSetupView(sourceRows, railRows, current.locale(), current.region(), providerRows, null);
     }
 }

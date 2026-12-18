@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,6 +69,8 @@ public class JsonFileSourceSettings {
 
     private final Path path;
     private final VersionedJsonFile<Document> file;
+    /** What the last read of the preferences left out, so that a value is logged once and not on every read. */
+    private List<String> leftOut = List.of();
 
     public JsonFileSourceSettings(Path path) {
         this.path = path;
@@ -130,25 +131,38 @@ public class JsonFileSourceSettings {
         file.delete();
     }
 
-    /** Empty when nothing was ever saved. A malformed {@code preferences} object is a named {@link StorageException}. */
+    /**
+     * Empty when nothing was ever saved. A {@code preferences} object of the wrong shape is a named
+     * {@link StorageException}. A value of the right shape that this release does not accept, such as a streaming
+     * service it no longer offers, is left out ({@link SourcePreferences#readLeniently}) and logged once; it stays in
+     * the file until the next save.
+     */
     public synchronized Optional<SourcePreferences> preferences() {
         JsonNode node = file.read().preferences();
         if (node == null || node.isNull()) {
             return Optional.empty();
         }
+        SourcePreferences.LenientRead read;
         try {
-            return Optional.of(new SourcePreferences(
+            read = SourcePreferences.readLeniently(
                     strings(node.path("railOrder")),
-                    new LinkedHashSet<>(strings(node.path("hiddenRails"))),
-                    new LinkedHashSet<>(strings(node.path("disabledSources"))),
+                    strings(node.path("hiddenRails")),
+                    strings(node.path("disabledSources")),
                     minutes(node.path("refreshMinutes")),
                     node.path("locale").asString(null),
                     node.path("region").asString(null),
-                    strings(node.path("providers"))));
+                    strings(node.path("providers")));
         } catch (RuntimeException e) {
             throw new StorageException("Could not read source preferences in " + path
                     + "; fix or delete the \"preferences\" object", e);
         }
+        if (!read.leftOut().isEmpty() && !read.leftOut().equals(leftOut) && log.isWarnEnabled()) {
+            log.warn("Leaving out of the source preferences in {} what this version does not accept: {}. The next "
+                    + "change saved on the setup page removes it from the file", path,
+                    String.join(", ", read.leftOut()));
+        }
+        leftOut = read.leftOut();
+        return Optional.of(read.preferences());
     }
 
     public synchronized void putPreferences(SourcePreferences preferences) {
@@ -203,9 +217,21 @@ public class JsonFileSourceSettings {
             if (!value.isIntegralNumber()) {
                 throw new IllegalArgumentException("expected integer minute values");
             }
-            values.put(field.getKey(), value.asInt());
+            values.put(field.getKey(), minutesOrBound(value));
         });
         return values;
+    }
+
+    /**
+     * A whole number past an int's range is past 1440 minutes too. It reads as the int's nearest bound, which
+     * {@link SourcePreferences#readLeniently} leaves out and names like any other interval out of range, instead of
+     * failing the whole read; the log then names that bound, not the number in the file.
+     */
+    private static int minutesOrBound(JsonNode value) {
+        if (value.canConvertToInt()) {
+            return value.asInt();
+        }
+        return value.bigIntegerValue().signum() < 0 ? Integer.MIN_VALUE : Integer.MAX_VALUE;
     }
 
     private static Document readDocument(JsonNode root) {

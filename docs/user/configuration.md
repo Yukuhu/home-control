@@ -111,6 +111,11 @@ and Samsung pairing keys, which are kept only encrypted now.
 Edit the files under `/data` only while the app is stopped: it reads each one once and would
 overwrite a change made while it runs.
 
+A dashboard preference in `sources.json` that this version does not accept, such as a streaming
+service it does not offer or a refresh interval outside 1 to 1440 minutes, is left out when the
+file is read and named once in the log; the household's other choices still apply. It stays in
+the file until the next change saved under **Setup → Dashboard**, which saves without it.
+
 ## Renamed settings
 
 Older versions used different names. They keep working, and the log says which new name to use:

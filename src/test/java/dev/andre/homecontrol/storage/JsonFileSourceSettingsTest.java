@@ -2,10 +2,13 @@ package dev.andre.homecontrol.storage;
 
 import dev.andre.homecontrol.core.content.SourcePreferences;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,6 +26,7 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@ExtendWith(OutputCaptureExtension.class)
 class JsonFileSourceSettingsTest {
 
     private static final Path VERSION_ONE = Path.of("src/test/resources/fixtures/sources/sources-v1.json");
@@ -252,6 +256,38 @@ class JsonFileSourceSettingsTest {
                 .isInstanceOf(StorageException.class)
                 .hasMessageContaining("fix or delete the \"preferences\" object")
                 .hasStackTraceContaining(reason);
+    }
+
+    /**
+     * A release that no longer offers a streaming service, or an older one after a household picked a newer service,
+     * still reads the rest of the household's choices; the next save drops what it left out. An interval past an int's
+     * range is left out like any other out of range, and named by the int's nearest bound.
+     */
+    @Test
+    void preferencesThisVersionDoesNotAcceptAreLeftOutLoggedOnceAndDroppedByTheNextSave(CapturedOutput output)
+            throws IOException {
+        Path file = dir.resolve("sources.json");
+        Files.writeString(file, """
+                {"version":2,"sources":{},"preferences":{"railOrder":["jellyfin/next-up"],"hiddenRails":[],
+                "disabledSources":["tmdb"],"refreshMinutes":{"jellyfin":10,"youtube":2000,"tmdb":99999999999,
+                "sports":-99999999999999999999},"locale":"en-GB","region":"GB","providers":["netflix","hulu"]}}""");
+        JsonFileSourceSettings settings = new JsonFileSourceSettings(file);
+
+        SourcePreferences read = settings.preferences().orElseThrow();
+        settings.preferences();
+
+        assertThat(read).isEqualTo(new SourcePreferences(List.of("jellyfin/next-up"), Set.of(), Set.of("tmdb"),
+                Map.of("jellyfin", 10), "en-GB", "GB", List.of("netflix")));
+        assertThat(output.getAll().lines().filter(line -> line.contains("WARN")).toList()).singleElement()
+                .asString()
+                .contains(file.toString(), "refreshMinutes \"youtube\": 2000, refreshMinutes \"tmdb\": 2147483647, "
+                        + "refreshMinutes \"sports\": -2147483648, providers \"hulu\"");
+        assertThat(Files.readString(file)).as("kept until the next save").contains("hulu", "2000", "99999999999");
+
+        settings.putPreferences(read.withSourceEnabled("tmdb", true));
+
+        assertThat(Files.readString(file)).doesNotContain("hulu", "2000", "99999999999");
+        assertThat(new JsonFileSourceSettings(file).preferences()).contains(read.withSourceEnabled("tmdb", true));
     }
 
     @Test

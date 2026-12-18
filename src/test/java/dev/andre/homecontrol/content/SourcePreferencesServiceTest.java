@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +64,22 @@ class SourcePreferencesServiceTest {
 
         assertThat(new JsonFileSourceSettings(file).preferences()).isEmpty();
         assertThat(published).isEmpty();
+    }
+
+    @Test
+    void aStreamingServiceThisVersionDoesNotOfferStopsNeitherReadsNorSaves() throws IOException {
+        Path file = dir.resolve("sources.json");
+        Files.writeString(file, """
+                {"version":2,"sources":{},"preferences":{"locale":"en-GB","region":"GB",
+                "providers":["netflix","hulu"]}}""");
+        SourcePreferencesService service = service(file);
+
+        assertThat(service.current().providers()).containsExactly("netflix");
+
+        service.update(prefs -> prefs.withSourceEnabled("tmdb", false));
+
+        assertThat(Files.readString(file)).contains("netflix").doesNotContain("hulu");
+        assertThat(service.current().disabledSources()).containsExactly("tmdb");
     }
 
     @Test
