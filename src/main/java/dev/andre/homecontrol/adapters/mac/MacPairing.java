@@ -34,6 +34,8 @@ public class MacPairing implements PromptPairing {
 
     private static final Logger log = LoggerFactory.getLogger(MacPairing.class);
     private static final String DEFAULT_DEVICE_NAME = "Mac Media Center";
+    /** Ends every failure the user can simply retry. */
+    private static final String TRY_AGAIN = "; try again";
 
     /** The Mac sends state only on a welcomed connection, and this one is closed as soon as pairing ends. */
     private static final MacConnection.Listener NOTHING_TO_FOLLOW = new MacConnection.Listener() {
@@ -112,7 +114,7 @@ public class MacPairing implements PromptPairing {
                     "Could not reach a Mac Media Center at " + host + ": " + e.getMessage());
         } catch (RuntimeException e) {
             log.warn("Pairing with the Mac at {} failed unexpectedly", host, e);
-            return new PromptPairingResult.Failed("Could not pair with the Mac at " + host + "; try again");
+            return new PromptPairingResult.Failed("Could not pair with the Mac at " + host + TRY_AGAIN);
         } finally {
             if (connection != null) {
                 connection.close();
@@ -123,7 +125,8 @@ public class MacPairing implements PromptPairing {
             }
         }
         if (fingerprint.isEmpty()) {
-            return new PromptPairingResult.Failed("The Mac at " + host + " presented no certificate to pin; try again");
+            return new PromptPairingResult.Failed(
+                    "The Mac at " + host + " presented no certificate to pin" + TRY_AGAIN);
         }
         return save(host, deviceName(typed, paired), paired.clientKey(), fingerprint.get());
     }
@@ -157,14 +160,14 @@ public class MacPairing implements PromptPairing {
     /** Only Home Control's own wait has a timeout to quote: the Mac's prompt may close sooner. */
     private PromptPairingResult timedOut(MacPairingException e) {
         if (e.byTheMac()) {
-            return new PromptPairingResult.Failed("Nobody pressed OK on the Mac in time; try again");
+            return new PromptPairingResult.Failed("Nobody pressed OK on the Mac in time" + TRY_AGAIN);
         }
         return new PromptPairingResult.Failed("Nobody pressed OK on the Mac within "
-                + DurationText.of(properties.pairingTimeout()) + "; try again");
+                + DurationText.of(properties.pairingTimeout()) + TRY_AGAIN);
     }
 
     private static PromptPairingResult refused(MacProtocolException e) {
-        return new PromptPairingResult.Failed("The Mac refused the pairing: " + e.getMessage() + "; try again");
+        return new PromptPairingResult.Failed("The Mac refused the pairing: " + e.getMessage() + TRY_AGAIN);
     }
 
     /** The name typed in Setup, else the Mac's own, else a generic one. */

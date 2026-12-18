@@ -228,6 +228,26 @@ class MacPairingTest {
         nothingWasStored();
     }
 
+    /**
+     * A failure Home Control did not foresee, here a client it cannot build (Spring's validation refuses a zero
+     * connect timeout before it gets this far), is logged and fails with a retry hint instead of escaping.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anUnexpectedFailureIsAFailureNotAnException(CapturedOutput output) {
+        MacPairing pairing = new MacPairing(new MacProperties(true, mac.port(), Duration.ZERO, Duration.ofSeconds(1),
+                Duration.ofSeconds(2), Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(30)),
+                devices, enrollment, secrets);
+
+        PromptPairingResult result = pairing.pair("127.0.0.1", "Living Room Mac");
+
+        assertThat(result).isEqualTo(
+                new PromptPairingResult.Failed("Could not pair with the Mac at 127.0.0.1; try again"));
+        assertThat(output.getAll()).contains("Pairing with the Mac at 127.0.0.1 failed unexpectedly");
+        assertThat(mac.hellos()).isZero();
+        nothingWasStored();
+    }
+
     /** A paired message without a key is the Mac breaking the protocol: nothing is stored. */
     @Test
     void aPairingWithoutAKeyIsRefused() {
