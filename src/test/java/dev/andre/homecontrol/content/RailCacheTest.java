@@ -26,6 +26,7 @@ import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,6 +48,8 @@ class RailCacheTest {
         final AtomicInteger calls = new AtomicInteger();
         volatile RuntimeException failure;
         volatile boolean available = true;
+        /** Runs once, while the next load is under way. */
+        final AtomicReference<Runnable> duringLoad = new AtomicReference<>();
         final Clock clock;
         StubSource(Clock clock) { this.clock = clock; }
         @Override public String id() { return "stub"; }
@@ -57,6 +60,7 @@ class RailCacheTest {
         }
         @Override public Rail rail(String railId) {
             calls.incrementAndGet();
+            Optional.ofNullable(duringLoad.getAndSet(null)).ifPresent(Runnable::run);
             if (failure != null) throw failure;
             return new Rail(new RailDescriptor("stub", railId, "Rail " + railId),
                     List.of(new ContentItem("i-" + calls.get(), "stub", ContentKind.MOVIE, "Item", null, null, List.of())),
@@ -277,6 +281,45 @@ class RailCacheTest {
         clock.advance(Duration.ofMinutes(1));
         cache.tick();
         assertThat(executor.queued).hasSize(2);
+    }
+
+    /** The 2026-10-03 review's DC5: the interval read when the load began was applied when it ended. */
+    @Test
+    void anIntervalChangedWhileARailLoadsCountsFromTheEndOfThatLoad() {
+        cache.snapshots();
+        executor.runAll();
+        clock.advance(Duration.ofMinutes(5));
+        source.duringLoad.set(() -> {
+            clock.advance(Duration.ofSeconds(30));
+            preferences.intervals.put("stub", Duration.ofMinutes(2));
+            cache.onPreferencesChanged(new SourcePreferencesChangedEvent());
+        });
+        cache.refresh("stub", "a");
+        executor.runAll();
+
+        clock.advance(Duration.ofMinutes(2).minusSeconds(1));
+        cache.tick();
+        assertThat(a().refreshing()).isFalse();
+        clock.advance(Duration.ofSeconds(1));
+        cache.tick();
+        assertThat(a().refreshing()).as("due two minutes after the load ended, not ten").isTrue();
+    }
+
+    @Test
+    void anIntervalChangedWhileARailFailsToLoadBoundsItsNextTry() {
+        source.failure = new ContentSourceException(ContentSourceException.Kind.UNREACHABLE, "Stub is down");
+        cache.snapshot("stub", "a");
+        executor.runAll();
+        source.duringLoad.set(() -> {
+            preferences.intervals.put("stub", Duration.ofMinutes(1));
+            cache.onPreferencesChanged(new SourcePreferencesChangedEvent());
+        });
+        cache.refresh("stub", "a");
+        executor.runAll();
+
+        clock.advance(Duration.ofMinutes(1));
+        cache.tick();
+        assertThat(a().refreshing()).as("a second failure waits two minutes, at most the new interval").isTrue();
     }
 
     @Test

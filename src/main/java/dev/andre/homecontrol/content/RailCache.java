@@ -28,6 +28,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Per-rail cache in front of every content source (spec §7): page loads read snapshots, a
@@ -223,7 +224,11 @@ public class RailCache implements SmartLifecycle {
         }
     }
 
-    /** Re-evaluates due times after preferences changed (Task 4 calls this through an event). */
+    /**
+     * Re-evaluates due times after preferences changed (Task 4 calls this through an event): a rail that has loaded,
+     * and whose last load did not fail, is next due its source's interval after that load. A rail between failed tries
+     * keeps the wait its last failure set, at most the interval then; a running load reads the interval when it ends.
+     */
     public void reschedule() {
         Instant now = clock.instant();
         synchronized (this) {
@@ -291,10 +296,10 @@ public class RailCache implements SmartLifecycle {
         }
         try {
             if (source.isEmpty()) {
-                published = fail(entry, descriptor.sourceId() + " is switched off", Duration.ofMinutes(15));
+                published = fail(entry, descriptor.sourceId() + " is switched off", () -> Duration.ofMinutes(15));
             } else {
                 ContentSource found = source.get();
-                Duration interval = preferences.refreshInterval(found);
+                Supplier<Duration> interval = () -> preferences.refreshInterval(found);
                 try {
                     Rail rail = found.rail(descriptor.id());
                     published = succeed(entry, rail, interval);
@@ -320,7 +325,11 @@ public class RailCache implements SmartLifecycle {
         }
     }
 
-    private RailSnapshot succeed(Entry entry, Rail rail, Duration interval) {
+    /**
+     * {@code interval} is read here, under this cache's lock, once the load has ended, so a change saved while it ran
+     * sets the next refresh, as {@link #reschedule} does for the rails that have loaded and not failed since.
+     */
+    private RailSnapshot succeed(Entry entry, Rail rail, Supplier<Duration> interval) {
         synchronized (this) {
             entry.inFlight = false;
             if (entries.get(RailSnapshot.key(entry.descriptor)) != entry) {
@@ -329,12 +338,16 @@ public class RailCache implements SmartLifecycle {
             Instant fetchedAt = rail.fetchedAt() == null ? clock.instant() : rail.fetchedAt();
             entry.snapshot = entry.snapshot.ready(rail.items(), fetchedAt, versions.incrementAndGet());
             entry.failures = 0;
-            entry.dueAt = clock.instant().plus(interval);
+            entry.dueAt = clock.instant().plus(interval.get());
             return entry.snapshot;
         }
     }
 
-    private RailSnapshot fail(Entry entry, String message, Duration interval) {
+    /**
+     * Like {@link #succeed}, {@code interval}, the longest wait before the next try, is read once the load has ended.
+     * A change saved during that wait leaves it as it is ({@link #reschedule}).
+     */
+    private RailSnapshot fail(Entry entry, String message, Supplier<Duration> interval) {
         synchronized (this) {
             entry.inFlight = false;
             if (entries.get(RailSnapshot.key(entry.descriptor)) != entry) {
@@ -343,7 +356,8 @@ public class RailCache implements SmartLifecycle {
             entry.failures++;
             long factor = 1L << Math.min(entry.failures - 1, 20);
             Duration backoff = properties.retryAfterFailure().multipliedBy(factor);
-            entry.dueAt = clock.instant().plus(backoff.compareTo(interval) < 0 ? backoff : interval);
+            Duration longest = interval.get();
+            entry.dueAt = clock.instant().plus(backoff.compareTo(longest) < 0 ? backoff : longest);
             entry.snapshot = entry.snapshot.failed(message, versions.incrementAndGet());
             return entry.snapshot;
         }

@@ -36,10 +36,17 @@ public class SourcePreferencesService {
                 stored.providers());
     }
 
-    /** Validates by construction: an invalid change throws and leaves storage untouched. */
-    public synchronized SourcePreferences update(UnaryOperator<SourcePreferences> change) {
-        SourcePreferences next = change.apply(current());
-        settings.putPreferences(next);
+    /**
+     * Validates by construction: an invalid change throws and leaves storage untouched. The change is published once
+     * this service's lock is released: the rail cache reads the preferences under its own lock, and its listener takes
+     * that lock, so publishing under this one could deadlock the two.
+     */
+    public SourcePreferences update(UnaryOperator<SourcePreferences> change) {
+        SourcePreferences next;
+        synchronized (this) {
+            next = change.apply(current());
+            settings.putPreferences(next);
+        }
         events.publishEvent(new SourcePreferencesChangedEvent());
         return next;
     }

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,6 +53,19 @@ class SourcePreferencesServiceTest {
         assertThat(updated.disabledSources()).containsExactly("jellyfin");
         assertThat(published).hasSize(1).allSatisfy(e -> assertThat(e).isInstanceOf(SourcePreferencesChangedEvent.class));
         assertThat(new JsonFileSourceSettings(file).preferences()).contains(updated);
+    }
+
+    /** The rail cache reads the preferences under its own lock, and its listener takes it: no deadlock between them. */
+    @Test
+    void aChangeIsPublishedOnceTheServiceIsUnlocked() {
+        List<Boolean> lockedWhilePublishing = new ArrayList<>();
+        AtomicReference<SourcePreferencesService> service = new AtomicReference<>();
+        service.set(new SourcePreferencesService(new JsonFileSourceSettings(dir.resolve("sources.json")), properties,
+                event -> lockedWhilePublishing.add(Thread.holdsLock(service.get()))));
+
+        service.get().update(prefs -> prefs.withSourceEnabled("jellyfin", false));
+
+        assertThat(lockedWhilePublishing).containsExactly(false);
     }
 
     @Test
