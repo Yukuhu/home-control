@@ -14,17 +14,22 @@ import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.core.ForegroundAppReporting;
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** Android TV Remote v2: the Shield and every other Android TV / Google TV box. */
 public class AndroidTvAdapter implements DeviceAdapter, AdapterDiscovery {
 
     public static final String ADAPTER_ID = AndroidTvSettings.ADAPTER_ID;
+
+    private static final Logger log = LoggerFactory.getLogger(AndroidTvAdapter.class);
 
     private final CertificateStore certificates;
     private final AndroidTvProperties properties;
@@ -92,6 +97,21 @@ public class AndroidTvAdapter implements DeviceAdapter, AdapterDiscovery {
     @Override
     public void forget(Device device) {
         certificates.delete(AndroidTvSettings.certificateAlias(device));
+    }
+
+    /**
+     * A key that no Android TV entry names, left by a pairing whose device was never enrolled or by an older version
+     * that saved the key before the device answered, is removed.
+     */
+    @Override
+    public void retainCredentials(List<Device> registered) {
+        Set<String> named = registered.stream()
+                .filter(device -> device.adapters().containsKey(ADAPTER_ID))
+                .map(AndroidTvSettings::certificateAlias)
+                .collect(Collectors.toSet());
+        certificates.retainOnly(named).forEach(alias ->
+                log.info("Removed the Android TV pairing key {} from the keystore: no device in devices.json uses it",
+                        alias));
     }
 
     @Override

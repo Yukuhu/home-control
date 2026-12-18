@@ -8,6 +8,7 @@ import dev.andre.homecontrol.adapters.androidtv.protocol.FakePairingServer;
 import dev.andre.homecontrol.adapters.androidtv.protocol.RefusingPairingServer;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,33 @@ class PairingServiceTest {
                         && device.host().equals("127.0.0.1")
                         && AndroidTvSettings.of(device).port() == 6466
                         && AndroidTvSettings.of(device).certificateFingerprint() != null));
+        assertThat(certificates.load("127-0-0-1")).isPresent();
+    }
+
+    @Test
+    void aPairingThatIsAbandonedOrRefusedLeavesNoKeyInTheKeystore() throws Exception {
+        service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
+        fakeDevice.awaitDisplayedCode();
+        service.cancel();
+
+        try (RefusingPairingServer rudeDevice = new RefusingPairingServer()) {
+            int port = rudeDevice.port();
+            assertThatThrownBy(() -> service.begin("127.0.0.1", port, "Rude Shield")).isInstanceOf(IOException.class);
+        }
+
+        assertThat(dir.resolve(DataDirectory.KEYSTORE)).doesNotExist();
+    }
+
+    @Test
+    void aWrongCodeLeavesNoKeyInTheKeystore() throws Exception {
+        service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
+        String displayed = fakeDevice.awaitDisplayedCode();
+        int wrongCheckByte = (Integer.parseInt(displayed.substring(0, 2), 16) + 1) & 0xFF;
+
+        assertThat(service.submit("%02X".formatted(wrongCheckByte) + displayed.substring(2)))
+                .isInstanceOf(CodePairingOutcome.WrongCode.class);
+
+        assertThat(dir.resolve(DataDirectory.KEYSTORE)).doesNotExist();
     }
 
     @Test
@@ -113,7 +141,8 @@ class PairingServiceTest {
 
     @Test
     void deliberateRepairReusesAnOrphanedCredentialForTheSameHost() throws Exception {
-        ClientCertificate orphaned = certificates.loadOrCreate("127-0-0-1");
+        ClientCertificate orphaned = TestCredentials.clientCertificate();
+        certificates.save("127-0-0-1", orphaned);
 
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         CodePairingOutcome result = service.submit(fakeDevice.awaitDisplayedCode());

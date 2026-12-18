@@ -25,11 +25,16 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>An attempt checks one code. A code sent twice, as a double click does, gets the first
  * submit's answer, whether the second arrives while the first is checked or after it.
+ *
+ * <p>A new credential stays in memory until the device accepts the code: only a pairing that succeeds saves a key
+ * in the keystore, so a mistyped address or an abandoned attempt leaves none behind.
  */
 public class PairingService implements CodePairing {
 
     /** The pairing port. The command channel is {@link AndroidTvSettings#DEFAULT_PORT}. */
     public static final int PAIRING_PORT = 6467;
+    /** The common name of the client certificate a pairing creates. */
+    private static final String CLIENT_NAME = "shield-remote";
 
     private static final Logger log = LoggerFactory.getLogger(PairingService.class);
 
@@ -70,7 +75,8 @@ public class PairingService implements CodePairing {
         dataDirectory.verifyWritable();
         String resolvedName = (name == null || name.isBlank()) ? host : name;
         String deviceId = deviceId(host);
-        ClientCertificate credential = certificates.loadOrCreate(deviceId);
+        ClientCertificate credential = certificates.load(deviceId)
+                .orElseGet(() -> ClientCertificate.generate(CLIENT_NAME));
 
         PairingSession starting = new PairingSession(host, port, credential);
         try {

@@ -13,6 +13,7 @@ import dev.andre.homecontrol.sources.youtube.YouTubeLoungeRouteExecutor;
 import dev.andre.homecontrol.testsupport.FullAppTest;
 import dev.andre.homecontrol.testsupport.RailHtml;
 import dev.andre.homecontrol.testsupport.SharedFakes;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -126,7 +127,7 @@ class YouTubeEndToEndTest extends FullAppTest {
         try (FakeRemoteServer shieldRemote = new FakeRemoteServer();
              FakeCastReceiver kitchenCast = new FakeCastReceiver()) {
 
-            certificates.loadOrCreate("shield");
+            certificates.save("shield", TestCredentials.clientCertificate());
             enrollment.adopt(AndroidTvSettings.device("shield", "Shield", "127.0.0.1", shieldRemote.port(), null, Instant.now()));
 
             kitchenCast.appSpeaks(YouTubeLoungeRouteExecutor.RECEIVER_APP_ID, YouTubeLoungeRouteExecutor.MDX_NAMESPACE);

@@ -12,6 +12,7 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.testsupport.EventStreamReader;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -139,7 +140,7 @@ class CastEndToEndTest {
     @Test
     void aMergedShieldSendsKeysOverRemoteV2AndVolumeOverCast() throws Exception {
         try (FakeRemoteServer remote = new FakeRemoteServer(); FakeCastReceiver receiver = new FakeCastReceiver()) {
-            certificates.loadOrCreate("shield-e2e");
+            certificates.save("shield-e2e", TestCredentials.clientCertificate());
             enrollment.adopt(AndroidTvSettings.device("shield-e2e", "Shield", "127.0.0.1", remote.port(), null, Instant.now())
                     .withAdapter("cast", Map.of("port", String.valueOf(receiver.port()))));
             try {

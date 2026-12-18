@@ -10,6 +10,7 @@ import dev.andre.homecontrol.sources.tmdb.FakeTmdbServer;
 import dev.andre.homecontrol.testsupport.FullAppTest;
 import dev.andre.homecontrol.testsupport.RailHtml;
 import dev.andre.homecontrol.testsupport.SharedFakes;
+import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -135,7 +136,7 @@ class StreamingLaunchersEndToEndTest extends FullAppTest {
     @Order(1)
     void launchTrendingTitlesAndUpgradeThemWithPinnedLinks() throws Exception {
         try (FakeRemoteServer shieldRemote = new FakeRemoteServer()) {
-            certificates.loadOrCreate("shield-e2e");
+            certificates.save("shield-e2e", TestCredentials.clientCertificate());
             enrollment.adopt(AndroidTvSettings.device("shield-e2e", "Shield", "127.0.0.1", shieldRemote.port(), null, Instant.now()));
             await().atMost(Duration.ofSeconds(5)).until(() -> devices.state("shield-e2e").connected());
 

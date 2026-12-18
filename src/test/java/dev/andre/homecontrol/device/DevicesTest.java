@@ -213,6 +213,67 @@ class DevicesTest {
     }
 
     @Test
+    void startupRemovesTheKeysThatNoAndroidTvEntryNames() {
+        DeviceRegistry registry = new JsonFileDeviceRegistry(dir.resolve("devices.json"));
+        // Port 1 refuses at once: the device need not answer for its key to be kept.
+        registry.save(AndroidTvSettings.device("living", "Living Room Shield", "127.0.0.1", 1, null,
+                Instant.now()));
+        CertificateStore certificates = certificates();
+        certificates.save("living", TestCredentials.clientCertificate());
+        certificates.save("10-0-0-99", TestCredentials.clientCertificate());
+
+        try (Devices devices = devices(registry, certificates)) {
+            devices.start();
+
+            assertThat(devices.queries().devices()).extracting(Device::id).containsExactly("living");
+        }
+
+        CertificateStore reopened = certificates();
+        assertThat(reopened.load("living")).isPresent();
+        assertThat(reopened.load("10-0-0-99")).isEmpty();
+    }
+
+    /** A keystore restored without devices.json keeps its keys, so restoring devices.json later needs no re-pair. */
+    @Test
+    void startupWithoutASavedRegistryRemovesNoKey() {
+        DeviceRegistry registry = new JsonFileDeviceRegistry(dir.resolve("devices.json"));
+        CertificateStore certificates = certificates();
+        certificates.save("living", TestCredentials.clientCertificate());
+
+        try (Devices devices = devices(registry, certificates)) {
+            devices.start();
+
+            assertThat(devices.queries().devices()).isEmpty();
+        }
+
+        assertThat(certificates().load("living")).isPresent();
+        assertThat(dir.resolve("devices.json")).doesNotExist();
+    }
+
+    @Test
+    void anAdapterThatCannotRemoveItsUnusedCredentialsDoesNotStopStartup() {
+        DeviceRegistry registry = new JsonFileDeviceRegistry(dir.resolve("devices.json"));
+        registry.save(new Device("old", "Old", DeviceKind.WEBOS, "10.0.0.9", Map.of("probe", Map.of()),
+                Instant.now()));
+        List<List<Device>> asked = new CopyOnWriteArrayList<>();
+        StubAdapter failing = new StubAdapter("probe", DeviceKind.WEBOS, false, false) {
+            @Override
+            public void retainCredentials(List<Device> registered) {
+                asked.add(registered);
+                throw new StorageException("the keystore is unwritable");
+            }
+        };
+
+        try (Devices devices = Devices.assemble(registry, List.of(failing), publisher)) {
+            assertThatCode(devices::start).doesNotThrowAnyException();
+
+            assertThat(failing.handles.get("old")).isNotNull();
+            assertThat(asked).singleElement().satisfies(registered ->
+                    assertThat(registered).extracting(Device::id).containsExactly("old"));
+        }
+    }
+
+    @Test
     void anEntryForAnAdapterThatIsSwitchedOffAddsNothing() {
         DeviceRegistry registry = new JsonFileDeviceRegistry(dir.resolve("devices.json"));
         registry.save(new Device("shield-c", "Shield C", DeviceKind.ANDROID_TV, "127.0.0.1",
@@ -278,11 +339,12 @@ class DevicesTest {
             registry.save(AndroidTvSettings.device("gone", "Gone", "127.0.0.1", remote.port(), null, Instant.now()));
             CertificateStore certificates = certificates();
             certificates.save("gone", TestCredentials.clientCertificate());
-            certificates.save("kept", TestCredentials.clientCertificate());
 
             try (Devices devices = devices(registry, certificates)) {
                 devices.start();
                 await().until(() -> devices.queries().state("gone").status() == DeviceStatus.CONNECTED);
+                // After the start, which removes a key that no device uses.
+                certificates.save("kept", TestCredentials.clientCertificate());
                 published.clear();
 
                 devices.enrollment().forget("gone");

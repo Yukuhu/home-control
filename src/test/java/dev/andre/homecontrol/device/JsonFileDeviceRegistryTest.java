@@ -83,6 +83,20 @@ class JsonFileDeviceRegistryTest {
         assertThat(new JsonFileDeviceRegistry(dir.resolve("missing.json")).findAll()).isEmpty();
     }
 
+    /** Forgetting the last device leaves a registry that says so, unlike one that was never saved. */
+    @Test
+    void existsOnceSavedEvenWhenItHoldsNothing() {
+        Path file = dir.resolve("devices.json");
+        DeviceRegistry registry = new JsonFileDeviceRegistry(file);
+        assertThat(registry.exists()).isFalse();
+
+        registry.save(shield());
+        registry.delete("shield-1");
+
+        assertThat(registry.exists()).isTrue();
+        assertThat(new JsonFileDeviceRegistry(file).exists()).isTrue();
+    }
+
     @Test
     void malformedRegistryIsAStorageFailureNotAnEmptyRegistry() throws Exception {
         Path file = dir.resolve("devices.json");
