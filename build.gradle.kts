@@ -210,6 +210,10 @@ tasks.named<Test>("test") {
     // dbus-java reads a machine id for every connection, even to the D-Bus tests' own socket, and a build container's
     // /etc/machine-id can be empty: the tests bring their own.
     environment("DBUS_MACHINE_ID_LOCATION", file("src/test/resources/dbus/machine-id").absolutePath)
+    // -Dmdns.tests=true turns on the real multicast test in MdnsDiscoveryTest. Gradle's -D sets it in the build's own
+    // JVM only, so it is handed on to the test JVMs. A system property of the task is one of its inputs, so a result
+    // from a run without the switch is not reused for a run with it.
+    providers.systemProperty("mdns.tests").orNull?.let { systemProperty("mdns.tests", it) }
     // Most of the suite waits on sockets and timeouts rather than computing, so test classes run
     // in several JVMs at once. Capped at four, which is what a CI runner has.
     maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
