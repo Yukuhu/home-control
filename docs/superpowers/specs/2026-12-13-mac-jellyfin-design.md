@@ -356,7 +356,8 @@ of a real Mac: WebKit, the Mac app's surfaces and a TV are checked by hand there
 
 Two things the run showed that this change leaves as they are: Home Control names a backdrop picture for every film,
 so the TV's request for one answers 404 when the film has none; and the rows of the newly connected Jellyfin reached
-the simulator only after a dashboard request (see Out of scope).
+the simulator only after a dashboard request (see Out of scope). The first was changed on 2026-12-18: a film's
+backdrop is named only when Jellyfin lists one for it, with its tag (`ContentItem.backdrop`).
 
 The run's script borrows the Mac Media Center repository's browser test helpers and is in neither repository.
 

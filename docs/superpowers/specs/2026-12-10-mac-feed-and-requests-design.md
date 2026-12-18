@@ -87,7 +87,9 @@ It never depends on the app's `content` or `playback` packages; a new `Architect
   - `deviceBackdrop(ContentItem)` gives a wider picture; none by default.
   - Jellyfin turns its proxy path `/sources/jellyfin/images/<id>/Primary?tag=…` into
     `<deviceServerUrl>/Items/<id>/Images/Primary?tag=…` (anonymous, as the Cast and stream paths already use). A
-    film's backdrop is `<deviceServerUrl>/Items/<id>/Images/Backdrop`.
+    film's backdrop is `<deviceServerUrl>/Items/<id>/Images/Backdrop`. (Since 2026-12-18 only when Jellyfin lists a
+    backdrop for the film, and with its `?tag=…`: the item carries it as `ContentItem.backdrop`, so a film without one
+    no longer names a picture that answers 404.)
   - YouTube gives the thumbnail its controller fetches: `<thumbnailBaseUrl>/vi/<id>/mqdefault.jpg`
     (`https://i.ytimg.com` by default).
   - The wire keeps only an absolute `http` or `https` URL with a host, without user info, of at most 2,048

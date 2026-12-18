@@ -5,7 +5,6 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
-import dev.andre.homecontrol.core.playback.ContentKind;
 
 import java.net.URI;
 import java.time.Clock;
@@ -63,32 +62,30 @@ public class JellyfinContentSource implements ContentSource {
      */
     @Override
     public Optional<URI> deviceArtwork(ContentItem item) {
-        URI artwork = item.artwork();
-        if (artwork == null || artwork.isAbsolute() || artwork.getRawPath() == null
-                || !artwork.getRawPath().startsWith(JellyfinItemMapper.IMAGE_PATH)) {
-            return Optional.empty();
-        }
-        // "<id>/Primary": the proxy's own shape, made from a checked Jellyfin id.
-        String[] parts = artwork.getRawPath().substring(JellyfinItemMapper.IMAGE_PATH.length()).split("/", -1);
-        if (parts.length != 2 || !"Primary".equals(parts[1])) {
-            return Optional.empty();
-        }
-        String query = artwork.getRawQuery() == null ? "" : "?" + artwork.getRawQuery();
-        return deviceImage(parts[0] + "/Images/Primary" + query);
+        return deviceImage(item.artwork(), JellyfinItemMapper.PRIMARY);
     }
 
-    /** A film's backdrop, from the same address; episodes and music have none of their own. */
+    /**
+     * A film's backdrop, from the same address, only when Jellyfin listed one for it ({@link JellyfinItemMapper}):
+     * named without one, a device's request for it would be answered 404.
+     */
     @Override
     public Optional<URI> deviceBackdrop(ContentItem item) {
-        if (item.kind() != ContentKind.MOVIE) {
+        return deviceImage(item.backdrop(), JellyfinItemMapper.BACKDROP);
+    }
+
+    /** The proxy's {@code <id>/<type>}, made from a checked Jellyfin id, as the device-facing picture with its tag. */
+    private Optional<URI> deviceImage(URI proxied, String type) {
+        if (proxied == null || proxied.isAbsolute() || proxied.getRawPath() == null
+                || !proxied.getRawPath().startsWith(JellyfinItemMapper.IMAGE_PATH)) {
             return Optional.empty();
         }
-        try {
-            JellyfinClient.id(item.id());
-        } catch (IllegalArgumentException _) {
+        String[] parts = proxied.getRawPath().substring(JellyfinItemMapper.IMAGE_PATH.length()).split("/", -1);
+        if (parts.length != 2 || !type.equals(parts[1])) {
             return Optional.empty();
         }
-        return deviceImage(item.id() + "/Images/Backdrop");
+        String query = proxied.getRawQuery() == null ? "" : "?" + proxied.getRawQuery();
+        return deviceImage(parts[0] + "/Images/" + type + query);
     }
 
     private Optional<URI> deviceImage(String path) {

@@ -17,6 +17,8 @@ public final class JellyfinItemMapper {
     // This app's own image proxy route (same origin), not an environment-specific location to configure.
     @SuppressWarnings("java:S1075")
     public static final String IMAGE_PATH = "/sources/jellyfin/images/";
+    static final String PRIMARY = "Primary";
+    static final String BACKDROP = "Backdrop";
 
     private JellyfinItemMapper() {
     }
@@ -57,7 +59,7 @@ public final class JellyfinItemMapper {
         long position = Math.max(0, userData.path("PlaybackPositionTicks").asLong(0));
         return Optional.of(new ContentItem(id, JellyfinSettings.SOURCE_ID, kind, title, subtitle, artwork(item),
                 List.of(new JellyfinPlayable.Item(item.path("ServerId").asString(""), id, position)),
-                progress(item, userData)));
+                progress(item, userData), null, null, filmBackdrop(item, kind)));
     }
 
     /** One line naming what plays: an episode with its series and number, a track with its artists. Blank for a nameless item. */
@@ -127,33 +129,42 @@ public final class JellyfinItemMapper {
     }
 
     static URI artwork(JsonNode item) {
-        String own = item.path("ImageTags").path("Primary").asString("");
+        String own = item.path("ImageTags").path(PRIMARY).asString("");
         if (!own.isBlank()) {
-            return image(item.path("Id").asString(""), own);
+            return image(item.path("Id").asString(""), PRIMARY, own);
         }
         String seriesId = item.path("SeriesId").asString("");
         String seriesTag = item.path("SeriesPrimaryImageTag").asString("");
         if (!seriesId.isBlank() && !seriesTag.isBlank()) {
-            return image(seriesId, seriesTag);
+            return image(seriesId, PRIMARY, seriesTag);
         }
         String albumId = item.path("AlbumId").asString("");
         String albumTag = item.path("AlbumPrimaryImageTag").asString("");
         if (!albumId.isBlank() && !albumTag.isBlank()) {
-            return image(albumId, albumTag);
+            return image(albumId, PRIMARY, albumTag);
         }
         return null;
     }
 
     /**
-     * The proxied artwork of {@code itemId}, or null when the server sent something that is no Jellyfin id: such an
+     * A film's own backdrop, by the tag Jellyfin lists for it; null when it lists none, so that no device is sent to a
+     * picture that is not there. Episodes and music have none of their own.
+     */
+    static URI filmBackdrop(JsonNode item, ContentKind kind) {
+        String tag = item.path("BackdropImageTags").path(0).asString("");
+        return kind != ContentKind.MOVIE || tag.isBlank() ? null : image(item.path("Id").asString(""), BACKDROP, tag);
+    }
+
+    /**
+     * The proxied picture of {@code itemId}, or null when the server sent something that is no Jellyfin id: such an
      * id would break the address (failing the whole rail) or point the browser at another path of this app.
      */
-    private static URI image(String itemId, String tag) {
+    private static URI image(String itemId, String type, String tag) {
         try {
             JellyfinClient.id(itemId);
         } catch (IllegalArgumentException _) {
             return null;
         }
-        return URI.create(IMAGE_PATH + itemId + "/Primary?tag=" + URLEncoder.encode(tag, StandardCharsets.UTF_8));
+        return URI.create(IMAGE_PATH + itemId + "/" + type + "?tag=" + URLEncoder.encode(tag, StandardCharsets.UTF_8));
     }
 }

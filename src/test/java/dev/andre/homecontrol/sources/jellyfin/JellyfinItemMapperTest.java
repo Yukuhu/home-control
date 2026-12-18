@@ -46,6 +46,22 @@ class JellyfinItemMapperTest {
     }
 
     @Test
+    void aFilmHasABackdropOnlyWhenJellyfinListsOneAndAnEpisodeNeverHasItsSeriesOne() {
+        List<ContentItem> resume = JellyfinItemMapper.toItems(fixture("resume.json").path("Items"));
+        ContentItem sintel = JellyfinItemMapper.toItems(fixture("latest.json")).getFirst();
+
+        assertThat(resume.get(1).backdrop()).isEqualTo(URI.create(
+                "/sources/jellyfin/images/b1c2d3e4f5061728394a5b6c7d8e9f01/Backdrop?tag=d00dd00dd00d"));
+        assertThat(sintel.kind()).isEqualTo(ContentKind.MOVIE);
+        assertThat(sintel.backdrop()).as("a film without a backdrop").isNull();
+        assertThat(resume.getFirst().backdrop()).as("an episode, whose series has one").isNull();
+        assertThat(item("{\"Id\":\"../x\",\"Type\":\"Movie\",\"BackdropImageTags\":[\"d00d\"]}").backdrop())
+                .as("no Jellyfin id").isNull();
+        assertThat(item("{\"Id\":\"b1c2d3e4f5061728394a5b6c7d8e9f01\",\"Type\":\"Movie\","
+                + "\"BackdropImageTags\":\"d00d\"}").backdrop()).as("tags that are no list").isNull();
+    }
+
+    @Test
     void fallsBackToTheSeriesPosterAndHasNoProgressWhenUnstarted() {
         ContentItem item = JellyfinItemMapper.toItems(fixture("next-up.json").path("Items")).getFirst();
 
