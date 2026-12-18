@@ -412,7 +412,8 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
   unchanged.
 - **Two plays at once for one Mac** (two taps on a dashboard) run two recipes, as two plays for an Android TV do
   today. The Mac itself sends one `play` at a time.
-- Removing a Mac's Jellyfin sign-in or link when it is forgotten (out of scope in the first half too).
+- Removing a Mac's Jellyfin sign-in when it is forgotten (out of scope in the first half too). Its link is removed
+  since 2026-12-18 (see the first half's Out of scope).
 
 ## Documents that change with it
 

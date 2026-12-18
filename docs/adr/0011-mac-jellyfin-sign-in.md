@@ -49,7 +49,9 @@ links an app only when it is signed in as Home Control's own Jellyfin user.
 
 Forgetting the Mac in Home Control ends new approvals: Home Control no longer dials it. Pairing the Mac again does not,
 as the Mac keeps its certificate. A new Mac identity does: Home Control stops at the new certificate, and pairing
-again pins it in place of the old one. The Jellyfin sign-in the Mac already has lasts until it is removed in Jellyfin
+again pins it in place of the old one. Forgetting the Mac removes its link, as forgetting any device does while the
+Jellyfin module is on; a link kept by a Mac forgotten while the module is off, or with v0.24.1 or earlier, passes to a
+Mac paired again at its address. The Jellyfin sign-in the Mac already has lasts until it is removed in Jellyfin
 (Dashboard → Devices); Home Control does not remove it.
 
 ## Consequences
@@ -71,6 +73,6 @@ again pins it in place of the old one. The Jellyfin sign-in the Mac already has 
 - When someone asks to play a Jellyfin item on a Mac that has no open session, Home Control opens Jellyfin there with
   the link `mmc:jellyfin`, waits at most 12 s for the session and then plays. The link goes only to a Mac, only for a
   play someone asked for on it, and to that Mac alone
-  ([design](../superpowers/specs/2026-12-14-mac-jellyfin-launch-design.md)). Removing a Mac's Jellyfin sign-in or its
-  link when it is forgotten is not built.
+  ([design](../superpowers/specs/2026-12-14-mac-jellyfin-launch-design.md)). Forgetting a Mac removes its link
+  while the Jellyfin module is on; removing the Mac's Jellyfin sign-in then is not built.
 - A new feature for the Mac that needs Jellyfin goes through this port or a new one, never through `sources.jellyfin`.

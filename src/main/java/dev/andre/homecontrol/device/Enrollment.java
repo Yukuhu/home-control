@@ -5,6 +5,7 @@ import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceAdapter;
 import dev.andre.homecontrol.core.DeviceDiscoveredEvent;
 import dev.andre.homecontrol.core.DeviceEnrollment;
+import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceRegistry;
@@ -76,6 +77,7 @@ final class Enrollment implements DeviceEnrollment {
 
         private final List<DeviceConnections.Connecting> connects = new ArrayList<>();
         private final List<String> removed = new ArrayList<>();
+        private final List<String> forgotten = new ArrayList<>();
 
         void connect(Device device) {
             connects.add(connections.begin(device));
@@ -86,10 +88,17 @@ final class Enrollment implements DeviceEnrollment {
             removed.add(id);
         }
 
+        /** Removes the device as {@link #remove} does, and tells whoever kept something for it that it is gone. */
+        void forget(String id) {
+            remove(id);
+            forgotten.add(id);
+        }
+
         void run() {
             removed.forEach(connections::closeRetired);
             connects.forEach(connections::complete);
             removed.forEach(id -> events.publishEvent(new DeviceStateChangedEvent(id, DeviceState.initial())));
+            forgotten.forEach(id -> events.publishEvent(new DeviceForgottenEvent(id)));
         }
     }
 
@@ -181,7 +190,7 @@ final class Enrollment implements DeviceEnrollment {
             });
             registry.delete(id);
             // Last, so a forget or delete that fails leaves the device registered and still connected.
-            after.remove(id);
+            after.forget(id);
         }
         after.run();
     }

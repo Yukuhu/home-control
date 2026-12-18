@@ -227,13 +227,18 @@ class MacEndToEndTest {
         }
     }
 
+    /** Forgets the device {@code id} on the setup page, as the signed-in {@code browser}. */
+    private HttpResponse<String> forget(HttpClient browser, String id) throws Exception {
+        return browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/setup/forget"))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("id=" + encode(id))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
     /** Leaves the application as the other journeys expect it: no Mac, no Jellyfin, no login password. */
     private void cleanUp(HttpClient browser, String id) throws Exception {
         if (id != null) {
-            browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/setup/forget"))
-                            .header("Content-Type", "application/x-www-form-urlencoded")
-                            .POST(HttpRequest.BodyPublishers.ofString("id=" + encode(id))).build(),
-                    HttpResponse.BodyHandlers.ofString());
+            forget(browser, id);
         }
         browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
                         + "/setup/sources/jellyfin/disconnect"))
@@ -362,6 +367,7 @@ class MacEndToEndTest {
      * A Mac signs in to Jellyfin and plays a tile: Home Control tells it the server, approves its Quick Connect code,
      * links its Jellyfin app when it announces it, and a play of a Jellyfin tile reaches Jellyfin as PlayNow for that
      * app's session. The fake session's address and name are not the Mac's, so only the link can have matched it.
+     * Forgetting the Mac then removes its link.
      */
     @Test
     void aMacSignsInToJellyfinAndPlaysATile() throws Exception {
@@ -410,6 +416,14 @@ class MacEndToEndTest {
                 assertThat(played.path("route").asString()).isEqualTo("jellyfin-session");
                 assertThat(jellyfin.last("POST", "/Sessions/" + MAC_SESSION + "/Playing").query())
                         .containsEntry("playCommand", "PlayNow").containsEntry("itemIds", EPISODE);
+
+                // 5. Forgetting the Mac removes its link before the page answers; Home Control stays signed in to
+                // Jellyfin, and nothing is asked of Jellyfin, so the Mac's own sign-in stays too.
+                int logouts = jellyfin.requests("POST", "/Sessions/Logout").size();
+                assertThat(forget(browser, id).statusCode()).isEqualTo(302);
+                assertThat(jellyfinSetup.settings().orElseThrow().sessionLinks()).doesNotContainKey(id);
+                assertThat(jellyfinSetup.connection()).isPresent();
+                assertThat(jellyfin.requests("POST", "/Sessions/Logout")).hasSize(logouts);
             } finally {
                 cleanUp(browser, id);
             }

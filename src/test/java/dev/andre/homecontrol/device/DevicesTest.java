@@ -14,6 +14,7 @@ import dev.andre.homecontrol.core.AdapterDiscovery;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceAdapter;
+import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceHandle;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
@@ -290,10 +291,12 @@ class DevicesTest {
                 assertThat(certificates.load("gone")).isEmpty();
                 assertThat(certificates.load("kept")).isPresent();
                 assertThat(devices.queries().states()).doesNotContainKey("gone");
-                assertThat(published).last().isInstanceOfSatisfying(DeviceStateChangedEvent.class, event -> {
-                    assertThat(event.deviceId()).isEqualTo("gone");
-                    assertThat(event.state().status()).isEqualTo(DeviceStatus.DISCONNECTED);
-                });
+                assertThat(published).filteredOn(DeviceStateChangedEvent.class::isInstance).last()
+                        .isInstanceOfSatisfying(DeviceStateChangedEvent.class, event -> {
+                            assertThat(event.deviceId()).isEqualTo("gone");
+                            assertThat(event.state().status()).isEqualTo(DeviceStatus.DISCONNECTED);
+                        });
+                assertThat(published).last().isEqualTo(new DeviceForgottenEvent("gone"));
             }
         }
     }
