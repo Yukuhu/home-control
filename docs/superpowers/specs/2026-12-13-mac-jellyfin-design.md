@@ -374,8 +374,9 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
 - Rows of a Jellyfin that is newly connected in Setup reach an already connected Mac only when the rail cache next
   reconciles (its timer, or a dashboard request). That is how `feed.v1` already behaves, and this change leaves it.
   (Changed on 2026-12-18: after a connect or a disconnect, Jellyfin's change hook has the rail cache drop its cached
-  rails and list and load the rails offered now at once, `RailCache.accountChanged`, and the Mac is sent them. A
-  newly connected YouTube account still waits for the next reconcile.)
+  rails and list and load the rails offered now at once, `RailCache.accountChanged`, and the Mac is sent them.
+  YouTube's connect hook does the same since that day. The Watch Later and playlist rails that signing in to the same
+  channel again brings back are saved after that hook, and still wait for the next reconcile.)
 - The `WEB_PAGES` capability and the Mac-only service links (design §14.8); volume through another device (§14.6).
 - The Mac Media Center repository's own documents: they said Home Control's side is missing, and its protocol
   README said `jellyfinClient` comes "after every welcome" where the Mac's code waits for a `jellyfin`. They were

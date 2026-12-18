@@ -141,13 +141,18 @@ public class YouTubeConfiguration {
                 (lounge, item) -> new YouTubeLoungeRoute(lounge.videoId()));
     }
 
-    /** After either grant, clear both cache layers and look up the newly authorized channel. */
+    /**
+     * After either grant, clear both cache layers, have the rail cache list and load the new account's rails at once,
+     * and look up the newly authorized channel. The rails do not wait for that lookup: which ones YouTube offers
+     * depends on the saved Watch Later and playlist choices, not on the channel, and a lookup that fails leaves them
+     * listed all the same.
+     */
     @Bean
     public ApplicationRunner youTubeConnectHook(YouTubeAuthorizationService authorization, YouTubeAccount account,
                                                 YouTubeContentSource source, RailCache rails) {
         return args -> authorization.onConnected(() -> {
             source.forgetAccount();
-            rails.invalidateSource(YouTubeSettings.SOURCE_ID);
+            rails.accountChanged(YouTubeSettings.SOURCE_ID);
             account.refreshChannel();
         });
     }
