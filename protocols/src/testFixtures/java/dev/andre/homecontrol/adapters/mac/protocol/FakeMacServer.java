@@ -54,6 +54,7 @@ public final class FakeMacServer implements AutoCloseable {
     private final Object pushes = new Object();
     private final Object prompts = new Object();
     private final AtomicInteger hellos = new AtomicInteger();
+    private final AtomicInteger inUseRejections = new AtomicInteger();
     private final AtomicReference<String> nextWelcome = new AtomicReference<>();
     private final AtomicReference<String> nextPairingAnswer = new AtomicReference<>();
     private volatile Prompt prompt = Prompt.ACCEPT;
@@ -112,6 +113,11 @@ public final class FakeMacServer implements AutoCloseable {
     /** Every {@code hello} received, ignored ones included. A pairing one is counted once its prompt is open. */
     public int hellos() {
         return hellos.get();
+    }
+
+    /** The paired {@code hello}s refused with {@code rejected-in-use.json} while pairing {@link #pairLikeTheMac}. */
+    public int inUseRejections() {
+        return inUseRejections.get();
     }
 
     public void setPrompt(Prompt answer) {
@@ -291,6 +297,7 @@ public final class FakeMacServer implements AutoCloseable {
             if (likeTheMac) {
                 FakeWebSocketServer.Connection control = openWelcomedOtherThan(connection);
                 if (control != null && !given.equals(welcomedKeys.get(control))) {
+                    inUseRejections.incrementAndGet();
                     reject(connection, "rejected-in-use.json");
                     return;
                 }
