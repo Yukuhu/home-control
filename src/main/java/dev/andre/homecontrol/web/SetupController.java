@@ -59,7 +59,7 @@ public class SetupController {
 
     /**
      * {@code codePairings}: Android TV's, absent when that module is switched off.
-     * {@code promptPairings}: one per enabled smart-TV module; empty when none is.
+     * {@code promptPairings}: one per enabled module that pairs by a prompt on the device; empty when none is.
      * {@code deepLinkTest}: its timeout is shown next to the "Test deep link" button.
      * {@code sections}: one per enabled module that has something to set up.
      */
@@ -133,7 +133,7 @@ public class SetupController {
     }
 
     /**
-     * Pairing by accepting a prompt on the TV. Blocks this request until the TV answers or the
+     * Pairing by accepting a prompt on the device. Blocks this request until the device answers or the
      * module's pairing timeout elapses; the page says so next to the form.
      */
     @PostMapping("/setup/prompt-pair")

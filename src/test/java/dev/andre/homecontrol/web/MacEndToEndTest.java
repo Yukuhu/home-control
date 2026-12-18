@@ -286,8 +286,9 @@ class MacEndToEndTest {
     @SuppressWarnings("java:S5961")
     @Test
     void pairsControlsAndRepairsAMac() throws Exception {
-        // 1. The module is on: the setup page offers the Mac for pairing by address.
-        assertThat(get("/setup").body()).contains("<option value=\"mac\">Mac Media Center</option>");
+        // 1. The module is on: the setup page offers the Mac for pairing by address, with its instructions.
+        assertThat(get("/setup").body()).contains("<option value=\"mac\">Mac Media Center</option>",
+                "Mac Media Center: The Mac asks whether to allow Home Control. Press OK on its remote within 5 seconds.");
 
         // 2. Pairing accepts the prompt on the Mac and opens the dashboard for it.
         String id = pairedId(post("/setup/prompt-pair", PAIR_FORM));

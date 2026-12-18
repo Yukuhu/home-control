@@ -187,7 +187,7 @@ final class Enrollment implements DeviceEnrollment {
     }
 
     /**
-     * For prompt-paired adapters (webOS, Tizen): adds {@code adapterId} with {@code settings} to the
+     * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} with {@code settings} to the
      * registered device at {@code host}, or registers a new device there, and (re)connects it.
      * Goes through {@link #adopt}, so pairing-free receivers at that address are absorbed as well.
      * Host names are resolved before the lock; one registered meanwhile is compared by name.

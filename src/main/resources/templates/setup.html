@@ -125,10 +125,10 @@
 
         <th:block th:if="${!#lists.isEmpty(promptPairings)}">
             <details class="manual-device">
-            <summary>Add another smart TV by address</summary>
+            <summary>Add another device by address</summary>
             <form method="post" th:action="@{/setup/prompt-pair}" data-submit-once>
-                <label>TV type
-                    <select name="adapter" aria-label="TV type">
+                <label>Device type
+                    <select name="adapter" aria-label="Device type">
                         <option th:each="pairing : ${promptPairings}" th:value="${pairing.adapterId()}"
                                 th:text="${pairing.displayName()}">LG webOS TV</option>
                     </select>
@@ -141,7 +141,9 @@
                 </label>
                 <button type="submit" class="primary">Pair device</button>
             </form>
-            <p class="hint">Accept the request on your TV. This page will wait while you finish.</p>
+            <p class="hint" th:each="pairing : ${promptPairings}"
+               th:text="${pairing.displayName()} + ': ' + ${pairing.instructions()}">LG webOS TV: Accept the request on the TV.</p>
+            <p class="hint">This page will wait while you finish.</p>
             </details>
         </th:block>
     </section>

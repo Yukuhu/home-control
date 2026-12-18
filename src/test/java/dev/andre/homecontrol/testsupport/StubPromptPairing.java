@@ -40,7 +40,8 @@ public final class StubPromptPairing implements PromptPairing {
 
     @Override
     public String instructions() {
-        return "Accept the request on the TV.";
+        // Not the template's placeholder text, so a page that shows it was rendered from this.
+        return "Allow Home Control on the TV within 60 seconds.";
     }
 
     @Override
