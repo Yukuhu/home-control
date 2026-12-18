@@ -25,6 +25,13 @@ persistently, and restore the two files together. LG and Samsung TVs' pairing ke
 An Android TV that was switched off or lost the network is reconnected as soon as it announces
 itself over mDNS again, instead of at the next retry, which can be up to a minute away.
 
+An Android TV that no longer accepts Home Control's certificate (it was reset, or its pairing
+was removed on the TV) shows **UNPAIRED**, and Home Control stops trying to reach it until you
+pair it again from **Setup**. A Shield that is still starting up can turn connections away in
+the same way, so Home Control decides this only after five refusals in a row that span at least
+a minute. A device at that address with another certificate than the paired one shows
+**UNPAIRED** at once.
+
 Each device's current foreground package is shown on its chip in the device strip as
 connection context. Remote v2 does not expose a reliable way to derive a launchable deep link
 from that package — see [Opening links on a device](#opening-links-on-a-device) for how to start an app
