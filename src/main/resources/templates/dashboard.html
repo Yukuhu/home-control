@@ -107,6 +107,14 @@
         </div>
     </th:block>
 
+    <section th:if="${volumeSlider}" aria-label="Volume">
+        <label class="volume">Volume
+            <input type="range" name="level" min="0" max="100" step="1" th:id="'volume-' + ${id}"
+                   th:value="${selectedState.volumeMax() > 0 ? T(java.lang.Math).round(selectedState.volumeLevel() * 100.0 / selectedState.volumeMax()) : 0}"
+                   th:attr="hx-post=@{/devices/{id}/volume(id=${id})}" hx-trigger="change">
+        </label>
+    </section>
+
     <section class="row inputs" th:if="${!#lists.isEmpty(inputs)}" aria-label="Inputs">
         <button th:each="input : ${inputs}" th:text="${input.label()}"
                 th:attr="hx-post=@{/devices/{id}/input/{input}(id=${id},input=${input.id()})}">HDMI 1</button>

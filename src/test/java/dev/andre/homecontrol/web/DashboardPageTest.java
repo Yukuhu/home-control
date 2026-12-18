@@ -25,6 +25,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -40,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class DashboardPageTest extends WebSliceTest {
+
+    private static final Pattern LG_SLIDER_ID = Pattern.compile("\\sid=\"volume-lg\"");
 
     @Autowired
     MockMvc mockMvc;
@@ -261,7 +265,7 @@ class DashboardPageTest extends WebSliceTest {
         given(devices.capabilities(any())).willReturn(EnumSet.of(Capability.LOCAL_AUDIO_SINK, Capability.VOLUME));
         given(rails.snapshots()).willReturn(List.of());
 
-        mockMvc.perform(get("/"))
+        String page = mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("/devices/bluetooth-aa-bb-cc-dd-ee-ff/pause")))
                 .andExpect(content().string(containsString("/devices/bluetooth-aa-bb-cc-dd-ee-ff/resume")))
@@ -271,7 +275,11 @@ class DashboardPageTest extends WebSliceTest {
                 .andExpect(content().string(containsString("/devices/bluetooth-aa-bb-cc-dd-ee-ff/play")))
                 .andExpect(content().string(containsString("This speaker plays through the server")))
                 .andExpect(content().string(not(containsString("the speaker must be able to reach the URL"))))
-                .andExpect(content().string(not(containsString(remoteKeysOf("bluetooth-aa-bb-cc-dd-ee-ff")))));
+                .andExpect(content().string(not(containsString(remoteKeysOf("bluetooth-aa-bb-cc-dd-ee-ff")))))
+                .andReturn().getResponse().getContentAsString();
+
+        // Its slider is the playback section's: absolute volume does not add a second one with the same id.
+        assertThat(page.split("id=\"volume-bluetooth-aa-bb-cc-dd-ee-ff\"", -1)).hasSize(2);
     }
 
     @Test
@@ -293,6 +301,49 @@ class DashboardPageTest extends WebSliceTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"volume-shield\"")))
                 .andExpect(content().string(containsString("value=\"40\"")));
+    }
+
+    @Test
+    void aLoneLgTvGetsAVolumeSliderBesideItsRemoteKeys() throws Exception {
+        // webOS sets an absolute volume, but without a Cast receiver or a renderer merged in there was no slider.
+        Device tv = new Device("lg", "LG", DeviceKind.WEBOS, "10.0.0.60", Map.of("webos", Map.of()), Instant.now());
+        given(devices.devices()).willReturn(List.of(tv));
+        given(devices.defaultDevice()).willReturn(Optional.of(tv));
+        given(devices.device("lg")).willReturn(Optional.of(tv));
+        given(devices.state(any())).willReturn(
+                new DeviceState(DeviceStatus.CONNECTED, true, "netflix", 30, 100, false, Instant.now()));
+        given(devices.capabilities(any())).willReturn(EnumSet.of(Capability.REMOTE_KEYS, Capability.APP_LINK,
+                Capability.VOLUME, Capability.INPUTS, Capability.WAKE_ON_LAN));
+        given(rails.snapshots()).willReturn(List.of());
+
+        String page = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat(page).contains(remoteKeysOf("lg")).doesNotContain("/devices/lg/stop");
+        Optional<String> slider = Pattern.compile("<input type=\"range\"[^>]*+>").matcher(page).results()
+                .map(MatchResult::group).filter(input -> LG_SLIDER_ID.matcher(input).find()).findFirst();
+        assertThat(slider).as("a volume slider").isPresent();
+        assertThat(slider.get()).contains("name=\"level\"", "value=\"30\"", "hx-post=\"/devices/lg/volume\"",
+                "hx-trigger=\"change\"");
+    }
+
+    @Test
+    void aTvWithCastOrARendererMergedInStillHasOneVolumeSlider() throws Exception {
+        Device tv = new Device("lg", "LG", DeviceKind.WEBOS, "10.0.0.60",
+                Map.of("webos", Map.of(), "cast", Map.of("port", "8009")), Instant.now());
+        given(devices.devices()).willReturn(List.of(tv));
+        given(devices.defaultDevice()).willReturn(Optional.of(tv));
+        given(devices.device("lg")).willReturn(Optional.of(tv));
+        given(devices.state(any())).willReturn(DeviceState.initial());
+        given(rails.snapshots()).willReturn(List.of());
+
+        for (Capability merged : List.of(Capability.CAST_RECEIVER, Capability.MEDIA_RENDERER)) {
+            given(devices.capabilities(any())).willReturn(EnumSet.of(Capability.REMOTE_KEYS, Capability.VOLUME, merged));
+
+            String page = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse()
+                    .getContentAsString();
+
+            assertThat(page.split("id=\"volume-lg\"", -1)).as("with %s", merged).hasSize(2);
+        }
     }
 
     @Test

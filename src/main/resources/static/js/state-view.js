@@ -8,8 +8,8 @@ export function stateOf(deviceId) {
 
 // Paints one device's live state into whichever elements the page has for it. The device
 // strip has a badge and app label per device; the drawer additionally has a volume label
-// and, for Cast receivers, a volume slider for the selected device. Missing elements are
-// skipped so the same module serves both.
+// and, for a device with absolute volume, a volume slider for the selected device. Missing
+// elements are skipped so the same module serves both.
 export function applyState(deviceId, state) {
     const status = document.getElementById(`status-${deviceId}`);
     if (status) {
