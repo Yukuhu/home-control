@@ -172,6 +172,9 @@ class YouTubeEndToEndTest extends FullAppTest {
                         "urn:ietf:params:oauth:grant-type:device_code".equals(r.form().get("grant_type")));
                 await().atMost(Duration.ofSeconds(5)).until(() -> GOOGLE.requests("/youtube/v3/channels").stream()
                         .anyMatch(r -> "true".equals(r.query().get("mine"))));
+                // The connect itself lists and loads the new account's rails: no page has asked for one yet, and the
+                // rail cache's timer is off in tests.
+                await().atMost(Duration.ofSeconds(5)).until(() -> GOOGLE.count("/youtube/v3/subscriptions") > 0);
 
                 // 4. Everything is gated for a client without the session cookie.
                 assertThat(send(stranger, get("/rails/youtube/subscriptions")).statusCode()).isEqualTo(401);
@@ -187,8 +190,7 @@ class YouTubeEndToEndTest extends FullAppTest {
                 });
                 assertThat(setupHolder[0].body()).contains("of 10000 units");
 
-                // 6. Refresh the subscriptions rail; poll until it is READY (D1's rail cache).
-                assertThat(send(browser, post("/rails/youtube/subscriptions/refresh", Map.of())).statusCode()).isEqualTo(200);
+                // 6. The subscriptions rail the connect loaded; poll until it is READY (D1's rail cache).
                 HttpResponse<String>[] railHolder = new HttpResponse[1];
                 await().atMost(Duration.ofSeconds(10)).until(() -> {
                     railHolder[0] = send(browser, get("/rails/youtube/subscriptions"));

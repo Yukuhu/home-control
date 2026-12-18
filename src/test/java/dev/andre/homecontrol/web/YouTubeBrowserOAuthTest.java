@@ -5,6 +5,7 @@ import dev.andre.homecontrol.sources.youtube.GoogleTokens;
 import dev.andre.homecontrol.sources.youtube.YouTubeSettings;
 import dev.andre.homecontrol.sources.youtube.YouTubeSetupService;
 import dev.andre.homecontrol.content.RailCache;
+import dev.andre.homecontrol.content.RailSnapshot;
 import dev.andre.homecontrol.storage.SecretStore;
 import dev.andre.homecontrol.testsupport.FullAppTest;
 import dev.andre.homecontrol.testsupport.SharedFakes;
@@ -24,6 +25,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -47,6 +49,11 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
     @Autowired YouTubeSetupService setup;
     @Autowired RailCache rails;
     final HttpClient browser = browser();
+
+    /** The rail cache's YouTube rails as they are, without asking it to list or load any. */
+    List<RailSnapshot> youTubeRails() {
+        return rails.peek().stream().filter(rail -> rail.sourceId().equals("youtube")).toList();
+    }
 
     static HttpClient browser() {
         return HttpClient.newBuilder().cookieHandler(new CookieManager()).followRedirects(HttpClient.Redirect.NEVER).build();
@@ -145,7 +152,9 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         assertThat(setup.settings().playlists()).containsEntry("PLold", "Keep my playlist");
         assertThat(setup.settings().watchLater()).isTrue();
         rails.snapshots();
-        assertThat(rails.peek()).anyMatch(rail -> rail.sourceId().equals("youtube"));
+        List<RailSnapshot> before = youTubeRails();
+        assertThat(before).extracting(RailSnapshot::railId).contains("subscriptions", "watch-later");
+        long newestBefore = before.stream().mapToLong(RailSnapshot::version).max().orElseThrow();
         GOOGLE.respond("GET", "/youtube/v3/channels", FakeGoogleServer.Canned.json(200,
                 FakeGoogleServer.fixture("channels-mine.json").replace("UC4fixtureHomeControl00a", "another-channel")
                         .replace("Andre at Home", "Another account")));
@@ -153,7 +162,9 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         assertThat(setup.settings().channelTitle()).isEqualTo("Another account");
         assertThat(setup.settings().playlists()).isEmpty();
         assertThat(setup.settings().watchLater()).isFalse();
-        assertThat(rails.peek()).noneMatch(rail -> rail.sourceId().equals("youtube"));
+        // None of the old account's rails is left: the connect listed the new account's one rail afresh.
+        assertThat(youTubeRails()).extracting(RailSnapshot::railId).containsExactly("subscriptions");
+        assertThat(youTubeRails()).allSatisfy(rail -> assertThat(rail.version()).isGreaterThan(newestBefore));
         count = GOOGLE.count("/oauth/token");
 
         var pending = start();
