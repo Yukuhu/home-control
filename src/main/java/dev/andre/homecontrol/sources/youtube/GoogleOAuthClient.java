@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Google's OAuth 2.0 device and browser authorization grants. */
 public class GoogleOAuthClient {
@@ -27,6 +28,8 @@ public class GoogleOAuthClient {
     static final URI DEFAULT_VERIFICATION_URL = URI.create("https://www.google.com/device");
     /** Google may ask for a shorter interval than this; polling faster than once a second earns slow_down answers. */
     static final Duration MINIMUM_POLL_INTERVAL = Duration.ofSeconds(1);
+    /** The shape of OAuth's error codes (RFC 6749, RFC 8628, Google's): too narrow to quote a secret, code or token. */
+    private static final Pattern ERROR_CODE = Pattern.compile("[a-z_]{1,64}");
 
     public record DeviceCode(String deviceCode, String userCode, URI verificationUrl, Instant expiresAt, Duration interval) {
         @Override
@@ -62,7 +65,8 @@ public class GoogleOAuthClient {
         record Expired() implements TokenPoll {
         }
 
-        record Failed(String error, String description) implements TokenPoll {
+        /** Google's error code alone: its error_description is never kept, as it may quote what was submitted. */
+        record Failed(String error) implements TokenPoll {
         }
     }
 
@@ -121,7 +125,7 @@ public class GoogleOAuthClient {
                 "redirect_uri", redirectUri.toString(), "code_verifier", verifier,
                 GRANT_TYPE, "authorization_code"), Map.of());
         if (!response.ok()) {
-            // Never echo Google error descriptions or codes: they may contain submitted credentials.
+            // Never echo Google's error description or its raw code: either may contain submitted credentials.
             throw new YouTubeException(ContentSourceException.Kind.BAD_RESPONSE,
                     "Google could not complete sign-in. Check the Web application client and callback URL, then try again.");
         }
@@ -150,7 +154,8 @@ public class GoogleOAuthClient {
             JsonNode json = response.json();
             String refresh = json.path(REFRESH_TOKEN).asString("");
             if (refresh.isBlank()) {
-                return new TokenPoll.Failed("no_refresh_token", "Google did not return a refresh token");
+                throw new YouTubeException(ContentSourceException.Kind.BAD_RESPONSE,
+                        "Google did not return offline access. Start again and accept the consent request.");
             }
             return new TokenPoll.Granted(accessToken(json), refresh);
         }
@@ -162,7 +167,7 @@ public class GoogleOAuthClient {
             case "expired_token" -> new TokenPoll.Expired();
             case "" -> throw failure(response);
             case "invalid_client" -> throw failure(response);
-            default -> new TokenPoll.Failed(error, response.json().path("error_description").asString(""));
+            default -> new TokenPoll.Failed(error);
         };
     }
 
@@ -200,12 +205,19 @@ public class GoogleOAuthClient {
         return new AccessToken(value, clock.instant().plusSeconds(json.path("expires_in").asLong(3600)));
     }
 
+    /**
+     * Google's OAuth error code, or "" when there is none. Setup shows it, so only a code of OAuth's shape (lowercase
+     * letters and underscores, as in {@code invalid_grant}) is returned. Any other text, which a misbehaving server
+     * could send, might quote the client secret or device code that was posted, and counts as no code.
+     */
     private static String errorCode(YouTubeHttp.Response response) {
+        String error;
         try {
-            return response.json().path("error").asString("");
+            error = response.json().path("error").asString("");
         } catch (YouTubeException _) {
             return "";
         }
+        return ERROR_CODE.matcher(error).matches() ? error : "";
     }
 
     private static YouTubeException failure(YouTubeHttp.Response response) {

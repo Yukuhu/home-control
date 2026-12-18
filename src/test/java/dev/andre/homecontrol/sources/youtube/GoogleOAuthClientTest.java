@@ -109,10 +109,26 @@ class GoogleOAuthClientTest {
 
         GoogleOAuthClient.TokenPoll result = client.poll("cid", "csecret", "dc");
 
-        assertThat(result).isInstanceOf(GoogleOAuthClient.TokenPoll.Failed.class);
-        GoogleOAuthClient.TokenPoll.Failed failed = (GoogleOAuthClient.TokenPoll.Failed) result;
-        assertThat(failed.error()).isEqualTo("invalid_grant");
-        assertThat(failed.description()).isEqualTo("Malformed auth code.");
+        // Only the code: Google's description is not kept, as it may quote the submitted secret or device code.
+        assertThat(result).isEqualTo(new GoogleOAuthClient.TokenPoll.Failed("invalid_grant"));
+    }
+
+    @Test
+    void anErrorCodeNotShapedLikeOAuthsIsNeverRepeated() throws IOException {
+        // Codes are shown on Setup; text in their place, from a misbehaving server, could quote what was posted.
+        start();
+        fake.respond("POST", "/oauth/token",
+                FakeGoogleServer.Canned.json(400, "{\"error\":\"client_secret=GOCSPX-leak\"}"),
+                FakeGoogleServer.Canned.json(400, "{\"error\":\"GOCSPX-leak\"}"));
+
+        assertThatThrownBy(() -> client.poll("cid", "GOCSPX-leak", "dc"))
+                .isInstanceOf(YouTubeException.class)
+                .hasMessage("Google answered HTTP 400")
+                .satisfies(e -> assertThat(((YouTubeException) e).reason()).isNull());
+        assertThatThrownBy(() -> client.refresh("cid", "GOCSPX-leak", "rt"))
+                .isInstanceOf(YouTubeException.class)
+                .hasMessage("Google answered HTTP 400")
+                .satisfies(e -> assertThat(((YouTubeException) e).reason()).isNull());
     }
 
     @Test
@@ -185,10 +201,10 @@ class GoogleOAuthClientTest {
         start();
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-refresh-granted.json"));
 
-        GoogleOAuthClient.TokenPoll result = client.poll("cid", "csecret", "dc");
-
-        assertThat(result).isInstanceOf(GoogleOAuthClient.TokenPoll.Failed.class);
-        assertThat(((GoogleOAuthClient.TokenPoll.Failed) result).error()).isEqualTo("no_refresh_token");
+        assertThatThrownBy(() -> client.poll("cid", "csecret", "dc"))
+                .hasMessage("Google did not return offline access. Start again and accept the consent request.")
+                .extracting(e -> ((YouTubeException) e).kind())
+                .isEqualTo(ContentSourceException.Kind.BAD_RESPONSE);
     }
 
     @Test

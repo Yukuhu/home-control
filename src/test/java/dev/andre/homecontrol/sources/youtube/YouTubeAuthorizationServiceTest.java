@@ -311,7 +311,49 @@ class YouTubeAuthorizationServiceTest {
 
         YouTubeAuthorizationService.Status status = authorization.status();
         assertThat(status.state()).isEqualTo(YouTubeAuthorizationService.State.FAILED);
-        assertThat(status.message()).isEqualTo("Google refused the authorization (invalid_grant: Malformed auth code.)");
+        assertThat(status.message()).isEqualTo("Google refused the authorization (invalid_grant)");
+    }
+
+    @Test
+    void googlesErrorDescriptionNeverReachesTheStatus() {
+        // The poll posts the client secret and the device code; Google's description could quote either.
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400, "{\"error\":\"invalid_request\","
+                + "\"error_description\":\"client_secret=GOCSPX-leak device_code=dc-leak\"}"));
+        authorization.start();
+
+        clock.advance(Duration.ofSeconds(5));
+        authorization.pollOnce();
+
+        assertThat(authorization.status().state()).isEqualTo(YouTubeAuthorizationService.State.FAILED);
+        assertThat(authorization.status().message()).isEqualTo("Google refused the authorization (invalid_request)")
+                .doesNotContain("GOCSPX", "leak");
+    }
+
+    @Test
+    void anErrorCodeNotShapedLikeOAuthsNeverReachesTheStatus() {
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400,
+                "{\"error\":\"client_secret=GOCSPX-leak\"}"));
+        authorization.start();
+
+        clock.advance(Duration.ofSeconds(5));
+        authorization.pollOnce();
+
+        assertThat(authorization.status().state()).isEqualTo(YouTubeAuthorizationService.State.FAILED);
+        assertThat(authorization.status().message()).isEqualTo("Google answered HTTP 400");
+    }
+
+    @Test
+    void aGrantWithoutARefreshTokenEndsAsFailedInHomeControlsWords() {
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-refresh-granted.json"));
+        authorization.start();
+
+        clock.advance(Duration.ofSeconds(5));
+
+        assertThat(authorization.pollOnce()).isFalse();
+        assertThat(authorization.status().state()).isEqualTo(YouTubeAuthorizationService.State.FAILED);
+        assertThat(authorization.status().message())
+                .isEqualTo("Google did not return offline access. Start again and accept the consent request.");
+        verify(secrets, never()).putSecrets(any());
     }
 
     @Test
@@ -418,17 +460,6 @@ class YouTubeAuthorizationServiceTest {
         assertThat(refused.status().message()).isEqualTo("Google rejected the client ID or client secret.");
         clock.advance(Duration.ofSeconds(5));
         assertThat(refused.pollOnce()).as("nothing left to poll").isFalse();
-    }
-
-    @Test
-    void aFailedResultWithoutADescriptionNamesOnlyTheError() {
-        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400, "{\"error\":\"invalid_scope\"}"));
-        authorization.start();
-
-        clock.advance(Duration.ofSeconds(5));
-        authorization.pollOnce();
-
-        assertThat(authorization.status().message()).isEqualTo("Google refused the authorization (invalid_scope)");
     }
 
     @Test
