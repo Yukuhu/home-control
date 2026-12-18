@@ -159,9 +159,14 @@ sonar {
         property("sonar.python.coverage.reportPaths", "build/reports/dependency-checksums/coverage.xml")
         // The Dockerfile names each base image by tag and digest: the digest pins it, and the tag is how Dependabot
         // knows which newer digest to propose. docker:S8431 asks for one of the two, which would stop the updates.
-        property("sonar.issue.ignore.multicriteria", "tagAndDigest")
+        property("sonar.issue.ignore.multicriteria", "tagAndDigest,touchpadTabindex")
         property("sonar.issue.ignore.multicriteria.tagAndDigest.ruleKey", "docker:S8431")
         property("sonar.issue.ignore.multicriteria.tagAndDigest.resourceKey", "**/Dockerfile")
+        // The dashboard's touchpad is role="application" with a tab stop: touchpad.js takes the arrow keys, Enter and
+        // Space there, and screen readers pass them through. Web:S6845 counts that role as not interactive, and no
+        // interactive role or element takes those keys. SonarExceptionsTest keeps it the file's only tab stop.
+        property("sonar.issue.ignore.multicriteria.touchpadTabindex.ruleKey", "Web:S6845")
+        property("sonar.issue.ignore.multicriteria.touchpadTabindex.resourceKey", "**/templates/dashboard.html")
     }
 }
 
