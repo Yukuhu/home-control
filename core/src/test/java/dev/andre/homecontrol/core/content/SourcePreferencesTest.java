@@ -2,6 +2,7 @@ package dev.andre.homecontrol.core.content;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -133,6 +134,60 @@ class SourcePreferencesTest {
                 .hasMessage("Use a language tag such as de-DE");
         assertThatThrownBy(() -> defaults.withLocale("de-de", "DE", List.of()))
                 .hasMessage("Use a language tag such as de-DE");
+    }
+
+    @Test
+    void aLenientReadLeavesOutWhatTheConstructorRefusesAndKeepsTheRest() {
+        Map<String, Integer> minutes = new LinkedHashMap<>();
+        minutes.put("jellyfin", 10);
+        minutes.put("youtube", 2000);
+        minutes.put("Bad Id", 5);
+
+        SourcePreferences.LenientRead read = SourcePreferences.readLeniently(
+                List.of("jellyfin/next-up", "jellyfin", "jellyfin/next-up"), List.of("tube/subs", "../x"),
+                List.of("tmdb", "Jellyfin!"), minutes, "english", "Germany", List.of("netflix", "hulu", "dazn"));
+
+        SourcePreferences kept = read.preferences();
+        assertThat(kept.railOrder()).containsExactly("jellyfin/next-up");
+        assertThat(kept.hiddenRails()).containsExactly("tube/subs");
+        assertThat(kept.disabledSources()).containsExactly("tmdb");
+        assertThat(kept.refreshMinutes()).containsExactly(Map.entry("jellyfin", 10));
+        assertThat(kept.locale()).isNull();
+        assertThat(kept.region()).isNull();
+        assertThat(kept.providers()).containsExactly("netflix", "dazn");
+        assertThat(read.leftOut()).containsExactly("railOrder \"jellyfin\"", "hiddenRails \"../x\"",
+                "disabledSources \"Jellyfin!\"", "refreshMinutes \"youtube\": 2000", "refreshMinutes \"Bad Id\": 5",
+                "locale \"english\"", "region \"Germany\"", "providers \"hulu\"");
+    }
+
+    @Test
+    void aLenientReadOfValidPreferencesLeavesOutNothing() {
+        SourcePreferences stored = SourcePreferences.defaults("de-DE", "DE")
+                .withRailOrder(List.of("jellyfin/resume"))
+                .withRailVisible("jellyfin/latest", false)
+                .withSourceEnabled("tmdb", false)
+                .withRefreshMinutes("jellyfin", 1440)
+                .withLocale("en-GB", "GB", List.of("netflix"));
+
+        SourcePreferences.LenientRead read = SourcePreferences.readLeniently(stored.railOrder(),
+                stored.hiddenRails(), stored.disabledSources(), stored.refreshMinutes(), stored.locale(),
+                stored.region(), stored.providers());
+
+        assertThat(read.preferences()).isEqualTo(stored);
+        assertThat(read.leftOut()).isEmpty();
+        assertThat(SourcePreferences.readLeniently(null, null, null, null, null, null, null).preferences())
+                .isEqualTo(new SourcePreferences(null, null, null, null, null, null, null));
+    }
+
+    @Test
+    void aLenientReadKeepsTheFirstTwoHundredRailsOfALongerOrder() {
+        List<String> order = IntStream.range(0, 201).mapToObj(i -> "source/rail-" + i).toList();
+
+        SourcePreferences.LenientRead read = SourcePreferences.readLeniently(order, Set.of(), Set.of(), Map.of(),
+                "de-DE", "DE", List.of());
+
+        assertThat(read.preferences().railOrder()).containsExactlyElementsOf(order.subList(0, 200));
+        assertThat(read.leftOut()).containsExactly("railOrder after its first 200 rails");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.core.content;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -10,11 +11,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
  * A household's choices about which rails and sources it wants, and which streaming services it
- * subscribes to (spec D4). Stored verbatim in {@code sources.json}'s {@code preferences} object.
+ * subscribes to (spec D4). Stored verbatim in {@code sources.json}'s {@code preferences} object, and read back with
+ * {@link #readLeniently}, which leaves out what this release no longer accepts instead of refusing the whole object.
  *
  * <p>{@code locale}/{@code region} may be {@code null} here only while reading a stored document
  * that predates them; {@link dev.andre.homecontrol.content.SourcePreferencesService} fills the
@@ -46,24 +49,69 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
         refreshMinutes = refreshMinutes == null ? Map.of() : Map.copyOf(refreshMinutes);
         refreshMinutes.forEach((sourceId, minutes) -> {
             requireSourceId(sourceId);
-            if (minutes == null || minutes < 1 || minutes > 1440) {
+            if (!isMinutes(minutes)) {
                 throw new IllegalArgumentException("Refresh every 1 to 1440 minutes");
             }
         });
 
-        if (locale != null) {
-            requireLocale(locale);
+        if (locale != null && !isLocale(locale)) {
+            throw new IllegalArgumentException("Use a language tag such as de-DE");
         }
-        if (region != null && !REGION_PATTERN.matcher(region).matches()) {
+        if (region != null && !isRegion(region)) {
             throw new IllegalArgumentException("Use a two-letter country code such as DE");
         }
 
         providers = dedupeOrdered(providers);
         providers.forEach(key -> {
-            if (!StreamingProviders.KNOWN.containsKey(key)) {
+            if (!isProvider(key)) {
                 throw new IllegalArgumentException("Unknown streaming service " + key);
             }
         });
+    }
+
+    /**
+     * What {@link #readLeniently} kept, and each value it left out, named by its field, e.g. {@code providers "hulu"}.
+     */
+    public record LenientRead(SourcePreferences preferences, List<String> leftOut) {
+
+        public LenientRead {
+            leftOut = List.copyOf(leftOut);
+        }
+    }
+
+    /**
+     * The preferences a stored document holds, leaving out each value that the constructor would refuse instead of
+     * refusing them all. A release that no longer offers a streaming service, or one that accepts other intervals,
+     * would otherwise make every read of a household's preferences fail until the file is edited by hand. A save still
+     * goes through the constructor, so the values left out here are gone from the file once anything is saved. A
+     * rail order longer than the constructor takes keeps its first rails; a locale or region left out reads as unset.
+     */
+    public static LenientRead readLeniently(List<String> railOrder, Collection<String> hiddenRails,
+                                            Collection<String> disabledSources, Map<String, Integer> refreshMinutes,
+                                            String locale, String region, List<String> providers) {
+        List<String> leftOut = new ArrayList<>();
+        List<String> order = kept("railOrder", railOrder, SourcePreferences::isRailKey, leftOut);
+        if (order.size() > MAX_RAIL_ORDER) {
+            leftOut.add("railOrder after its first " + MAX_RAIL_ORDER + " rails");
+            order = order.subList(0, MAX_RAIL_ORDER);
+        }
+        Set<String> hidden = new LinkedHashSet<>(
+                kept("hiddenRails", hiddenRails, SourcePreferences::isRailKey, leftOut));
+        Set<String> disabled = new LinkedHashSet<>(
+                kept("disabledSources", disabledSources, SourcePreferences::isSourceId, leftOut));
+        Map<String, Integer> minutes = new LinkedHashMap<>();
+        (refreshMinutes == null ? Map.<String, Integer>of() : refreshMinutes).forEach((sourceId, value) -> {
+            if (isSourceId(sourceId) && isMinutes(value)) {
+                minutes.put(sourceId, value);
+            } else {
+                leftOut.add("refreshMinutes " + quoted(sourceId) + ": " + value);
+            }
+        });
+        SourcePreferences preferences = new SourcePreferences(order, hidden, disabled, minutes,
+                keptOrUnset("locale", locale, SourcePreferences::isLocale, leftOut),
+                keptOrUnset("region", region, SourcePreferences::isRegion, leftOut),
+                kept("providers", providers, SourcePreferences::isProvider, leftOut));
+        return new LenientRead(preferences, leftOut);
     }
 
     public static SourcePreferences defaults(String locale, String region) {
@@ -112,17 +160,29 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
     }
 
     private static void requireRailKey(String key) {
-        if (key == null || !RAIL_KEY.matcher(key).matches()) {
+        if (!isRailKey(key)) {
             throw new IllegalArgumentException(
                     "A rail key must look like source/rail (lowercase, digits, '.', '_' or '-'): " + key);
         }
     }
 
     private static void requireSourceId(String id) {
-        if (id == null || !SOURCE_ID.matcher(id).matches()) {
+        if (!isSourceId(id)) {
             throw new IllegalArgumentException(
                     "A source id must be lowercase letters, digits, '.', '_' or '-': " + id);
         }
+    }
+
+    private static boolean isRailKey(String key) {
+        return key != null && RAIL_KEY.matcher(key).matches();
+    }
+
+    private static boolean isSourceId(String id) {
+        return id != null && SOURCE_ID.matcher(id).matches();
+    }
+
+    private static boolean isMinutes(Integer minutes) {
+        return minutes != null && minutes >= 1 && minutes <= 1440;
     }
 
     /**
@@ -131,13 +191,45 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
      * subtag to be a real ISO 639 language code, which is what actually distinguishes "de-DE"
      * from a typo.
      */
-    private static void requireLocale(String locale) {
+    private static boolean isLocale(String locale) {
         Locale parsed = Locale.forLanguageTag(locale);
         String canonical = parsed.toLanguageTag();
         boolean knownLanguage = Arrays.asList(Locale.getISOLanguages()).contains(parsed.getLanguage());
-        if (!canonical.equals(locale) || canonical.equals("und") || !knownLanguage) {
-            throw new IllegalArgumentException("Use a language tag such as de-DE");
+        return canonical.equals(locale) && !canonical.equals("und") && knownLanguage;
+    }
+
+    private static boolean isRegion(String region) {
+        return REGION_PATTERN.matcher(region).matches();
+    }
+
+    private static boolean isProvider(String key) {
+        return key != null && StreamingProviders.KNOWN.containsKey(key);
+    }
+
+    /** The values that pass {@code accepted}, once each and in order; each other one is named in {@code leftOut}. */
+    private static List<String> kept(String field, Collection<String> values, Predicate<String> accepted,
+                                     List<String> leftOut) {
+        List<String> kept = new ArrayList<>();
+        for (String value : new LinkedHashSet<>(values == null ? List.of() : values)) {
+            if (accepted.test(value)) {
+                kept.add(value);
+            } else {
+                leftOut.add(field + " " + quoted(value));
+            }
         }
+        return kept;
+    }
+
+    private static String keptOrUnset(String field, String value, Predicate<String> accepted, List<String> leftOut) {
+        if (value == null || accepted.test(value)) {
+            return value;
+        }
+        leftOut.add(field + " " + quoted(value));
+        return null;
+    }
+
+    private static String quoted(String value) {
+        return value == null ? "null" : "\"" + value + "\"";
     }
 
     private static List<String> dedupeOrdered(Collection<String> values) {

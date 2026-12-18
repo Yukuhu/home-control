@@ -4,70 +4,73 @@
     <p class="hint">Choose which content sources appear at home and arrange them in the order you like.</p>
     <p class="hint" th:if="${sourcesMessage}" th:text="${sourcesMessage}">Jellyfin is shown on the dashboard</p>
     <p class="error" role="alert" th:if="${sourcesError}" th:text="${sourcesError}">No content source nope</p>
+    <p class="error" role="alert" th:if="${view.problem() != null}" th:text="${view.problem()}">Could not read source preferences</p>
 
-    <ul class="source-preferences">
-        <li th:each="row : ${view.sources()}">
-            <strong th:text="${row.name()}">Jellyfin</strong>
-            <span class="badge" th:classappend="${row.available()} ? 'ok' : ''" th:text="${row.available()} ? 'Connected' : 'Not connected'">Connected</span>
+    <th:block th:if="${view.problem() == null}">
+        <ul class="source-preferences">
+            <li th:each="row : ${view.sources()}">
+                <strong th:text="${row.name()}">Jellyfin</strong>
+                <span class="badge" th:classappend="${row.available()} ? 'ok' : ''" th:text="${row.available()} ? 'Connected' : 'Not connected'">Connected</span>
 
-            <form method="post" th:action="@{'/setup/sources/preferences/' + ${row.id()} + '/enabled'}">
-                <input type="hidden" name="enabled" th:value="${!row.enabled()}">
-                <button type="submit" th:text="${row.enabled()} ? 'Hide from dashboard' : 'Show on dashboard'">Hide from dashboard</button>
-            </form>
+                <form method="post" th:action="@{'/setup/sources/preferences/' + ${row.id()} + '/enabled'}">
+                    <input type="hidden" name="enabled" th:value="${!row.enabled()}">
+                    <button type="submit" th:text="${row.enabled()} ? 'Hide from dashboard' : 'Show on dashboard'">Hide from dashboard</button>
+                </form>
 
-            <form method="post" th:action="@{'/setup/sources/preferences/' + ${row.id()} + '/interval'}">
-                <label>Refresh every
-                    <input name="minutes" type="number" min="1" max="1440" inputmode="numeric"
-                           th:value="${row.refreshMinutes()}" th:placeholder="${row.defaultMinutes()}">
-                    minutes
-                </label>
-                <button type="submit">Save</button>
-            </form>
-        </li>
-    </ul>
+                <form method="post" th:action="@{'/setup/sources/preferences/' + ${row.id()} + '/interval'}">
+                    <label>Refresh every
+                        <input name="minutes" type="number" min="1" max="1440" inputmode="numeric"
+                               th:value="${row.refreshMinutes()}" th:placeholder="${row.defaultMinutes()}">
+                        minutes
+                    </label>
+                    <button type="submit">Save</button>
+                </form>
+            </li>
+        </ul>
 
-    <h3>Content row order</h3>
-    <p class="hint">Move your most-used rows to the top, or hide the ones you do not need.</p>
-    <ol class="rail-preferences">
-        <li th:each="rail : ${view.rails()}">
-            <span th:text="${rail.title()} + ' · ' + ${rail.sourceName()}">Continue watching · Jellyfin</span>
+        <h3>Content row order</h3>
+        <p class="hint">Move your most-used rows to the top, or hide the ones you do not need.</p>
+        <ol class="rail-preferences">
+            <li th:each="rail : ${view.rails()}">
+                <span th:text="${rail.title()} + ' · ' + ${rail.sourceName()}">Continue watching · Jellyfin</span>
 
-            <form method="post" th:action="@{/setup/sources/preferences/rails/move}">
-                <input type="hidden" name="rail" th:value="${rail.key()}">
-                <input type="hidden" name="direction" value="up">
-                <button type="submit" th:disabled="${rail.first()}">Move up</button>
-            </form>
-            <form method="post" th:action="@{/setup/sources/preferences/rails/move}">
-                <input type="hidden" name="rail" th:value="${rail.key()}">
-                <input type="hidden" name="direction" value="down">
-                <button type="submit" th:disabled="${rail.last()}">Move down</button>
-            </form>
-            <form method="post" th:action="@{/setup/sources/preferences/rails/visibility}">
-                <input type="hidden" name="rail" th:value="${rail.key()}">
-                <input type="hidden" name="visible" th:value="${!rail.visible()}">
-                <button type="submit" th:text="${rail.visible()} ? 'Hide' : 'Show'">Hide</button>
-            </form>
-        </li>
-    </ol>
+                <form method="post" th:action="@{/setup/sources/preferences/rails/move}">
+                    <input type="hidden" name="rail" th:value="${rail.key()}">
+                    <input type="hidden" name="direction" value="up">
+                    <button type="submit" th:disabled="${rail.first()}">Move up</button>
+                </form>
+                <form method="post" th:action="@{/setup/sources/preferences/rails/move}">
+                    <input type="hidden" name="rail" th:value="${rail.key()}">
+                    <input type="hidden" name="direction" value="down">
+                    <button type="submit" th:disabled="${rail.last()}">Move down</button>
+                </form>
+                <form method="post" th:action="@{/setup/sources/preferences/rails/visibility}">
+                    <input type="hidden" name="rail" th:value="${rail.key()}">
+                    <input type="hidden" name="visible" th:value="${!rail.visible()}">
+                    <button type="submit" th:text="${rail.visible()} ? 'Hide' : 'Show'">Hide</button>
+                </form>
+            </li>
+        </ol>
 
-    <h3>Language and services</h3>
-    <form method="post" th:action="@{/setup/sources/preferences/locale}">
-        <label>Language
-            <input name="locale" th:value="${view.locale()}" placeholder="de-DE" required>
-        </label>
-        <label>Country code
-            <input name="region" th:value="${view.region()}" maxlength="2" placeholder="DE" required>
-        </label>
-        <p class="hint">Use a language code such as en-US or de-DE, and a two-letter country code such as US or DE.</p>
-        <fieldset>
-            <legend>Streaming services</legend>
-            <label th:each="provider : ${view.providers()}">
-                <input type="checkbox" name="providers" th:value="${provider.key()}" th:checked="${provider.selected()}">
-                <span th:text="${provider.name()}">Netflix</span>
+        <h3>Language and services</h3>
+        <form method="post" th:action="@{/setup/sources/preferences/locale}">
+            <label>Language
+                <input name="locale" th:value="${view.locale()}" placeholder="de-DE" required>
             </label>
-        </fieldset>
-        <p class="hint">Streaming services decide which launchers and trending titles appear; this app never reads
-            your personal watch history from them.</p>
-        <button type="submit">Save</button>
-    </form>
+            <label>Country code
+                <input name="region" th:value="${view.region()}" maxlength="2" placeholder="DE" required>
+            </label>
+            <p class="hint">Use a language code such as en-US or de-DE, and a two-letter country code such as US or DE.</p>
+            <fieldset>
+                <legend>Streaming services</legend>
+                <label th:each="provider : ${view.providers()}">
+                    <input type="checkbox" name="providers" th:value="${provider.key()}" th:checked="${provider.selected()}">
+                    <span th:text="${provider.name()}">Netflix</span>
+                </label>
+            </fieldset>
+            <p class="hint">Streaming services decide which launchers and trending titles appear; this app never reads
+                your personal watch history from them.</p>
+            <button type="submit">Save</button>
+        </form>
+    </th:block>
 </section>
