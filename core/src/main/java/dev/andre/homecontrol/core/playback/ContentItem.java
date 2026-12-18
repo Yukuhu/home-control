@@ -5,14 +5,14 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * What a content source produces and a rail shows. {@code subtitle}, {@code artwork} and
- * {@code progress} (fraction watched, 0-1) may be null. {@code artwork} may be a relative URI
- * served by this application. {@code startsAt}/{@code endsAt} are set for scheduled items such as
- * live events.
+ * What a content source produces and a rail shows. {@code subtitle}, {@code artwork}, {@code progress} (fraction
+ * watched, 0-1) and {@code backdrop} may be null. {@code artwork} and {@code backdrop}, a wider picture to show behind
+ * the item, may be relative URIs served by this application. {@code startsAt}/{@code endsAt} are set for scheduled
+ * items such as live events.
  */
 public record ContentItem(String id, String sourceId, ContentKind kind, String title, String subtitle,
                           URI artwork, List<PlayableRef> playables, Double progress,
-                          Instant startsAt, Instant endsAt) {
+                          Instant startsAt, Instant endsAt, URI backdrop) {
 
     public ContentItem {
         playables = playables == null ? List.of() : List.copyOf(playables);
@@ -28,16 +28,22 @@ public record ContentItem(String id, String sourceId, ContentKind kind, String t
     }
 
     public ContentItem(String id, String sourceId, ContentKind kind, String title, String subtitle,
+                       URI artwork, List<PlayableRef> playables, Double progress, Instant startsAt, Instant endsAt) {
+        this(id, sourceId, kind, title, subtitle, artwork, playables, progress, startsAt, endsAt, null);
+    }
+
+    public ContentItem(String id, String sourceId, ContentKind kind, String title, String subtitle,
                        URI artwork, List<PlayableRef> playables, Double progress) {
-        this(id, sourceId, kind, title, subtitle, artwork, playables, progress, null, null);
+        this(id, sourceId, kind, title, subtitle, artwork, playables, progress, null, null, null);
     }
 
     public ContentItem(String id, String sourceId, ContentKind kind, String title, String subtitle,
                        URI artwork, List<PlayableRef> playables) {
-        this(id, sourceId, kind, title, subtitle, artwork, playables, null, null, null);
+        this(id, sourceId, kind, title, subtitle, artwork, playables, null, null, null, null);
     }
 
     public ContentItem withPlayables(List<PlayableRef> replacement) {
-        return new ContentItem(id, sourceId, kind, title, subtitle, artwork, replacement, progress, startsAt, endsAt);
+        return new ContentItem(id, sourceId, kind, title, subtitle, artwork, replacement, progress, startsAt, endsAt,
+                backdrop);
     }
 }

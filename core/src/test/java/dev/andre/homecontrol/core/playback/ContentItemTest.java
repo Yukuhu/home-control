@@ -91,4 +91,18 @@ class ContentItemTest {
         assertThat(replaced.startsAt()).isEqualTo(start);
         assertThat(replaced.endsAt()).isEqualTo(end);
     }
+
+    @Test
+    void onlyTheFullConstructorNamesABackdropAndNewPlayablesKeepIt() {
+        URI backdrop = URI.create("/sources/src/images/id/Backdrop?tag=1");
+        ContentItem item = new ContentItem("id", "src", ContentKind.MOVIE, "Title", null, null, List.of(), null, null,
+                null, backdrop);
+
+        assertThat(item.withPlayables(List.of(LINK)).backdrop()).isEqualTo(backdrop);
+        assertThat(new ContentItem("id", "src", ContentKind.MOVIE, "Title", null, null, List.of(), null, null, null)
+                .backdrop()).isNull();
+        assertThat(new ContentItem("id", "src", ContentKind.MOVIE, "Title", null, null, List.of(), 0.5).backdrop())
+                .isNull();
+        assertThat(new ContentItem("id", "src", ContentKind.MOVIE, "Title", null, null, List.of()).backdrop()).isNull();
+    }
 }

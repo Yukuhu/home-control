@@ -246,6 +246,11 @@ class JellyfinContentSourceTest {
                 List.of());
     }
 
+    private static ContentItem withBackdrop(String id, String backdrop) {
+        return new ContentItem(id, "jellyfin", ContentKind.MOVIE, "Title", null, null, List.of(), null, null, null,
+                URI.create(backdrop));
+    }
+
     @Test
     void aDeviceFetchesArtworkFromTheDeviceFacingAddressNotThroughThisApplication() {
         deviceFacingAt("https://nas.lan/jellyfin/");
@@ -254,8 +259,25 @@ class JellyfinContentSourceTest {
         assertThat(source.deviceArtwork(withArtwork(id, ContentKind.EPISODE,
                 JellyfinItemMapper.IMAGE_PATH + id + "/Primary?tag=abc%2B1")))
                 .contains(URI.create("https://nas.lan/jellyfin/Items/" + id + "/Images/Primary?tag=abc%2B1"));
-        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.MOVIE, null)))
-                .contains(URI.create("https://nas.lan/jellyfin/Items/" + id + "/Images/Backdrop"));
+        assertThat(source.deviceBackdrop(withBackdrop(id, JellyfinItemMapper.IMAGE_PATH + id + "/Backdrop?tag=d00d")))
+                .contains(URI.create("https://nas.lan/jellyfin/Items/" + id + "/Images/Backdrop?tag=d00d"));
+    }
+
+    /** A device is named a film's backdrop only when Jellyfin has one: a named one it lacks would answer 404. */
+    @Test
+    void aFilmsBackdropIsNamedOnlyWhenJellyfinListsOne() throws IOException {
+        connected();
+        deviceFacingAt("http://nas.lan:8096");
+        fake.respond("GET", "/UserItems/Resume", 200, "resume.json");
+        fake.respond("GET", "/Items/Latest", 200, "latest.json");
+
+        List<ContentItem> resume = source.rail("resume").items();
+        ContentItem sintel = source.rail("latest").items().getFirst();
+
+        assertThat(source.deviceBackdrop(resume.get(1))).as(resume.get(1).title()).contains(URI.create(
+                "http://nas.lan:8096/Items/b1c2d3e4f5061728394a5b6c7d8e9f01/Images/Backdrop?tag=d00dd00dd00d"));
+        assertThat(source.deviceBackdrop(sintel)).as(sintel.title()).isEmpty();
+        assertThat(source.deviceBackdrop(resume.getFirst())).as("an episode").isEmpty();
     }
 
     @Test
@@ -268,8 +290,11 @@ class JellyfinContentSourceTest {
         assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE,
                 JellyfinItemMapper.IMAGE_PATH + id + "/Thumb"))).isEmpty();
         assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE, "https://cdn.example.org/1.jpg"))).isEmpty();
-        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.EPISODE, null))).as("episodes have none").isEmpty();
-        assertThat(source.deviceBackdrop(withArtwork("../x", ContentKind.MOVIE, null))).isEmpty();
+        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.MOVIE, null))).as("none listed").isEmpty();
+        assertThat(source.deviceBackdrop(withBackdrop(id, JellyfinItemMapper.IMAGE_PATH + id + "/Primary?tag=1")))
+                .isEmpty();
+        assertThat(source.deviceArtwork(withBackdrop(id, JellyfinItemMapper.IMAGE_PATH + id + "/Backdrop?tag=1")))
+                .isEmpty();
     }
 
     @Test
@@ -279,6 +304,7 @@ class JellyfinContentSourceTest {
 
         assertThat(source.deviceArtwork(withArtwork(id, ContentKind.MOVIE,
                 JellyfinItemMapper.IMAGE_PATH + id + "/Primary"))).isEmpty();
-        assertThat(source.deviceBackdrop(withArtwork(id, ContentKind.MOVIE, null))).isEmpty();
+        assertThat(source.deviceBackdrop(withBackdrop(id, JellyfinItemMapper.IMAGE_PATH + id + "/Backdrop?tag=1")))
+                .isEmpty();
     }
 }
