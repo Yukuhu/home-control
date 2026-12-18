@@ -52,10 +52,16 @@ public class DashboardController {
         model.addAttribute("selected", selected);
         model.addAttribute("selectedState", devices.state(selected.id()));
         Set<Capability> capabilities = devices.capabilities(selected.id());
+        boolean castControls = capabilities.contains(Capability.CAST_RECEIVER);
+        boolean rendererControls =
+                capabilities.contains(Capability.MEDIA_RENDERER) || capabilities.contains(Capability.LOCAL_AUDIO_SINK);
         model.addAttribute("remoteKeys", capabilities.contains(Capability.REMOTE_KEYS));
-        model.addAttribute("castControls", capabilities.contains(Capability.CAST_RECEIVER));
-        model.addAttribute("rendererControls",
-                capabilities.contains(Capability.MEDIA_RENDERER) || capabilities.contains(Capability.LOCAL_AUDIO_SINK));
+        model.addAttribute("castControls", castControls);
+        model.addAttribute("rendererControls", rendererControls);
+        // The Cast and playback sections carry their own slider; a device with absolute volume and neither section (an
+        // LG TV on its own) gets the slider by itself.
+        model.addAttribute("volumeSlider",
+                capabilities.contains(Capability.VOLUME) && !castControls && !rendererControls);
         model.addAttribute("localAudio", capabilities.contains(Capability.LOCAL_AUDIO_SINK));
         model.addAttribute("speakerTopology", devices.speakerTopology(selected.id()).orElse(null));
         model.addAttribute("inputs", devices.inputs(selected.id()));
