@@ -65,10 +65,10 @@ public final class WorkflowJson {
     }
 
     public static JsonNode parse(byte[] body) {
-        if (body == null || body.length > 2 * 1024 * 1024) fail(WorkflowException.Stage.PARSE, "invalid JSON response size");
+        if (body == null || body.length > 2 * 1024 * 1024) throw fail(WorkflowException.Stage.PARSE, "invalid JSON response size");
         try (var parser = JSON.createParser(body)) {
             JsonNode root = JSON.readTree(parser);
-            if (root == null || parser.nextToken() != null) fail(WorkflowException.Stage.PARSE, "invalid JSON response");
+            if (root == null || parser.nextToken() != null) throw fail(WorkflowException.Stage.PARSE, "invalid JSON response");
             return root;
         } catch (JacksonException | NumberFormatException _) {
             throw new WorkflowException(WorkflowException.Stage.PARSE, "invalid JSON response");
@@ -77,8 +77,8 @@ public final class WorkflowJson {
 
     public static List<Entry> entries(Listing listing, JsonNode root, int limit) {
         JsonNode array = select(root, listing.arrayPointer());
-        if (array == null || !array.isArray()) fail(WorkflowException.Stage.SELECT, "entry array is missing or invalid");
-        if (array.size() > limit) fail(WorkflowException.Stage.SELECT, "the list has " + array.size() + " entries; the limit is " + limit);
+        if (array == null || !array.isArray()) throw fail(WorkflowException.Stage.SELECT, "entry array is missing or invalid");
+        if (array.size() > limit) throw fail(WorkflowException.Stage.SELECT, "the list has " + array.size() + " entries; the limit is " + limit);
         List<Entry> entries = new ArrayList<>(array.size());
         Set<String> keys = new HashSet<>();
         for (int i = 0; i < array.size(); i++) entries.add(entry(listing, array.get(i), keys, i));
@@ -92,10 +92,10 @@ public final class WorkflowJson {
         } catch (WorkflowException _) {
             throw new WorkflowException(WorkflowException.Stage.SELECT, "entry " + index + " has invalid ID");
         }
-        if (!keys.add(key)) fail(WorkflowException.Stage.SELECT, "entry " + index + " has duplicate ID");
+        if (!keys.add(key)) throw fail(WorkflowException.Stage.SELECT, "entry " + index + " has duplicate ID");
         JsonNode title = select(node, listing.titlePointer());
         if (title == null || !title.isTextual() || title.asText().isBlank() || title.asText().length() > 120) {
-            fail(WorkflowException.Stage.SELECT, "entry " + index + " has invalid title");
+            throw fail(WorkflowException.Stage.SELECT, "entry " + index + " has invalid title");
         }
         return new Entry(key, title.asText(), subtitle(listing, node), artwork(listing, node), node);
     }
@@ -120,7 +120,7 @@ public final class WorkflowJson {
         for (Variable variable : variables) {
             JsonNode node = select(context, variable.pointer());
             if (node == null || node.isNull() || !(node.isTextual() || node.isNumber() || node.isBoolean())) {
-                fail(WorkflowException.Stage.MAP, "mapping " + variable.name() + " has no scalar value");
+                throw fail(WorkflowException.Stage.MAP, "mapping " + variable.name() + " has no scalar value");
             }
             values.put(variable.name(), new Value(node.isTextual() ? node.asText() : node.toString(), variable.sensitive()));
         }
@@ -241,7 +241,7 @@ public final class WorkflowJson {
         return root == null ? null : root.at(pointer);
     }
 
-    private static void fail(WorkflowException.Stage stage, String detail) {
-        throw new WorkflowException(stage, detail);
+    private static WorkflowException fail(WorkflowException.Stage stage, String detail) {
+        return new WorkflowException(stage, detail);
     }
 }

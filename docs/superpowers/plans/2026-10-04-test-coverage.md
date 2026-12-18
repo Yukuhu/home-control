@@ -59,10 +59,11 @@ a real `mpv` process, a TLS handshake failure inside the JDK).
   the offline tests).
 - Unused code, left for a separate decision: `PlayableRef.kindLabel()` and `ContentSourceException`'s constructor
   with a cause are never called in production. `remote-transport.js`'s `openLink` was removed (E2).
-- A measurement gap, not a test gap: `WorkflowValidator`, `WorkflowJson`, `WorkflowPlan` and `YouTubePlaylists`
-  refuse input through helpers that always throw but return nothing, so JaCoCo counts the calling line and its
-  branch as missed even when a test reaches it. A helper that returns the exception (`throw fail(...)`) would let
-  them count.
+- A measurement gap, not a test gap, closed since: `WorkflowValidator`, `WorkflowJson`, `WorkflowPlan` and
+  `YouTubePlaylists` refused input through helpers that always threw but returned nothing, so JaCoCo counted the
+  calling line and its branch as missed even when a test reached it. These helpers, and `WorkflowTemplate`'s, now
+  return the exception and their callers throw it (`throw fail(...)`). With the same tests, `WorkflowValidator`
+  went from 32 missed branches to 6.
 
 ## Results
 
