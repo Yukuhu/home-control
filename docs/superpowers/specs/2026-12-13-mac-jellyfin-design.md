@@ -176,13 +176,15 @@ Control. `sources.jellyfin` implements it; it is a bean only while the Jellyfin 
     (`JellyfinSetupService.link`: one app, one device): the device's older link is replaced (an app installed afresh
     has a new id), and a link another device held to this app is removed. The module logs a move at INFO, naming
     both devices.
-  - Why a link held elsewhere is not refused: links carry no mark of who set them, and nothing removes a link when a
-    device is forgotten or paired again under another address (a device's id is `mac-<host>`). A refusal would leave
-    such a Mac unlinked for good, with only a manual repair. Refusing would also protect little: most devices have
-    no link at all and are matched by address.
+  - Why a link held elsewhere is not refused: links carry no mark of who set them, and nothing removed a link when a
+    device was forgotten (until 2026-12-18; see Out of scope). A link also stays with the old device when a Mac is
+    paired again under another address (a device's id is `mac-<host>`) until that device is forgotten. A refusal
+    would leave such a Mac unlinked for good, with only a manual repair. Refusing would also protect little: most
+    devices have no link at all and are matched by address.
   - So Home Control takes the Mac's word for which Jellyfin app is its own. See Security for what that is worth.
   - The read, the check of the user, the check of the present link and the write happen under one lock, which
-    `JellyfinSetupService.link`, a connect's save, a disconnect's removal and a player choice share. So the user is
+    `JellyfinSetupService.link`, a connect's save, a disconnect's removal and a player choice share (and, since
+    2026-12-18, a forgotten device's removal). So the user is
     judged by the settings the link goes into: a connect as another user cannot come between the check and the
     write. No call to Jellyfin is made under the lock. A connect reads the links and players again under it, so a
     link made while it asked Jellyfin is kept **[designer's call, 2026-12-14]**.
@@ -267,8 +269,9 @@ Control. `sources.jellyfin` implements it; it is a bean only while the Jellyfin 
   sessions through Jellyfin itself. The other device loses its link until a person links it again; one INFO line is
   the only trace. ADR 0011 says so, beside ADR 0010's "only on itself".
 - Forgetting the Mac ends new approvals: Home Control no longer dials it. Pairing it again does not, as the Mac keeps
-  its certificate. The Jellyfin sign-in the Mac already has lasts until it is removed in Jellyfin (Dashboard →
-  Devices); Home Control does not remove it.
+  its certificate. Since 2026-12-18 forgetting the Mac also removes its link, while the Jellyfin module is on. The
+  Jellyfin sign-in the Mac already has lasts until it is removed in Jellyfin (Dashboard → Devices); Home Control does
+  not remove it.
 
 ## Tests
 
@@ -363,7 +366,9 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
   `currentApp = jellyfin` and the session, then `PlayNow`; with it the question of a capability such as
   `JELLYFIN_WEB`, and of Home Control's 30 s startup budget against the Mac's 15 s. (Built since:
   see [the launch recipe's design](2026-12-14-mac-jellyfin-launch-design.md).)
-- Removing the Mac's Jellyfin sign-in, or its link, when the Mac is forgotten.
+- Removing the Mac's Jellyfin sign-in when the Mac is forgotten. (Its link is removed since 2026-12-18: forgetting
+  any device publishes `DeviceForgottenEvent`, and the Jellyfin module then removes the device's link and its player
+  choice, `JellyfinSetupService.forgetDevice`.)
 - Rows of a Jellyfin that is newly connected in Setup reach an already connected Mac only when the rail cache next
   reconciles (its timer, or a dashboard request). That is how `feed.v1` already behaves, and this change leaves it.
 - The `WEB_PAGES` capability and the Mac-only service links (design §14.8); volume through another device (§14.6).

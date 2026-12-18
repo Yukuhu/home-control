@@ -4,16 +4,20 @@ import dev.andre.homecontrol.config.ConditionalOnModule;
 import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.core.DeviceCommands;
+import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.content.JellyfinAccess;
 import dev.andre.homecontrol.core.playback.RouteStrategy;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
 
 import java.time.Clock;
 
@@ -38,6 +42,37 @@ public class JellyfinConfiguration {
     @Bean
     public ApplicationRunner jellyfinChangeHook(JellyfinSetupService setup, RailCache rails) {
         return args -> setup.onChanged(() -> rails.invalidateSource(JellyfinSettings.SOURCE_ID));
+    }
+
+    @Bean
+    public ForgottenDevices jellyfinForgottenDevices(JellyfinSetupService setup) {
+        return new ForgottenDevices(setup);
+    }
+
+    /**
+     * A forgotten device's link and player choice go with it. This module is off, and hears nothing, while
+     * {@code home-control.jellyfin.enabled} is false: a device forgotten then keeps both.
+     */
+    public static final class ForgottenDevices {
+
+        private static final Logger log = LoggerFactory.getLogger(ForgottenDevices.class);
+
+        private final JellyfinSetupService setup;
+
+        ForgottenDevices(JellyfinSetupService setup) {
+            this.setup = setup;
+        }
+
+        /** The device is gone by now, so a settings file that cannot be written fails nothing else of the forget. */
+        @EventListener
+        public void forgotten(DeviceForgottenEvent event) {
+            try {
+                setup.forgetDevice(event.deviceId());
+            } catch (RuntimeException e) {
+                log.warn("Could not remove the Jellyfin link and player choice of the forgotten device {}",
+                        event.deviceId(), e);
+            }
+        }
     }
 
     @Bean

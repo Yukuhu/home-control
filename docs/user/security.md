@@ -95,8 +95,9 @@ also approve a code whose answer never reaches Home Control in time. When Home C
 line says Jellyfin may still have approved the request, or that Home Control never asked it, but not every such case
 leaves one. Jellyfin's own **Dashboard** (**Devices** and **Activity**) is the full record of what signed in.
 
-Forgetting the Mac in Home Control stops new approvals; pairing it again does not, as the Mac keeps its certificate.
-Neither removes the Jellyfin sign-in the Mac already has: remove it in Jellyfin, under **Dashboard → Devices**.
+Forgetting the Mac in Home Control stops new approvals and, while the Jellyfin module is on, removes its link to its
+Jellyfin app; pairing it again does not stop approvals, as the Mac keeps its certificate. Neither removes the Jellyfin
+sign-in the Mac already has: remove it in Jellyfin, under **Dashboard → Devices**.
 
 ## Allowed hosts and origins
 

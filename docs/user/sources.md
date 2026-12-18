@@ -160,8 +160,11 @@ first to drop it.
 ### Play routes
 
 Under **Setup → Jellyfin → Device playback**, choose **Jellyfin app** (the default) or **VLC**
-for each paired Shield / Android TV. Preferences survive reconnecting Jellyfin and are independent
-of the session links below them.
+for each paired Shield / Android TV. Preferences survive connecting Jellyfin again, to another
+server or as another user, and are independent of the session links below them; disconnecting
+Jellyfin removes both. Forgetting a device on **Setup** removes its player choice and its link,
+but only while the Jellyfin module is on: a device forgotten while it is switched off, or with
+v0.24.1 or earlier, keeps them, and a device paired again at the same address gets them back.
 
 With **VLC** selected, Home Control obtains an authenticated original stream from Jellyfin,
 wakes the device, and sends a `vlc://https://…` (or HTTP) link through Remote v2. Install VLC

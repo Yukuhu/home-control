@@ -206,7 +206,9 @@ cannot open: then a Jellyfin tile plays only while Jellyfin is already open ther
 has no link, in any Jellyfin app that Jellyfin lists at the Mac's address or under its name. A Mac that is not signed
 in yet shows its code on the TV and signs in first. If Jellyfin is not ready within 12 seconds, the TV says so and
 Jellyfin stays open, so OK now goes to Jellyfin: to play, go back to the home screen with Home and press OK on the tile
-again. What this lets a Mac do in Jellyfin is in [Security](security.md#a-paired-mac-and-jellyfin).
+again. Forgetting the Mac on **Setup** removes its link, while the Jellyfin module is on; the Mac stays signed in to
+Jellyfin until you remove it there, under **Dashboard → Devices**. What this lets a Mac do in Jellyfin is in
+[Security](security.md#a-paired-mac-and-jellyfin).
 
 Not yet: volume.
 

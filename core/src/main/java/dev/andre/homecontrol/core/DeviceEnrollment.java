@@ -27,8 +27,9 @@ public interface DeviceEnrollment {
     Device addDiscovered(String adapterId, String host, int port);
 
     /**
-     * Lets each of the device's adapters forget its pairing, removes the device, and then disconnects it. If any of that
-     * fails, the device stays registered and connected. An unknown id is a no-op.
+     * Lets each of the device's adapters forget its pairing, removes the device, then disconnects it and publishes a
+     * {@link DeviceForgottenEvent}. If either of the first two fails, the device stays registered and connected. An
+     * unknown id is a no-op.
      */
     void forget(String id);
 

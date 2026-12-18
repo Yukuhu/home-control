@@ -4,6 +4,7 @@ import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceAdapter;
 import dev.andre.homecontrol.core.DeviceDiscoveredEvent;
+import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceHandle;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceKind;
@@ -43,11 +44,19 @@ class EnrollmentTest {
     Path dir;
 
     private final List<Object> published = new CopyOnWriteArrayList<>();
+    /** Runs on each event as it is published, before {@link #published} records it. */
+    private volatile Consumer<Object> onPublish = event -> {
+    };
     private final ExecutorService background = Executors.newVirtualThreadPerTaskExecutor();
 
     @AfterEach
     void stop() {
         background.shutdownNow();
+    }
+
+    private void publish(Object event) {
+        onPublish.accept(event);
+        published.add(event);
     }
 
     private record Wiring(DeviceRegistry registry, DeviceConnections connections, Enrollment enrollment,
@@ -66,9 +75,9 @@ class EnrollmentTest {
         }
         RegistryLock lock = new RegistryLock();
         AdapterSettingsStore settings = new AdapterSettingsStore(registry, byId, lock);
-        DeviceConnections connections = new DeviceConnections(byId, published::add, settings::updateAdapterSettings);
+        DeviceConnections connections = new DeviceConnections(byId, this::publish, settings::updateAdapterSettings);
         return new Wiring(registry, connections,
-                new Enrollment(registry, byId, connections, lock, published::add, resolver), lock);
+                new Enrollment(registry, byId, connections, lock, this::publish, resolver), lock);
     }
 
     /** A registry on a disk that is full once {@code full} is set: every write fails, reads still work. */
@@ -445,6 +454,35 @@ class EnrollmentTest {
     }
 
     @Test
+    void onlyAForgetSaysOnceThatTheDeviceIsForgottenAfterItsConnectionsClosed() {
+        StubAdapter one = new StubAdapter("one", DeviceKind.ANDROID_TV, false, false);
+        StubAdapter two = new StubAdapter("two", DeviceKind.CAST, false, false);
+        Wiring wiring = wire(HostAddresses::lookup, one, two);
+        wiring.enrollment().adopt(device("a", "one", "10.0.0.5"));
+        wiring.enrollment().adopt(device("b", "two", "10.0.0.6"));
+        published.clear();
+
+        wiring.enrollment().merge("a", "b");
+        Device split = wiring.enrollment().split("a", "two");
+        assertThat(published).as("a merge and a split forget nothing")
+                .noneMatch(DeviceForgottenEvent.class::isInstance);
+        List<Boolean> closedWhenForgotten = new CopyOnWriteArrayList<>();
+        onPublish = event -> {
+            if (event instanceof DeviceForgottenEvent(String id)) {
+                closedWhenForgotten.add(two.handles.get(id).closed);
+            }
+        };
+
+        wiring.enrollment().forget(split.id());
+
+        assertThat(published).filteredOn(DeviceForgottenEvent.class::isInstance)
+                .containsExactly(new DeviceForgottenEvent(split.id()));
+        assertThat(published.getLast()).isEqualTo(new DeviceForgottenEvent(split.id()));
+        assertThat(closedWhenForgotten).as("the connection was closed when the event was published")
+                .containsExactly(true);
+    }
+
+    @Test
     void aForgetThatFailsLeavesTheDeviceConnected() {
         StubAdapter stub = new StubAdapter("stub", DeviceKind.ANDROID_TV, false, false) {
             @Override
@@ -455,8 +493,11 @@ class EnrollmentTest {
         Wiring wiring = wire(HostAddresses::lookup, stub);
         wiring.enrollment().adopt(device("tv", "stub", "10.0.0.5"));
 
+        published.clear();
+
         assertThatThrownBy(() -> wiring.enrollment().forget("tv")).hasMessageContaining("read-only");
 
+        assertThat(published).noneMatch(DeviceForgottenEvent.class::isInstance);
         assertThat(wiring.registry().findById("tv")).isPresent();
         assertThat(wiring.connections().handles("tv")).containsValue(stub.handles.get("tv"));
         assertThat(stub.handles.get("tv").closed).isFalse();

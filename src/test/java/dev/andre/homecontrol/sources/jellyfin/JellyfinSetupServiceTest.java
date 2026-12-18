@@ -520,6 +520,76 @@ class JellyfinSetupServiceTest {
     }
 
     @Test
+    void forgettingADeviceRemovesItsLinkAndPlayerAndKeepsTheOthersAndTheSignIn() {
+        JellyfinSettings connected = setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        setup.save(connected.withSessionLink("mac-a", "app-1").withSessionLink("shield", "jf-dev")
+                .withPlayer("mac-a", JellyfinSettings.Player.VLC).withPlayer("shield", JellyfinSettings.Player.VLC)
+                .withPlayer("bedroom", JellyfinSettings.Player.VLC));
+
+        setup.forgetDevice("mac-a");
+        setup.forgetDevice("bedroom");
+
+        JellyfinSettings after = setup.settings().orElseThrow();
+        assertThat(after.sessionLinks()).isEqualTo(Map.of("shield", "jf-dev"));
+        assertThat(after.players()).isEqualTo(Map.of("shield", JellyfinSettings.Player.VLC));
+        assertThat(setup.connection()).isPresent();
+        assertThat(fake.requests("POST", "/Sessions/Logout")).isEmpty();
+    }
+
+    @Test
+    void forgettingADeviceThatHasNoLinkOrPlayerWritesNothing() throws IOException {
+        Path file = dir.resolve("sources.json");
+        setup.forgetDevice("mac-a");
+        assertThat(file).as("not connected").doesNotExist();
+
+        JellyfinSettings connected = setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        setup.save(connected.withSessionLink("shield", "jf-dev"));
+        Object written = fileKey(file);
+
+        setup.forgetDevice("mac-a");
+
+        assertThat(fileKey(file)).as("nothing was written").isEqualTo(written);
+        assertThat(setup.settings().orElseThrow().sessionLinks()).isEqualTo(Map.of("shield", "jf-dev"));
+    }
+
+    /**
+     * A disconnect removes every link and player choice, so a device forgotten while Jellyfin is disconnected leaves
+     * nothing behind for the next connect to bring back.
+     */
+    @Test
+    void aDeviceForgottenWhileJellyfinIsDisconnectedGetsNothingBackOnTheNextConnect() {
+        RequestLoginContext browser = browser();
+        JellyfinSettings connected = setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser);
+        setup.save(connected.withSessionLink("mac-a", "app-1").withPlayer("mac-a", JellyfinSettings.Player.VLC));
+        setup.disconnect();
+
+        setup.forgetDevice("mac-a");
+        JellyfinSettings reconnected = setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser);
+
+        assertThat(reconnected.sessionLinks()).isEmpty();
+        assertThat(reconnected.players()).isEmpty();
+    }
+
+    /** A forget waits for a link under way, so the other device's new link is kept. */
+    @Test
+    void aForgetWaitsForALinkUnderWay() throws Exception {
+        HeldSettings held = withHeldSettings();
+        JellyfinSettings connected = setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        setup.save(connected.withSessionLink("mac-a", "app-1"));
+        CountDownLatch release = held.holdNextWrite();
+        Thread link = Thread.ofPlatform().start(() -> setup.linkOwn("app-2", "mac-b", FakeJellyfinServer.USER_ID));
+        assertThat(held.holding.await(WAIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+        Thread forget = Thread.ofPlatform().start(() -> setup.forgetDevice("mac-a"));
+        waitUntilBlockedOrDone(forget);
+        release.countDown();
+        link.join(WAIT);
+        forget.join(WAIT);
+
+        assertThat(setup.settings().orElseThrow().sessionLinks()).isEqualTo(Map.of("mac-b", "app-2"));
+    }
+
+    @Test
     void aPlayerIsChosenOnlyOnceJellyfinIsConnected() {
         assertThatThrownBy(() -> setup.choosePlayer("shield", JellyfinSettings.Player.VLC))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Connect Jellyfin before choosing a player");

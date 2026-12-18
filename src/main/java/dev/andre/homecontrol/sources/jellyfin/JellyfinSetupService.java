@@ -17,7 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Connects, checks and disconnects the Jellyfin server; the only writer of its settings and token. The writes that a
  * link could undo, or that could undo a link, share the settings' lock: a connect's save, a disconnect's removal, a
- * player choice, {@link #link} and {@link #linkOwn}. No call to Jellyfin is made under it.
+ * player choice, {@link #link}, {@link #linkOwn} and {@link #forgetDevice}. No call to Jellyfin is made under it.
  */
 public class JellyfinSetupService {
 
@@ -187,6 +187,21 @@ public class JellyfinSetupService {
         }
         save(settings.withSessionLink(deviceId, jellyfinDeviceId));
         return Optional.of(new LinkChange(true, movedFrom));
+    }
+
+    /**
+     * Removes the link and the player choice of a device that was forgotten, under the settings' lock: a link made
+     * meanwhile for another device is kept. Writes nothing when Jellyfin is not connected, as a disconnect removed
+     * every link and player choice, or when the device has neither. The sign-in of the device's own Jellyfin app is
+     * Jellyfin's, and stays.
+     */
+    public synchronized void forgetDevice(String deviceId) {
+        Optional<JellyfinSettings> current = settings();
+        if (current.isEmpty() || (!current.get().sessionLinks().containsKey(deviceId)
+                && !current.get().players().containsKey(deviceId))) {
+            return;
+        }
+        save(current.get().withSessionLink(deviceId, null).withPlayer(deviceId, JellyfinSettings.Player.JELLYFIN));
     }
 
     public String check() {
