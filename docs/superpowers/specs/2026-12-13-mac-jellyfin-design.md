@@ -356,8 +356,9 @@ of a real Mac: WebKit, the Mac app's surfaces and a TV are checked by hand there
 
 Two things the run showed that this change leaves as they are: Home Control names a backdrop picture for every film,
 so the TV's request for one answers 404 when the film has none; and the rows of the newly connected Jellyfin reached
-the simulator only after a dashboard request (see Out of scope). The first was changed on 2026-12-18: a film's
-backdrop is named only when Jellyfin lists one for it, with its tag (`ContentItem.backdrop`).
+the simulator only after a dashboard request (see Out of scope). Both were changed on 2026-12-18: a film's
+backdrop is named only when Jellyfin lists one for it, with its tag (`ContentItem.backdrop`), and a newly connected
+Jellyfin's rows are sent at once.
 
 The run's script borrows the Mac Media Center repository's browser test helpers and is in neither repository.
 
@@ -372,6 +373,9 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
   choice, `JellyfinSetupService.forgetDevice`.)
 - Rows of a Jellyfin that is newly connected in Setup reach an already connected Mac only when the rail cache next
   reconciles (its timer, or a dashboard request). That is how `feed.v1` already behaves, and this change leaves it.
+  (Changed on 2026-12-18: after a connect or a disconnect, Jellyfin's change hook has the rail cache drop its cached
+  rails and list and load the rails offered now at once, `RailCache.accountChanged`, and the Mac is sent them. A
+  newly connected YouTube account still waits for the next reconcile.)
 - The `WEB_PAGES` capability and the Mac-only service links (design §14.8); volume through another device (§14.6).
 - The Mac Media Center repository's own documents: they said Home Control's side is missing, and its protocol
   README said `jellyfinClient` comes "after every welcome" where the Mac's code waits for a `jellyfin`. They were

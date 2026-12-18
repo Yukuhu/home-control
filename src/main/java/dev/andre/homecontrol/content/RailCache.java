@@ -89,20 +89,25 @@ public class RailCache implements SmartLifecycle {
 
     public List<RailSnapshot> snapshots() {
         reconcile();
-        List<Entry> toStart = new ArrayList<>();
+        startNeverLoaded(descriptor -> true);
         List<RailSnapshot> result = new ArrayList<>();
         synchronized (this) {
+            entries.values().forEach(entry -> result.add(entry.snapshot));
+        }
+        return result;
+    }
+
+    /** Starts each rail of {@code wanted} that has not loaded yet and is not loading. */
+    private void startNeverLoaded(Predicate<RailDescriptor> wanted) {
+        List<Entry> toStart = new ArrayList<>();
+        synchronized (this) {
             for (Entry entry : entries.values()) {
-                if (entry.snapshot.status() == RailStatus.LOADING && !entry.inFlight) {
+                if (wanted.test(entry.descriptor) && entry.snapshot.status() == RailStatus.LOADING && !entry.inFlight) {
                     toStart.add(entry);
                 }
             }
         }
         toStart.forEach(this::start);
-        synchronized (this) {
-            entries.values().forEach(entry -> result.add(entry.snapshot));
-        }
-        return result;
     }
 
     public synchronized List<RailSnapshot> peek() {
@@ -112,6 +117,18 @@ public class RailCache implements SmartLifecycle {
     /** An account changed: discard its snapshots, including results from fetches already in flight. */
     public void invalidateSource(String sourceId) {
         invalidate(descriptor -> descriptor.sourceId().equals(sourceId));
+    }
+
+    /**
+     * A source's account, or its server, changed: like {@link #invalidateSource}, and then the rails it offers now are
+     * listed and loaded at once, so a device that shows the rows gets them without a page read or the next tick. Every
+     * snapshot of the source is new by then, so a load a reader started meanwhile is not followed by another, as one
+     * is after {@link #refresh}: nothing it read can predate the change.
+     */
+    public void accountChanged(String sourceId) {
+        invalidateSource(sourceId);
+        reconcile();
+        startNeverLoaded(descriptor -> descriptor.sourceId().equals(sourceId));
     }
 
     /** Like {@link #invalidateSource}, for one rail: the source's other rails keep their last good items. */

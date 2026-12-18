@@ -197,6 +197,11 @@ public final class FakeMacServer implements AutoCloseable {
         return feedAndAnswers.poll(5, TimeUnit.SECONDS);
     }
 
+    /** Drops the rows and answers received so far, so that the next ones are sent after this. */
+    public void forgetFeedAndAnswers() {
+        feedAndAnswers.clear();
+    }
+
     /** The next one of {@code type}, skipping others; null after 5 s. */
     public JsonNode nextFeedOrAnswer(String type) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
