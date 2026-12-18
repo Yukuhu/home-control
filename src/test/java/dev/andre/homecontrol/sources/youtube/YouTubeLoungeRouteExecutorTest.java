@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,9 +59,9 @@ class YouTubeLoungeRouteExecutorTest {
         settings.set(YouTubeSettings.EMPTY.withLoungeDevice("kitchen", true).withLoungeRemoteId(REMOTE));
         given(setup.settings()).willAnswer(invocation -> settings.get());
         willAnswer(invocation -> {
-            settings.set(invocation.getArgument(0));
-            return null;
-        }).given(setup).save(any());
+            UnaryOperator<YouTubeSettings> change = invocation.getArgument(0);
+            return settings.updateAndGet(change);
+        }).given(setup).update(any());
         executor = new YouTubeLoungeRouteExecutor(commands,
                 new LoungeClient(new YouTubeHttp(fake.properties()), fake.properties().loungeBaseUrl()), setup);
     }
@@ -83,7 +84,7 @@ class YouTubeLoungeRouteExecutorTest {
         assertThat(binds.get(1).query()).containsEntry("RID", "2");
         assertThat(binds.get(1).form()).containsEntry("req0_videoId", "aqz-KE-bpKQ");
         verify(commands).query("kitchen", MDX_STATUS);
-        verify(setup, never()).save(any());
+        verify(setup, never()).update(any());
     }
 
     @Test
@@ -100,7 +101,23 @@ class YouTubeLoungeRouteExecutorTest {
         executor.execute(ROUTE, kitchen);
 
         assertThat(fake.requests("/lounge/bc/bind").get(2).form()).containsEntry("id", remoteId);
-        verify(setup, times(1)).save(any());
+        verify(setup, times(1)).update(any());
+    }
+
+    @Test
+    void aRemoteIdAnotherPlaySavedMeanwhileIsTheOneUsed() {
+        settings.set(YouTubeSettings.EMPTY.withLoungeDevice("kitchen", true));
+        willAnswer(invocation -> {
+            settings.set(settings.get().withLoungeRemoteId(REMOTE)); // another first play saved its id meanwhile
+            UnaryOperator<YouTubeSettings> change = invocation.getArgument(0);
+            return settings.updateAndGet(change);
+        }).given(setup).update(any());
+        given(commands.query("kitchen", MDX_STATUS)).willReturn(mdxReply());
+
+        executor.execute(ROUTE, kitchen);
+
+        assertThat(settings.get().loungeRemoteId()).isEqualTo(REMOTE);
+        assertThat(fake.requests("/lounge/bc/bind").getFirst().form()).containsEntry("id", REMOTE);
     }
 
     @Test

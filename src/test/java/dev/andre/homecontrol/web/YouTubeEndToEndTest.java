@@ -10,6 +10,7 @@ import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.sources.youtube.FakeGoogleServer;
 import dev.andre.homecontrol.sources.youtube.YouTubeLoungeRouteExecutor;
+import dev.andre.homecontrol.sources.youtube.YouTubeSetupService;
 import dev.andre.homecontrol.testsupport.FullAppTest;
 import dev.andre.homecontrol.testsupport.RailHtml;
 import dev.andre.homecontrol.testsupport.SharedFakes;
@@ -83,6 +84,9 @@ class YouTubeEndToEndTest extends FullAppTest {
 
     @Autowired
     CertificateStore certificates;
+
+    @Autowired
+    YouTubeSetupService youTubeSetup;
 
     private final HttpClient browser = HttpClient.newBuilder()
             .cookieHandler(new CookieManager()).followRedirects(HttpClient.Redirect.NEVER).build();
@@ -282,7 +286,12 @@ class YouTubeEndToEndTest extends FullAppTest {
                 assertThat(send(stranger, page("/")).statusCode()).isEqualTo(302);
                 assertThat(send(browser, page("/setup")).body()).contains("Kitchen: YouTube Cast on");
 
-                // 16. No secret ever reached the browser, in any response, or the application log.
+                // 16. Forgetting Kitchen switches its YouTube Cast off, so a device added again under its id finds it
+                // off.
+                enrollment.forget("kitchen");
+                assertThat(youTubeSetup.settings().loungeDevices()).isEmpty();
+
+                // 17. No secret ever reached the browser, in any response, or the application log.
                 for (String secret : SECRETS) {
                     assertThat(browserBodies).as("browser body carrying " + secret).noneMatch(body -> body.contains(secret));
                     assertThat(output.getAll()).as("log carrying " + secret).doesNotContain(secret);
