@@ -7,9 +7,11 @@ import dev.andre.homecontrol.core.content.SourcePreferences;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * {@link RailPreferences} backed by the stored {@link SourcePreferences} (spec D4): rail order,
@@ -38,15 +40,49 @@ public class StoredRailPreferences implements RailPreferences {
         return allRailsInOrder(sources, preferences.current());
     }
 
-    private List<RailDescriptor> allRailsInOrder(List<ContentSource> sources, SourcePreferences current) {
-        List<RailDescriptor> gathered = sources.stream()
+    /**
+     * Moves a rail one place up or down the order {@link #allRailsInOrder} gives, and saves that whole order. The move
+     * is decided on the preferences as they are saved, inside {@link SourcePreferencesService#update}, so a move saved
+     * meanwhile, from another tab, is kept. The sources are asked for their rails before, outside its lock. The first
+     * rail moved up, or the last one down, stays where it is.
+     *
+     * @throws IllegalArgumentException when no available, enabled source offers the rail; nothing is saved then
+     */
+    public void moveRail(List<ContentSource> sources, String railKey, boolean up) {
+        List<RailDescriptor> offered = offered(sources, Set.of());
+        preferences.update(current -> {
+            List<String> order = new ArrayList<>(inOrder(offered, current).stream().map(RailSnapshot::key).toList());
+            int index = order.indexOf(railKey);
+            if (index < 0) {
+                throw new IllegalArgumentException("No rail " + railKey);
+            }
+            int other = up ? index - 1 : index + 1;
+            if (other >= 0 && other < order.size()) {
+                Collections.swap(order, index, other);
+            }
+            return current.withRailOrder(order);
+        });
+    }
+
+    private static List<RailDescriptor> allRailsInOrder(List<ContentSource> sources, SourcePreferences current) {
+        return inOrder(offered(sources, current.disabledSources()), current);
+    }
+
+    /** The rails of every available source but those switched off, in source order. Asks each source. */
+    private static List<RailDescriptor> offered(List<ContentSource> sources, Set<String> switchedOff) {
+        return sources.stream()
                 .filter(ContentSources::available)
-                .filter(source -> !current.disabledSources().contains(source.id()))
+                .filter(source -> !switchedOff.contains(source.id()))
                 .flatMap(source -> ContentSources.rails(source).stream())
                 .toList();
+    }
 
+    /** The rails of the sources {@code current} leaves on: first in its stored order, then the rest as offered. */
+    private static List<RailDescriptor> inOrder(List<RailDescriptor> offered, SourcePreferences current) {
         Map<String, RailDescriptor> remaining = new LinkedHashMap<>();
-        gathered.forEach(descriptor -> remaining.put(RailSnapshot.key(descriptor), descriptor));
+        offered.stream()
+                .filter(descriptor -> !current.disabledSources().contains(descriptor.sourceId()))
+                .forEach(descriptor -> remaining.put(RailSnapshot.key(descriptor), descriptor));
 
         List<RailDescriptor> ordered = new ArrayList<>();
         for (String key : current.railOrder()) {

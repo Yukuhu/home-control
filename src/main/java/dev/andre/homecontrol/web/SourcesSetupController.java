@@ -11,8 +11,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /** Content source and rail preference forms on the setup page (spec D4). Always redirects back there. */
@@ -100,18 +98,8 @@ public class SourcesSetupController {
             redirect.addFlashAttribute(ERROR, "Choose up or down");
             return;
         }
-        List<String> order = new ArrayList<>(railKeys());
-        int index = order.indexOf(rail);
-        if (index < 0) {
-            redirect.addFlashAttribute(ERROR, "No rail " + rail);
-            return;
-        }
-        int swapWith = direction.equals("up") ? index - 1 : index + 1;
-        if (swapWith >= 0 && swapWith < order.size()) {
-            Collections.swap(order, index, swapWith);
-        }
         try {
-            prefs.update(p -> p.withRailOrder(order));
+            rails.moveRail(sources.all(), rail, direction.equals("up"));
             redirect.addFlashAttribute(MESSAGE, "Rail order saved");
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());
@@ -153,10 +141,6 @@ public class SourcesSetupController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
         }
         return REDIRECT;
-    }
-
-    private List<String> railKeys() {
-        return rails.allRailsInOrder(sources.all()).stream().map(SourcesSetupController::key).toList();
     }
 
     private static String key(RailDescriptor descriptor) {
