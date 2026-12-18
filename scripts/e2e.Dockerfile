@@ -4,6 +4,8 @@
 FROM gradle:jdk25
 ARG PLAYWRIGHT_VERSION
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# The node that Playwright bundles needs libatomic1, which gradle:jdk25 (Ubuntu 26.04) lacks. Playwright's
+# install --with-deps then runs apt-get update and apt-get install for the browsers itself; the RUN removes the lists.
 RUN set -eux; \
     test -n "$PLAYWRIGHT_VERSION"; \
     case "$(dpkg --print-architecture)" in \
@@ -20,6 +22,7 @@ RUN set -eux; \
     unzip -q bundle.jar "driver/$node_dir/node"; \
     chmod +x "driver/$node_dir/node"; \
     apt-get update; \
+    apt-get install -y --no-install-recommends libatomic1; \
     (cd driver/package && "../$node_dir/node" cli.js install --with-deps chromium firefox webkit); \
     chmod -R a+rX /ms-playwright; \
     cd /; rm -rf "$work" /var/lib/apt/lists/*
