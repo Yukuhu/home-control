@@ -165,8 +165,12 @@ class MacEndToEndTest {
         return JSON.readTree(Fixtures.read("mac/v1/" + name));
     }
 
-    /** Connects the fake Jellyfin as Setup's form does, with the address for devices; this sets the login password. */
+    /**
+     * Connects the fake Jellyfin as Setup's form does, with the address for devices; this sets the login password.
+     * What the fake Mac received before is dropped, so a row it is sent after this is one of this journey's.
+     */
     private void connectJellyfin(HttpClient browser, FakeJellyfinServer jellyfin) throws Exception {
+        MAC.forgetFeedAndAnswers();
         String connectForm = "serverUrl=" + encode(jellyfin.url().toString())
                 + "&deviceServerUrl=" + encode(ADDRESS_FOR_DEVICES) + "&mode=password&userName=andre"
                 + "&password=" + encode("user password") + "&loginPassword=" + encode(LOGIN_PASSWORD)
@@ -179,13 +183,12 @@ class MacEndToEndTest {
     }
 
     /**
-     * The Mac listed jellyfin.v1 and is told the server, by the address devices use. What the fake Mac received before
-     * is skipped, rows included: this journey's rows of Jellyfin come only once the dashboard asks for them, after
-     * this, so a row before it is left over from another journey.
+     * The Mac listed jellyfin.v1 and is told the server, by the address devices use. The rows of the newly connected
+     * Jellyfin may come before that, so {@code tileSent} notes on the way whether one carried the episode.
      */
-    private static void assertToldTheServer() throws InterruptedException {
+    private static void assertToldTheServer(AtomicBoolean tileSent) throws InterruptedException {
         assertThat(MAC.lastHelloFeatures()).contains("jellyfin.v1");
-        JsonNode server = MAC.nextFeedOrAnswer("jellyfin");
+        JsonNode server = nextOf("jellyfin", tileSent, EPISODE);
         assertThat(server).isNotNull();
         assertThat(server.path("serverUrl").asString()).isEqualTo(ADDRESS_FOR_DEVICES);
         assertThat(server.path("serverId").asString()).isEqualTo(FakeJellyfinServer.SERVER_ID);
@@ -214,12 +217,10 @@ class MacEndToEndTest {
     }
 
     /**
-     * Waits until the Mac was sent a row carrying the episode, as {@code tileSent} notes. The rows of a newly connected
-     * source are listed when the dashboard first asks for them, so it asks, as it does.
+     * Waits until the Mac was sent a row carrying the episode, as {@code tileSent} notes. Connecting Jellyfin sends its
+     * rows at once: no dashboard asks for them, and the rail cache's timer is off in tests.
      */
-    private void awaitTheTile(HttpClient browser, AtomicBoolean tileSent) throws Exception {
-        browser.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/rails/jellyfin/resume"))
-                .GET().build(), HttpResponse.BodyHandlers.ofString());
+    private static void awaitTheTile(AtomicBoolean tileSent) throws InterruptedException {
         while (!tileSent.get()) {
             JsonNode message = MAC.nextFeedOrAnswer();
             assertThat(message).as("the Mac was sent the tile's row").isNotNull();
@@ -387,7 +388,7 @@ class MacEndToEndTest {
                 connectJellyfin(browser, jellyfin);
 
                 // 1. The Mac listed jellyfin.v1 and is told the server, by the address devices use.
-                assertToldTheServer();
+                assertToldTheServer(tileSent);
 
                 // 2. The Mac's Quick Connect code is approved for Home Control's Jellyfin user.
                 MAC.pushRaw("{\"type\":\"jellyfinQuickConnect\",\"id\":3,\"code\":\"482913\"}");
@@ -404,7 +405,7 @@ class MacEndToEndTest {
                 // 4. The app's session is open at an address and under a name that are not the Mac's. The tile is one of
                 // the rows the Mac was sent; it is playable here and played through the session.
                 jellyfin.respondJson("GET", "/Sessions", 200, theAppsSession());
-                awaitTheTile(browser, tileSent);
+                awaitTheTile(tileSent);
                 MAC.pushRaw("{\"type\":\"preview\",\"id\":5,\"source\":\"jellyfin\",\"item\":\"" + EPISODE + "\"}");
                 assertPlayableThroughTheSession(nextOf("previewResult", tileSent, EPISODE), 5);
 
@@ -451,7 +452,7 @@ class MacEndToEndTest {
                 id = pairedId(post("/setup/prompt-pair", PAIR_FORM));
                 awaitStatus(id, DeviceStatus.CONNECTED);
                 connectJellyfin(browser, jellyfin);
-                assertToldTheServer();
+                assertToldTheServer(tileSent);
                 announceTheApp(id);
 
                 // 2. The Mac's home screen is in front with its display on, as Home Control mirrors it, so the play
@@ -460,7 +461,7 @@ class MacEndToEndTest {
                 String mac = id;
                 await().atMost(Duration.ofSeconds(10)).until(() -> devices.state(mac).powerOn()
                         && "home".equals(devices.state(mac).currentApp()));
-                awaitTheTile(browser, tileSent);
+                awaitTheTile(tileSent);
 
                 // 3. A preview is answered yes, with the session route, without asking Jellyfin for its sessions.
                 int sessionQuestions = jellyfin.requests("GET", "/Sessions").size();

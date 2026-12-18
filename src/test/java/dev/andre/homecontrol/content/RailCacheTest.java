@@ -530,4 +530,79 @@ class RailCacheTest {
             oneSourceCache.stop();
         }
     }
+
+    /**
+     * A cache whose readers, like the Mac's feed and the dashboard, read every rail when they hear that the rails
+     * changed; here they read at once, so a reader starts a newly listed rail before anything else can.
+     */
+    private RailCache cacheWithAReader() {
+        AtomicReference<RailCache> read = new AtomicReference<>();
+        RailCache reading = new RailCache(new ContentSources(List.of(source)), preferences, event -> {
+            events.add(event);
+            if (event instanceof RailsChangedEvent) {
+                read.get().snapshots();
+            }
+        }, clock, properties, executor);
+        read.set(reading);
+        return reading;
+    }
+
+    @Test
+    void anAccountChangeListsAndLoadsTheRailsOfferedNowWithoutAReader() {
+        source.available = false;
+        assertThat(cache.snapshots()).isEmpty();
+        source.available = true;
+
+        cache.accountChanged("stub");
+
+        assertThat(executor.queued).as("a load for each of the two rails, started by the change itself").hasSize(2);
+        executor.runAll();
+        assertThat(source.calls).hasValue(2);
+        assertThat(cache.peek()).extracting(RailSnapshot::key).containsExactly("stub/a", "stub/b");
+        assertThat(cache.peek()).allSatisfy(s -> assertThat(s.status()).isEqualTo(RailStatus.READY));
+    }
+
+    @Test
+    void aRailAReaderStartsOnHearingOfAnAccountChangeIsLoadedOnce() {
+        RailCache reading = cacheWithAReader();
+        try {
+            source.available = false;
+            assertThat(reading.snapshots()).isEmpty();
+            source.available = true;
+
+            reading.accountChanged("stub");
+            executor.runAll();
+            executor.runAll();
+
+            assertThat(source.calls).as("one load for each of the two rails").hasValue(2);
+            assertThat(reading.peek()).allSatisfy(s -> assertThat(s.status()).isEqualTo(RailStatus.READY));
+        } finally {
+            reading.stop();
+        }
+    }
+
+    @Test
+    void anAccountChangeDiscardsALoadFromBeforeItAndLoadsEachRailOnce() {
+        RailCache reading = cacheWithAReader();
+        try {
+            reading.snapshots();
+            executor.runAll();
+            reading.refresh("stub", "a");
+            assertThat(executor.queued).as("a load of the old account's rail").hasSize(1);
+
+            reading.accountChanged("stub");
+            executor.runAll();
+            executor.runAll();
+
+            // Loads 1 and 2 were the old account's rails, 3 the old account's refresh; 4 and 5 are the new rails.
+            assertThat(source.calls).hasValue(5);
+            assertThat(reading.snapshot("stub", "a").orElseThrow().items()).extracting(ContentItem::id)
+                    .containsExactly("i-4");
+            assertThat(events).filteredOn(RailUpdatedEvent.class::isInstance)
+                    .flatExtracting(e -> ((RailUpdatedEvent) e).snapshot().items())
+                    .extracting(ContentItem::id).doesNotContain("i-3");
+        } finally {
+            reading.stop();
+        }
+    }
 }

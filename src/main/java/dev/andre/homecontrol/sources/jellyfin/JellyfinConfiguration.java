@@ -38,10 +38,14 @@ public class JellyfinConfiguration {
         return new JellyfinSetupService(client, sources, secrets, login);
     }
 
-    /** Another account or server has other rails: the cached ones are dropped as soon as it changes. */
+    /**
+     * Another account or server has other rails: the cached ones are dropped as soon as it changes, and the ones
+     * Jellyfin offers now are listed and loaded at once, so a device that shows the rows gets them without waiting for
+     * the cache's next tick or a dashboard.
+     */
     @Bean
     public ApplicationRunner jellyfinChangeHook(JellyfinSetupService setup, RailCache rails) {
-        return args -> setup.onChanged(() -> rails.invalidateSource(JellyfinSettings.SOURCE_ID));
+        return args -> setup.onChanged(() -> rails.accountChanged(JellyfinSettings.SOURCE_ID));
     }
 
     @Bean
