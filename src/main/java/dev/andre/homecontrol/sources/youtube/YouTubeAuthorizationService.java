@@ -268,9 +268,8 @@ public class YouTubeAuthorizationService implements AutoCloseable {
                 case GoogleOAuthClient.TokenPoll.Expired _ -> {
                     return finish(State.EXPIRED, "The code expired before it was entered. Start again.");
                 }
-                case GoogleOAuthClient.TokenPoll.Failed(var error, var description) -> {
-                    return finish(State.FAILED, "Google refused the authorization (" + error
-                            + (description.isBlank() ? "" : ": " + description) + ")");
+                case GoogleOAuthClient.TokenPoll.Failed(var error) -> {
+                    return finish(State.FAILED, "Google refused the authorization (" + error + ")");
                 }
                 case GoogleOAuthClient.TokenPoll.Granted grant -> {
                     pending = null; // used up: no later tick polls it again
