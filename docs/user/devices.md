@@ -32,6 +32,15 @@ the same way, so Home Control decides this only after five refusals in a row tha
 a minute. A device at that address with another certificate than the paired one shows
 **UNPAIRED** at once.
 
+An Android TV whose address changed (a DHCP renewal, a new router) can be paired again at its
+new address. Home Control recognises it by the certificate it presented when it was first
+paired, so the pairing lands on the device you already have instead of adding a second one: it
+keeps its chip, its name and what belongs to it, such as its Cast entry and its Jellyfin link,
+and moves to the new address. A device that was reset presents a new certificate: paired again
+at the address it is registered at, it keeps its entry there, as before. Another TV paired later
+at the old address becomes a device of its own. A DHCP reservation for the TV in your router
+keeps its address from changing at all.
+
 Each device's current foreground package is shown on its chip in the device strip as
 connection context. Remote v2 does not expose a reliable way to derive a launchable deep link
 from that package — see [Opening links on a device](#opening-links-on-a-device) for how to start an app

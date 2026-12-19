@@ -164,7 +164,8 @@ for each paired Shield / Android TV. Preferences survive connecting Jellyfin aga
 server or as another user, and are independent of the session links below them; disconnecting
 Jellyfin removes both. Forgetting a device on **Setup** removes its player choice and its link,
 but only while the Jellyfin module is on: a device forgotten while it is switched off, or with
-v0.24.1 or earlier, keeps them, and a device paired again at the same address gets them back.
+v0.24.1 or earlier, keeps them, and a device paired again under the same id (for an Android TV,
+at the address it was first paired at) gets them back.
 
 With **VLC** selected, Home Control obtains an authenticated original stream from Jellyfin,
 wakes the device, and sends a `vlc://https://…` (or HTTP) link through Remote v2. Install VLC
@@ -406,9 +407,10 @@ or the Cast side of a merged device) cannot open app links, so for them Home Con
 **YouTube Cast**, a **best-effort** route through YouTube's unofficial "Lounge" remote-control
 interface (the one phones use to cast). It is **off by default for every device** — switch it on
 per device under **YouTube Cast (best effort)** on the setup page. Forgetting a device on **Setup**
-switches it off, so a device added again at the same address starts with it off. A device
-forgotten while the YouTube module is switched off, or with v0.24.1 or earlier, keeps it: once
-the device is added again, its switch shows on, and switching it off there removes it. Google
+switches it off, so a device added again under the same id (for an Android TV, paired again at
+the address it was first paired at) starts with it off. A device forgotten while the YouTube
+module is switched off, or with v0.24.1 or earlier, keeps it: once the device is added again
+under that id, its switch shows on, and switching it off there removes it. Google
 does not document this interface and can change or break it without notice; when it fails, the
 play sheet reports why and never retries automatically. It never replaces the app route: a device
 that can open the YouTube app always tries that first.
