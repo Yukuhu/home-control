@@ -95,7 +95,7 @@ class ThemeArchiveTest {
         files.put("assets/picture.png", bytes.toByteArray());
         ThemeCatalog catalog = new ThemeCatalog(new DataDirectory(data));
         var installed = catalog.install(zip(files), null);
-        String css = new String(catalog.asset(installed.stylesheet()).orElseThrow().bytes(), StandardCharsets.UTF_8);
+        String css = new String(read(catalog.asset(installed.stylesheet()).orElseThrow()), StandardCharsets.UTF_8);
         assertThat(css).contains("/themes/packages/custom/" + installed.revision() + "/assets/picture.png");
         assertThat(installed.assets()).hasSize(2);
         files.remove("theme.css");

@@ -1,22 +1,34 @@
 package dev.andre.homecontrol.themes;
 
-import java.util.Arrays;
-import java.util.Objects;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
-public record ThemeAsset(String contentType, byte[] bytes) {
-    public ThemeAsset { bytes = bytes.clone(); }
-    @Override public byte[] bytes() { return bytes.clone(); }
+/** A presentation asset the catalog serves: its type and length are known, its bytes are read when it is served. */
+public final class ThemeAsset {
+    private final String contentType;
+    private final byte[] bytes;
 
-    @Override public boolean equals(Object other) {
-        return other instanceof ThemeAsset(String otherType, byte[] otherBytes)
-                && Objects.equals(contentType, otherType) && Arrays.equals(bytes, otherBytes);
+    private ThemeAsset(String contentType, byte[] bytes) {
+        this.contentType = contentType;
+        this.bytes = bytes;
     }
 
-    @Override public int hashCode() {
-        return 31 * Objects.hashCode(contentType) + Arrays.hashCode(bytes);
+    /** Copies {@code bytes} once; nothing copies them again. */
+    static ThemeAsset inMemory(String contentType, byte[] bytes) {
+        return new ThemeAsset(contentType, bytes.clone());
+    }
+
+    public String contentType() { return contentType; }
+
+    public long length() { return bytes.length; }
+
+    /** A new stream over the whole asset, which the caller closes. */
+    public InputStream open() throws IOException {
+        return new ByteArrayInputStream(bytes);
     }
 
     @Override public String toString() {
-        return "ThemeAsset[contentType=" + contentType + ", bytes=" + bytes.length + "]";
+        return "ThemeAsset[contentType=" + contentType + ", length=" + length() + "]";
     }
 }
