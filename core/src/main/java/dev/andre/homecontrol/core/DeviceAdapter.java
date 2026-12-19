@@ -63,8 +63,10 @@ public interface DeviceAdapter {
     }
 
     /**
-     * Brings this adapter's settings of a registered device up to date at startup, for example by moving a credential
-     * out of the registry. Startup saves a changed result. Must be idempotent. Default: unchanged.
+     * Brings this adapter's settings of a registered device up to date at startup, for example by renaming a setting an
+     * older version wrote. Startup saves a changed result. Must be idempotent. Runs only while the adapter's module is
+     * on; a pairing key in the registry is moved whatever module is on, by {@link StoredPairingKeys}. Default:
+     * unchanged.
      */
     default Device migrate(Device device) {
         return device;

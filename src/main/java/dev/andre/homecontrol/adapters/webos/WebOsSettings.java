@@ -10,7 +10,8 @@ import java.util.Map;
 /**
  * The webOS adapter's settings under {@code adapters.webos} in devices.json. The client key is a device secret
  * named by {@code keyRef}, never in devices.json; before 2B it was stored there as {@code clientKey}, and
- * {@link WebOsAdapter#migrate} moves it. The key never goes into a log, an error message or a page.
+ * {@code PromptPairingKeys} moves it at startup, whatever modules are on. The key never goes into a log, an error
+ * message or a page.
  */
 public record WebOsSettings(String keyRef, String clientKey, String macAddress, boolean macAddressManual) {
 

@@ -11,7 +11,8 @@ import java.util.Map;
  * Under {@code adapters.tizen}: {@code paired=true} once the user allowed us (older firmware issues
  * no token, so the flag, not the token, says whether connecting is allowed), the reference naming the
  * token's device secret if the TV issued one, and the Wake-on-LAN MAC. Before 2B the token sat here as
- * {@code token}; {@link TizenAdapter#migrate} moves it. The token is a credential: never logged, never shown.
+ * {@code token}; {@code PromptPairingKeys} moves it at startup, whatever modules are on. The token is a credential:
+ * never logged, never shown.
  */
 public record TizenSettings(String keyRef, String token, boolean paired, String macAddress, boolean macAddressManual) {
 

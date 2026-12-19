@@ -95,7 +95,7 @@ Files under `/data` from an older version are upgraded in place on first start, 
 pairing and setting:
 
 - `devices.json` gains a format version, and LG and Samsung TVs' pairing keys move from it into
-  the encrypted `secrets.json`;
+  the encrypted `secrets.json`, also while their modules are switched off;
 - `sources.json` keeps each source's settings in its own shape;
 - a keystore protected by the old default password `shield`, or by `change-me` from an older
   `compose.yaml`, is re-protected under a generated one.
