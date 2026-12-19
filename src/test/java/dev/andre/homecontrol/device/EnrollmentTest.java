@@ -518,6 +518,61 @@ class EnrollmentTest {
         assertThat(wiring.registry().findById("tv")).isPresent();
         assertThat(wiring.connections().handles("tv")).containsValue(stub.handles.get("tv"));
         assertThat(stub.handles.get("tv").closed).isFalse();
+        assertThat(stub.finished).isEmpty();
+    }
+
+    @Test
+    void anAdapterFinishesForgettingOutsideTheLock() throws Exception {
+        CountDownLatch finishing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        StubAdapter speaker = new StubAdapter("bluetooth", DeviceKind.BLUETOOTH, false, false) {
+            @Override
+            public void afterForget(Device device) {
+                finishing.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+                super.afterForget(device);
+            }
+        };
+        StubAdapter tv = new StubAdapter("tv", DeviceKind.ANDROID_TV, false, false);
+        Wiring wiring = wire(HostAddresses::lookup, speaker, tv);
+        wiring.enrollment().adopt(device("jbl", "bluetooth", "AA:BB:CC:DD:EE:FF"));
+        Future<?> forgetting = background.submit(() -> wiring.enrollment().forget("jbl"));
+        assertThat(finishing.await(5, TimeUnit.SECONDS)).isTrue();
+
+        background.submit(() -> wiring.enrollment().adopt(device("tv", "tv", "10.0.0.5"))).get(5, TimeUnit.SECONDS);
+
+        assertThat(wiring.registry().findAll()).extracting(Device::id).containsExactly("tv");
+        assertThat(speaker.handles.get("jbl").closed).isTrue();
+        assertThat(published).contains(new DeviceForgottenEvent("jbl")).anySatisfy(event -> assertThat(event)
+                .isInstanceOfSatisfying(DeviceStateChangedEvent.class, changed -> assertThat(changed)
+                        .returns("jbl", DeviceStateChangedEvent::deviceId)
+                        .returns(DeviceStatus.DISCONNECTED, gone -> gone.state().status())));
+        assertThat(speaker.finished).isEmpty();
+        release.countDown();
+        forgetting.get(5, TimeUnit.SECONDS);
+        assertThat(speaker.finished).containsExactly("jbl");
+    }
+
+    @Test
+    void anAdapterThatFailsToFinishForgettingLeavesTheDeviceForgotten() {
+        StubAdapter speaker = new StubAdapter("bluetooth", DeviceKind.BLUETOOTH, false, false) {
+            @Override
+            public void afterForget(Device device) {
+                throw new IllegalStateException("bluetoothd did not answer");
+            }
+        };
+        Wiring wiring = wire(HostAddresses::lookup, speaker);
+        wiring.enrollment().adopt(device("jbl", "bluetooth", "AA:BB:CC:DD:EE:FF"));
+
+        wiring.enrollment().forget("jbl");
+
+        assertThat(wiring.registry().findAll()).isEmpty();
+        assertThat(wiring.connections().handles("jbl")).isEmpty();
+        assertThat(published).contains(new DeviceForgottenEvent("jbl"));
     }
 
     @Test

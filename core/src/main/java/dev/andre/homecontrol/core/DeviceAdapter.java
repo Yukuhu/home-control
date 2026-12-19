@@ -39,8 +39,20 @@ public interface DeviceAdapter {
         return ForegroundAppReporting.NONE;
     }
 
-    /** Removes credentials this adapter stored for the device. Default: nothing to remove. */
+    /**
+     * Removes credentials this adapter stored for the device. Runs under the registry lock, so local work only:
+     * anything that waits on the network or on another process belongs in {@link #afterForget}. Default: nothing to
+     * remove.
+     */
     default void forget(Device device) {
+    }
+
+    /**
+     * Work outside this process once the device is forgotten, such as unpairing a speaker on the host. It runs after
+     * the registry lock is released, the connection is closed and the screens are told, so it may wait. A failure is
+     * logged, and the device stays forgotten. Default: nothing to do.
+     */
+    default void afterForget(Device device) {
     }
 
     /**

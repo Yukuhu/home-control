@@ -37,7 +37,8 @@ import java.util.stream.Stream;
  *       lists and, for {@link #attach}, resolving hosts;</li>
  *   <li>under it, the decision and the registry writes, the adapters' local {@code forget}/{@code migrate}, and
  *       {@link DeviceConnections#begin}/{@link DeviceConnections#end}, so connects follow the registry's order;</li>
- *   <li>after it, closing handles, completing connects and publishing events.</li>
+ *   <li>after it, closing handles, completing connects, publishing events and, last, the adapters' work outside the
+ *       process for a forgotten device ({@link DeviceAdapter#afterForget}).</li>
  * </ol>
  */
 final class Enrollment implements DeviceEnrollment {
@@ -72,12 +73,17 @@ final class Enrollment implements DeviceEnrollment {
         });
     }
 
+    /** An adapter's work outside the process for a device it forgot under the lock. */
+    private record Unfinished(DeviceAdapter adapter, Device device) {
+    }
+
     /** What one operation does to the connections and the screens once the registry lock is released. */
     private final class AfterLock {
 
         private final List<DeviceConnections.Connecting> connects = new ArrayList<>();
         private final List<String> removed = new ArrayList<>();
         private final List<String> forgotten = new ArrayList<>();
+        private final List<Unfinished> unfinished = new ArrayList<>();
 
         void connect(Device device) {
             connects.add(connections.begin(device));
@@ -94,11 +100,30 @@ final class Enrollment implements DeviceEnrollment {
             forgotten.add(id);
         }
 
+        /** Lets {@code adapter} finish forgetting {@code device} once everything else is done. */
+        void finishForgetting(DeviceAdapter adapter, Device device) {
+            unfinished.add(new Unfinished(adapter, device));
+        }
+
         void run() {
             removed.forEach(connections::closeRetired);
             connects.forEach(connections::complete);
             removed.forEach(id -> events.publishEvent(new DeviceStateChangedEvent(id, DeviceState.initial())));
             forgotten.forEach(id -> events.publishEvent(new DeviceForgottenEvent(id)));
+            // Last: unpairing on the host may wait for another process, and the screens already show the device gone.
+            unfinished.forEach(Enrollment::finishForgetting);
+        }
+    }
+
+    /** In the forgetting caller's thread, before {@code forget} returns: a failure is logged, the device stays gone. */
+    private static void finishForgetting(Unfinished unfinished) {
+        DeviceAdapter adapter = unfinished.adapter();
+        try {
+            adapter.afterForget(unfinished.device());
+        } catch (RuntimeException e) {
+            log.warn("Could not finish forgetting {} through the {} adapter: {}", unfinished.device().name(),
+                    adapter.id(), e.toString());
+            log.debug("The {} adapter's failure to finish forgetting", adapter.id(), e);
         }
     }
 
@@ -203,6 +228,7 @@ final class Enrollment implements DeviceEnrollment {
                 DeviceAdapter adapter = adapters.get(adapterId);
                 if (adapter != null) {
                     adapter.forget(device);
+                    after.finishForgetting(adapter, device);
                 }
             });
             registry.delete(id);
