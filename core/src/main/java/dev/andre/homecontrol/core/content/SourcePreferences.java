@@ -20,8 +20,8 @@ import java.util.regex.Pattern;
  * {@link #readLeniently}, which leaves out what this release no longer accepts instead of refusing the whole object.
  *
  * <p>{@code locale}/{@code region} may be {@code null} here only while reading a stored document
- * that predates them; {@link dev.andre.homecontrol.content.SourcePreferencesService} fills the
- * property defaults in before anyone sees a {@code SourcePreferences} with a null locale/region.
+ * that predates them; the app's {@code SourcePreferencesService} fills the property defaults in
+ * before anyone sees a {@code SourcePreferences} with a null locale/region.
  * {@link #withLocale} always requires both to be non-null.
  */
 public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails, Set<String> disabledSources,
