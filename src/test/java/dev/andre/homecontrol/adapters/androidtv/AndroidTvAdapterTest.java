@@ -53,7 +53,7 @@ class AndroidTvAdapterTest {
     }
 
     private AndroidTvAdapter adapter(CertificateStore certificates) {
-        return new AndroidTvAdapter(certificates, properties(), new MdnsDiscovery(false));
+        return new AndroidTvAdapter(certificates, properties(), new MdnsDiscovery(false), event -> { });
     }
 
     @Test
@@ -121,7 +121,7 @@ class AndroidTvAdapterTest {
             // Retries a minute apart: only the announcement can bring the device back within the test.
             AndroidTvAdapter adapter = new AndroidTvAdapter(certificates,
                     new AndroidTvProperties(true, "shield", Duration.ofSeconds(10), Duration.ofMinutes(1),
-                            Duration.ofMinutes(1)), discovery);
+                            Duration.ofMinutes(1)), discovery, event -> { });
 
             try (DeviceHandle handle = adapter.connect(device, state -> { })) {
                 await().until(() -> handle.state().status() == DeviceStatus.CONNECTED);

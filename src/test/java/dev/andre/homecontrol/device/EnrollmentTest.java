@@ -8,6 +8,7 @@ import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceHandle;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceKind;
+import dev.andre.homecontrol.core.DeviceMovedEvent;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceStateChangedEvent;
 import dev.andre.homecontrol.core.DeviceStatus;
@@ -42,6 +43,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 class EnrollmentTest {
@@ -230,6 +232,105 @@ class EnrollmentTest {
         assertThat(landed).extracting(Device::name, Device::host, device -> device.adapters().keySet())
                 .containsExactly("Living Room", "10.0.0.30", Set.of("androidtv", "cast"));
         assertThat(androidtv.handles).containsOnlyKeys("shield");
+    }
+
+    /** The certificate {@link #shieldAt} was paired with, as a proof made with it names it. */
+    private static final Map<String, String> PROVED_WITH_AA = Map.of("certificateFingerprint", "AA");
+
+    private static Device shieldAt(String id, String host) {
+        return new Device(id, "Living Room", DeviceKind.ANDROID_TV, host,
+                Map.of("androidtv", Map.of("port", "6466", "certificateFingerprint", "AA"),
+                        "cast", Map.of("host", host, "port", "8009")), Instant.EPOCH);
+    }
+
+    @Test
+    void aDeviceItsAdapterProvedAtANewAddressIsMovedThereAndReconnected() {
+        StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, true);
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, androidtv, cast);
+        wiring.enrollment().adopt(shieldAt("shield", "10.0.0.20"));
+        StubAdapter.StubHandle before = androidtv.handles.get("shield");
+
+        wiring.enrollment().onMoved(new DeviceMovedEvent("shield", "androidtv", "10.0.0.20", "10.0.0.30",
+                Map.of("port", "6467"), PROVED_WITH_AA));
+
+        assertThat(wiring.registry().findAll()).singleElement()
+                .extracting(Device::name, Device::host, device -> device.adapterSettings("androidtv"),
+                        device -> device.adapterSettings("cast"))
+                .containsExactly("Living Room", "10.0.0.30", Map.of("port", "6467", "certificateFingerprint", "AA"),
+                        Map.of("host", "10.0.0.20", "port", "8009"));
+        assertThat(before.closed).isTrue();
+        assertThat(wiring.connections().handles("shield"))
+                .containsOnlyKeys("androidtv", "cast")
+                .containsEntry("androidtv", androidtv.handles.get("shield"))
+                .doesNotContainValue(before);
+    }
+
+    @Test
+    void aProofThatNoLongerFitsTheRegistryMovesNothing() {
+        StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, true);
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, androidtv, cast);
+        wiring.enrollment().adopt(shieldAt("shield", "10.0.0.30"));
+        wiring.enrollment().adopt(new Device("speaker", "Kitchen", DeviceKind.CAST, "10.0.0.40",
+                Map.of("cast", Map.of("host", "10.0.0.40", "port", "8009")), Instant.EPOCH));
+        List<Device> registered = wiring.registry().findAll();
+        StubAdapter.StubHandle connected = androidtv.handles.get("shield");
+
+        // Paired again or moved by an earlier proof while this one ran: no longer where it began.
+        wiring.enrollment().onMoved(new DeviceMovedEvent("shield", "androidtv", "10.0.0.20", "10.0.0.50",
+                Map.of("port", "6467"), PROVED_WITH_AA));
+        // Paired again in place while this one ran, with another device's certificate.
+        wiring.enrollment().onMoved(new DeviceMovedEvent("shield", "androidtv", "10.0.0.30", "10.0.0.50",
+                Map.of("port", "6467"), Map.of("certificateFingerprint", "BB")));
+        // Already where the proof says.
+        wiring.enrollment().onMoved(new DeviceMovedEvent("shield", "androidtv", "10.0.0.30", "10.0.0.30",
+                Map.of("port", "6467"), PROVED_WITH_AA));
+        // Forgotten meanwhile.
+        wiring.enrollment().onMoved(new DeviceMovedEvent("gone", "androidtv", "10.0.0.20", "10.0.0.50", Map.of(),
+                PROVED_WITH_AA));
+        // Without the connection that was proved.
+        wiring.enrollment().onMoved(new DeviceMovedEvent("speaker", "androidtv", "10.0.0.40", "10.0.0.50",
+                Map.of(), PROVED_WITH_AA));
+
+        assertThat(wiring.registry().findAll()).containsExactlyInAnyOrderElementsOf(registered);
+        assertThat(connected.closed).isFalse();
+        assertThat(androidtv.handles).containsOnlyKeys("shield").containsValue(connected);
+    }
+
+    @Test
+    void aDeviceRegisteredAtTheNewAddressDoesNotStopTheMove() {
+        // Two devices that swapped addresses: the proof says the one registered there is not there any more.
+        StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, true);
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, androidtv, cast);
+        wiring.enrollment().adopt(shieldAt("living", "10.0.0.20"));
+        wiring.enrollment().adopt(shieldAt("bedroom", "10.0.0.30"));
+
+        wiring.enrollment().onMoved(new DeviceMovedEvent("living", "androidtv", "10.0.0.20", "10.0.0.30",
+                Map.of("port", "6466"), PROVED_WITH_AA));
+
+        assertThat(wiring.registry().findAll()).extracting(Device::id, Device::host)
+                .containsExactlyInAnyOrder(tuple("living", "10.0.0.30"), tuple("bedroom", "10.0.0.30"));
+    }
+
+    @Test
+    void aProofAtTheAddressTheDevicesHostNameResolvesToMovesNothing() {
+        StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, true);
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        InetAddress shieldAddress = InetAddress.ofLiteral("10.0.0.20");
+        Wiring wiring = wire(
+                host -> host.equals("shield.lan") ? Optional.of(shieldAddress) : HostAddresses.lookup(host),
+                androidtv, cast);
+        Device named = shieldAt("shield", "shield.lan");
+        wiring.enrollment().adopt(named);
+        StubAdapter.StubHandle connected = androidtv.handles.get("shield");
+
+        wiring.enrollment().onMoved(new DeviceMovedEvent("shield", "androidtv", "shield.lan", "10.0.0.20",
+                Map.of("port", "6466"), PROVED_WITH_AA));
+
+        assertThat(wiring.registry().findAll()).containsExactly(named);
+        assertThat(connected.closed).isFalse();
     }
 
     @Test

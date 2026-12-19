@@ -4,6 +4,7 @@ import dev.andre.homecontrol.core.DeviceAdapter;
 import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceDiscoveredEvent;
 import dev.andre.homecontrol.core.DeviceEnrollment;
+import dev.andre.homecontrol.core.DeviceMovedEvent;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSettings;
@@ -87,6 +88,12 @@ public final class Devices implements AutoCloseable {
     @EventListener
     public void onDiscovered(DeviceDiscoveredEvent event) {
         enrollment.onDiscovered(event);
+    }
+
+    /** A device an adapter proved at a new address is moved there; see {@link Enrollment#onMoved}. */
+    @EventListener
+    public void onMoved(DeviceMovedEvent event) {
+        enrollment.onMoved(event);
     }
 
     /** Closes every connection, including one still being completed. */

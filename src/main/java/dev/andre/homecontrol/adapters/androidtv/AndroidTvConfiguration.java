@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.discovery.MdnsBrowser;
 import dev.andre.homecontrol.storage.DataDirectory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -34,8 +35,8 @@ public class AndroidTvConfiguration {
 
     @Bean
     public AndroidTvAdapter androidTvAdapter(CertificateStore certificates, AndroidTvProperties properties,
-                                             MdnsDiscovery discovery) {
-        return new AndroidTvAdapter(certificates, properties, discovery);
+                                             MdnsDiscovery discovery, ApplicationEventPublisher events) {
+        return new AndroidTvAdapter(certificates, properties, discovery, events);
     }
 
     @Bean
