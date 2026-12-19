@@ -48,6 +48,8 @@ class RailCacheTest {
         final AtomicInteger calls = new AtomicInteger();
         volatile RuntimeException failure;
         volatile boolean available = true;
+        /** Offers a third rail, c, as a choice the household made would. */
+        volatile boolean offersC;
         /** Runs once, while the next load is under way. */
         final AtomicReference<Runnable> duringLoad = new AtomicReference<>();
         final Clock clock;
@@ -56,7 +58,15 @@ class RailCacheTest {
         @Override public String displayName() { return "Stub"; }
         @Override public boolean available() { return available; }
         @Override public List<RailDescriptor> rails() {
-            return available ? List.of(new RailDescriptor("stub", "a", "Rail A"), new RailDescriptor("stub", "b", "Rail B")) : List.of();
+            if (!available) {
+                return List.of();
+            }
+            List<RailDescriptor> offered = new ArrayList<>(
+                    List.of(new RailDescriptor("stub", "a", "Rail A"), new RailDescriptor("stub", "b", "Rail B")));
+            if (offersC) {
+                offered.add(new RailDescriptor("stub", "c", "Rail C"));
+            }
+            return offered;
         }
         @Override public Rail rail(String railId) {
             calls.incrementAndGet();
@@ -650,5 +660,22 @@ class RailCacheTest {
         assertThat(cache.snapshot("stub", "a").orElseThrow().items()).extracting(ContentItem::id)
                 .containsExactly("i-3");
         assertThat(executor.queued).isEmpty();
+    }
+
+    @Test
+    void aChangedOfferingListsAndLoadsTheNewRailAtOnceAndLeavesTheOthers() {
+        cache.snapshots();
+        executor.runAll();
+        List<RailSnapshot> before = cache.peek();
+        source.offersC = true;
+
+        cache.offeringChanged("stub");
+
+        assertThat(executor.queued).as("a load of the new rail alone").hasSize(1);
+        executor.runAll();
+        assertThat(source.calls).hasValue(3);
+        assertThat(cache.peek()).as("a and b as they were").startsWith(before.toArray(RailSnapshot[]::new))
+                .extracting(RailSnapshot::key).containsExactly("stub/a", "stub/b", "stub/c");
+        assertThat(cache.snapshot("stub", "c").orElseThrow().status()).isEqualTo(RailStatus.READY);
     }
 }

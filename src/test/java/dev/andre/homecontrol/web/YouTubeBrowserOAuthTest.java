@@ -151,7 +151,7 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         get(browser, callback(start(), Map.of("code", "same-account-code")));
         assertThat(setup.settings().playlists()).containsEntry("PLold", "Keep my playlist");
         assertThat(setup.settings().watchLater()).isTrue();
-        rails.snapshots();
+        // The rails the restored choices add are listed by the sign-in itself, without a dashboard read.
         List<RailSnapshot> before = youTubeRails();
         assertThat(before).extracting(RailSnapshot::railId).contains("subscriptions", "watch-later");
         long newestBefore = before.stream().mapToLong(RailSnapshot::version).max().orElseThrow();

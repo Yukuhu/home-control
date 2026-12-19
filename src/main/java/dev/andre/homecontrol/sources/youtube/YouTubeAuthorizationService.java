@@ -16,7 +16,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Base64;
+import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -25,9 +27,9 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * One pending authorization at a time; device codes and browser PKCE verifiers stay in memory. The monitor guards that
- * state alone: calls to Google and the connect hook run outside it, so {@link #status()}, which every setup render
- * asks, never waits for them. A grant is kept only while no start, sign-in or cancel came after the request it
- * answers ({@code generation}).
+ * state alone: calls to Google and the hooks run outside it, so {@link #status()}, which every setup render asks,
+ * never waits for them. A grant is kept only while no start, sign-in or cancel came after the request it answers
+ * ({@code generation}).
  */
 public class YouTubeAuthorizationService implements AutoCloseable {
 
@@ -46,12 +48,18 @@ public class YouTubeAuthorizationService implements AutoCloseable {
         }
     }
 
+    /** A choice of rails the household saves on Setup, which signing in to the same channel again brings back. */
+    enum Choice { WATCH_LATER, PLAYLISTS }
+
     private final GoogleOAuthClient oauth;
     private final SecretStore secrets;
     private final GoogleTokens tokens;
     private final JsonFileSourceSettings settings;
     private final Clock clock;
     private final List<Runnable> connectedListeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> restoredListeners = new CopyOnWriteArrayList<>();
+    /** How often Setup saved each {@link Choice}; read and counted only under the settings' lock. */
+    private final Map<Choice, Long> choices = new EnumMap<>(Choice.class);
     private final ScheduledExecutorService scheduler;
 
     private GoogleOAuthClient.DeviceCode pending;
@@ -80,6 +88,25 @@ public class YouTubeAuthorizationService implements AutoCloseable {
 
     public void onConnected(Runnable listener) {
         connectedListeners.add(listener);
+    }
+
+    /**
+     * Runs {@code listener} after a grant brought back Watch Later or playlist choices: signing in to the channel
+     * signed in before. Those choices are saved after the connect hooks, which list the account's rails at once.
+     */
+    public void onChoicesRestored(Runnable listener) {
+        restoredListeners.add(listener);
+    }
+
+    /**
+     * Setup saved {@code choice}: a grant whose channel lookup runs keeps it rather than bring back the earlier one.
+     * Called with the settings' lock held since before the choice was written, so that a grant sees the choice and
+     * this count together or neither of them.
+     */
+    void chosen(Choice choice) {
+        synchronized (settings) {
+            choices.merge(choice, 1L, Long::sum);
+        }
     }
 
     public Status start() {
@@ -283,15 +310,16 @@ public class YouTubeAuthorizationService implements AutoCloseable {
     }
 
     /**
-     * Keeps the grant unless {@code expected} is no longer the current generation. The hook runs outside the monitor;
-     * the status says CONNECTED only after it, so the page that reloads on that shows the channel. Each read and write
-     * of the settings holds their lock, as {@link YouTubeSetupService#update} does, so YouTube Cast switches and the
-     * Lounge remote id saved meanwhile, such as a forgotten device's switch, are kept. Watch Later and playlists chosen
-     * during the channel lookup are not: when Google names the channel signed in before, its earlier choices replace
-     * them.
+     * Keeps the grant unless {@code expected} is no longer the current generation. The hooks run outside the monitor;
+     * the status says CONNECTED only after the connect hooks, so the page that reloads on that shows the channel. Each
+     * read and write of the settings holds their lock, as {@link YouTubeSetupService#update} does, so YouTube Cast
+     * switches and the Lounge remote id saved meanwhile, such as a forgotten device's switch, are kept. When Google
+     * names the channel signed in before, its Watch Later and playlist choices come back, each unless Setup saved one
+     * of its kind during the channel lookup ({@link #chosen}), and the restore hooks run.
      */
     private void storeGrant(long expected, GoogleOAuthClient.AccessToken accessToken, String refreshToken) {
         YouTubeSettings previous;
+        Map<Choice, Long> chosenBefore;
         synchronized (this) {
             if (generation != expected) {
                 return; // cancelled, restarted or disconnected while Google answered: the grant is not kept
@@ -302,6 +330,7 @@ public class YouTubeAuthorizationService implements AutoCloseable {
                 tokens.prime(accessToken);
                 synchronized (settings) {
                     previous = YouTubeSettings.read(settings);
+                    chosenBefore = Map.copyOf(choices);
                     settings.put(YouTubeSettings.SOURCE_ID,
                             previous.withoutAccount().withConnection(clock.instant(), null, null));
                 }
@@ -311,9 +340,10 @@ public class YouTubeAuthorizationService implements AutoCloseable {
                 return;
             }
         }
-        notifyConnected();
+        tell(connectedListeners, "post-connect");
         // Restore rail choices only after Google confirms this is still the same channel.
         // Failed channel lookups leave an empty library instead of showing another account's data.
+        boolean restored = false;
         synchronized (this) {
             if (generation != expected) {
                 return;
@@ -321,20 +351,37 @@ public class YouTubeAuthorizationService implements AutoCloseable {
             synchronized (settings) {
                 YouTubeSettings resolved = YouTubeSettings.read(settings);
                 if (previous.channelId() != null && previous.channelId().equals(resolved.channelId())) {
-                    settings.put(YouTubeSettings.SOURCE_ID,
-                            resolved.withPlaylists(previous.playlists()).withWatchLater(previous.watchLater()));
+                    YouTubeSettings restoring = resolved;
+                    if (notChosenSince(chosenBefore, Choice.WATCH_LATER)) {
+                        restoring = restoring.withWatchLater(previous.watchLater());
+                    }
+                    if (notChosenSince(chosenBefore, Choice.PLAYLISTS)) {
+                        restoring = restoring.withPlaylists(previous.playlists());
+                    }
+                    if (!restoring.equals(resolved)) {
+                        settings.put(YouTubeSettings.SOURCE_ID, restoring);
+                        restored = true;
+                    }
                 }
             }
             finish(State.CONNECTED, "YouTube connected");
         }
+        if (restored) {
+            tell(restoredListeners, "post-restore");
+        }
     }
 
-    private void notifyConnected() {
-        for (Runnable listener : connectedListeners) {
+    /** Whether Setup saved no {@code choice} since {@code before}; under the settings' lock. */
+    private boolean notChosenSince(Map<Choice, Long> before, Choice choice) {
+        return Objects.equals(choices.get(choice), before.get(choice));
+    }
+
+    private static void tell(List<Runnable> listeners, String step) {
+        for (Runnable listener : listeners) {
             try {
                 listener.run();
             } catch (RuntimeException e) {
-                log.warn("YouTube post-connect step failed: {}", e.getMessage());
+                log.warn("YouTube {} step failed: {}", step, e.getMessage());
             }
         }
     }
