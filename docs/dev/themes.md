@@ -207,10 +207,11 @@ For application maintainers: stored source digests are independent of public CSS
 stored revision in turn and compiles it again. It keeps the compiled CSS and an index of the presentation files in
 memory, and serves images and fonts from their stored files under `/data/themes`. One whose file cannot be read as it
 was checked (it is gone, became a link, changed its length or fails to read) is not found, and the log names the
-file. Public revisions include source bytes, token schema/defaults and the compiler fingerprint in
-`ThemeArchive.revision`. Bump that fingerprint whenever compiler changes can alter emitted CSS; keep the source
-digest contract stable. Changes that break public hooks or token meanings require explicit theme API compatibility
-handling.
+file. An update counts the revision it stops retaining as freed, and startup removes unfinished installs and the
+revisions a readable catalog no longer names. Public revisions include source bytes, token schema/defaults and the
+compiler fingerprint in `ThemeArchive.revision`. Bump that fingerprint whenever compiler changes can alter emitted
+CSS; keep the source digest contract stable. Changes that break public hooks or token meanings require explicit theme
+API compatibility handling.
 
 ## Version 1 CSS vocabulary
 
