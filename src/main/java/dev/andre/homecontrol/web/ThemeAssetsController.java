@@ -3,6 +3,7 @@ package dev.andre.homecontrol.web;
 import dev.andre.homecontrol.config.Json;
 import dev.andre.homecontrol.themes.ThemeCatalog;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -38,12 +39,12 @@ public class ThemeAssetsController {
 
     @GetMapping("/themes/packages/**")
     @ResponseBody
-    public ResponseEntity<byte[]> asset(HttpServletRequest request) {
+    public ResponseEntity<Resource> asset(HttpServletRequest request) {
         String rawPath = request.getRequestURI().substring(request.getContextPath().length());
         return themes.asset(rawPath)
                 .map(asset -> ResponseEntity.ok().contentType(MediaType.parseMediaType(asset.contentType()))
                         .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
-                        .body(asset.bytes()))
+                        .<Resource>body(new ThemeAssetResource(asset)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 

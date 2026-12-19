@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static dev.andre.homecontrol.themes.ThemeTestPackages.read;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -91,11 +92,25 @@ class StaticAssetsTest extends FullAppTest {
                 var asset = themes.asset(path).orElseThrow();
                 mockMvc.perform(get(path)).andExpect(status().isOk())
                         .andExpect(content().contentTypeCompatibleWith(asset.contentType()))
-                        .andExpect(content().bytes(asset.bytes()))
+                        .andExpect(content().bytes(read(asset)))
+                        .andExpect(header().longValue("Content-Length", asset.length()))
+                        .andExpect(header().string("Accept-Ranges", "bytes"))
                         .andExpect(header().string("Cache-Control", allOf(
                                 containsString("public"), containsString("max-age=31536000"), containsString("immutable"))));
             }
         }
+    }
+
+    @Test
+    void aThemeAssetIsServedInRanges() throws Exception {
+        // A browser may ask for part of a font; an asset whose length is unknown could not answer that.
+        String font = themes.require("cyberpunk").assets().stream()
+                .filter(path -> path.endsWith("/assets/rajdhani-500.woff2")).findFirst().orElseThrow();
+        long length = themes.asset(font).orElseThrow().length();
+        mockMvc.perform(get(font).header("Range", "bytes=0-3"))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string("Content-Range", "bytes 0-3/" + length))
+                .andExpect(content().string("wOF2"));
     }
 
     @Test
