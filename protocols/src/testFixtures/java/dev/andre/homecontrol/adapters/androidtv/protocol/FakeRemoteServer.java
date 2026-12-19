@@ -16,6 +16,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.util.AbstractMap;
 import java.util.List;
@@ -35,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class FakeRemoteServer implements AutoCloseable {
 
-    private final ClientCertificate identity = ClientCertificate.generate("fake-shield");
+    private final ClientCertificate identity;
     private final SSLServerSocket serverSocket;
     private final CountDownLatch handshakeComplete = new CountDownLatch(1);
 
@@ -96,10 +97,21 @@ public class FakeRemoteServer implements AutoCloseable {
     private volatile ConnectionGate activeGate;
 
     public FakeRemoteServer() throws Exception {
+        this(ClientCertificate.generate("fake-shield"), null);
+    }
+
+    /**
+     * A device that presents {@code identity}, listening at {@code address} alone (a loopback address such as
+     * 127.0.0.2), or at every address when it is null: two fakes with the same identity are one device at two
+     * addresses.
+     */
+    public FakeRemoteServer(ClientCertificate identity, String address) throws Exception {
+        this.identity = identity;
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(TlsSockets.keyManagers(identity),
                 new TrustManager[]{TlsSockets.PAIRING_TRUST}, new SecureRandom());
-        serverSocket = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0);
+        serverSocket = (SSLServerSocket) context.getServerSocketFactory()
+                .createServerSocket(0, 50, address == null ? null : InetAddress.getByName(address));
         serverSocket.setWantClientAuth(true);
         Thread.ofVirtual().name("fake-remote-server").start(this::serve);
     }

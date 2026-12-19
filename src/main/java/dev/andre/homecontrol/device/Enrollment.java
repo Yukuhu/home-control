@@ -37,7 +37,8 @@ import java.util.stream.Stream;
  *   <li>before the {@link RegistryLock}, whatever may wait on the network or on other code: the adapters' discovered
  *       lists and, for {@link #attach}, resolving hosts;</li>
  *   <li>under it, the decision and the registry writes, the adapters' local {@code forget}/{@code migrate}, the
- *       pairing keys' ({@link StoredPairingKeys}, whatever module is on), and
+ *       pairing keys' ({@link StoredPairingKeys}, whatever module is on), what a pairing stores under the id it
+ *       lands on ({@link #adoptPaired}), and
  *       {@link DeviceConnections#begin}/{@link DeviceConnections#end}, so connects follow the registry's order;</li>
  *   <li>after it, closing handles, completing connects, publishing events and, last, the adapters' work outside the
  *       process for a forgotten device ({@link DeviceAdapter#afterForget}).</li>
@@ -223,6 +224,22 @@ final class Enrollment implements DeviceEnrollment {
             adoptLocked(device, visible, after);
         }
         after.run();
+    }
+
+    /**
+     * Registers the device {@code pairing} makes from the registered devices under the registry lock, then as
+     * {@link #adopt}: what the pairing stores under the id it picks, it stores under the lock as well.
+     */
+    @Override
+    public Device adoptPaired(Function<List<Device>, Device> pairing) {
+        List<DiscoveredDevice> visible = discovered();
+        AfterLock after = new AfterLock();
+        Device adopted;
+        synchronized (lock) {
+            adopted = adoptLocked(pairing.apply(registry.findAll()), visible, after);
+        }
+        after.run();
+        return adopted;
     }
 
     /** Under the registry lock; returns the device as saved. */

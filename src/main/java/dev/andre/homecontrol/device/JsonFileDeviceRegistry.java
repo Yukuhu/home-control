@@ -197,9 +197,11 @@ public class JsonFileDeviceRegistry implements DeviceRegistry {
     }
 
     /**
-     * The most recently paired device, by {@link Device#lastSeen}, not file order.
-     * A re-pair at a changed address gets a new id (spec §6) and so a new entry
-     * alongside the stale one; the freshly paired device must win.
+     * The most recently paired device, by {@link Device#lastSeen}, not file order. A device paired
+     * again at a changed address can get a new id from that address (spec §6), and so a new entry
+     * alongside the stale one: one paired at a prompt (webOS, Tizen, the Mac), or an Android TV with
+     * a new certificate. The freshly paired device must win. An Android TV with the certificate a
+     * registered one has keeps that entry and its id wherever it is paired again.
      */
     @Override
     public Optional<Device> first() {

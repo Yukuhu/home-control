@@ -3,6 +3,7 @@ package dev.andre.homecontrol.adapters.androidtv;
 import dev.andre.homecontrol.config.ConditionalOnModule;
 import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.core.DeviceEnrollment;
+import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.discovery.MdnsBrowser;
 import dev.andre.homecontrol.storage.DataDirectory;
@@ -39,7 +40,7 @@ public class AndroidTvConfiguration {
 
     @Bean
     public PairingService pairingService(CertificateStore certificates, DeviceEnrollment enrollment,
-                                         DataDirectory data) {
-        return new PairingService(certificates, enrollment, data);
+                                         DeviceQueries devices, DataDirectory data) {
+        return new PairingService(certificates, enrollment, devices, data);
     }
 }
