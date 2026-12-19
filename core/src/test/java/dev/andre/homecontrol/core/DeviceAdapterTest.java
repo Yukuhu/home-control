@@ -57,6 +57,7 @@ class DeviceAdapterTest {
     @Test
     void anAdapterWithoutStoredStateForgetsValidatesAndMigratesNothing() {
         assertThatCode(() -> minimal.forget(device)).doesNotThrowAnyException();
+        assertThatCode(() -> minimal.afterForget(device)).doesNotThrowAnyException();
         assertThatCode(() -> minimal.validate(device)).doesNotThrowAnyException();
         assertThat(minimal.migrate(device)).isSameAs(device);
     }

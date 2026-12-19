@@ -36,6 +36,8 @@ class StubAdapter implements DeviceAdapter, AdapterDiscovery {
 
     final List<DiscoveredDevice> visible = new CopyOnWriteArrayList<>();
     final List<String> forgotten = new CopyOnWriteArrayList<>();
+    /** The devices whose forgetting {@link #afterForget} finished, by id. */
+    final List<String> finished = new CopyOnWriteArrayList<>();
     /** Latest handle per device id. */
     final Map<String, StubHandle> handles = new ConcurrentHashMap<>();
 
@@ -82,6 +84,11 @@ class StubAdapter implements DeviceAdapter, AdapterDiscovery {
     @Override
     public void forget(Device device) {
         forgotten.add(device.id());
+    }
+
+    @Override
+    public void afterForget(Device device) {
+        finished.add(device.id());
     }
 
     @Override
