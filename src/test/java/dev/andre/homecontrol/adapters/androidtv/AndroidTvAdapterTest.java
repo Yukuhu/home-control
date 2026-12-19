@@ -113,6 +113,17 @@ class AndroidTvAdapterTest {
 
     @Test
     void aDeviceThatAnnouncesItselfIsReconnectedAtOnce() throws Exception {
+        assertReconnectedAtOnceWhenAnnouncedAt(List.of(InetAddress.ofLiteral("127.0.0.1")));
+    }
+
+    /** The device is matched by the address it was added with, the IPv4 one, wherever the service lists it. */
+    @Test
+    void anAnnouncementThatListsIpv6FirstStillReconnects() throws Exception {
+        assertReconnectedAtOnceWhenAnnouncedAt(
+                List.of(InetAddress.ofLiteral("fe80::1"), InetAddress.ofLiteral("127.0.0.1")));
+    }
+
+    private void assertReconnectedAtOnceWhenAnnouncedAt(List<InetAddress> announced) throws Exception {
         try (FakeRemoteServer remote = new FakeRemoteServer()) {
             CertificateStore certificates = new CertificateStore(dir.resolve(DataDirectory.KEYSTORE), "shield".toCharArray());
             certificates.save("shield", TestCredentials.clientCertificate());
@@ -128,8 +139,8 @@ class AndroidTvAdapterTest {
                 remote.hangUp();
                 await().until(() -> handle.state().status() == DeviceStatus.DISCONNECTED);
 
-                discovery.resolved(new MdnsBrowser.MdnsService(MdnsDiscovery.SERVICE_TYPE, "SHIELD",
-                        List.of(InetAddress.getByName("127.0.0.1")), remote.port(), Map.of()));
+                discovery.resolved(new MdnsBrowser.MdnsService(MdnsDiscovery.SERVICE_TYPE, "SHIELD", announced,
+                        remote.port(), Map.of()));
 
                 await().atMost(Duration.ofSeconds(10)).until(() -> handle.state().status() == DeviceStatus.CONNECTED);
             }

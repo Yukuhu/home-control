@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.adapters.androidtv;
 
 import dev.andre.homecontrol.core.DiscoveredDevice;
+import dev.andre.homecontrol.discovery.MdnsBrowser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -12,6 +13,8 @@ import java.io.IOException;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -19,23 +22,36 @@ import static org.awaitility.Awaitility.await;
 class MdnsDiscoveryTest {
 
     @Test
-    void mapsAResolvedServiceToADevice() throws Exception {
-        InetAddress address = InetAddress.getByName("192.168.1.50");
+    void mapsAResolvedServiceToADevice() {
+        assertThat(MdnsDiscovery.toDevice(service("Living Room Shield", List.of(InetAddress.ofLiteral("192.168.1.50")),
+                6466))).contains(new DiscoveredDevice("androidtv", "Living Room Shield", "192.168.1.50", 6466));
+    }
 
-        assertThat(MdnsDiscovery.toDevice("Living Room Shield", new InetAddress[]{address}, 6466))
-                .contains(new DiscoveredDevice("androidtv", "Living Room Shield", "192.168.1.50", 6466));
+    /** jmDNS lists IPv4 first, but MdnsService promises no order, and a link-local IPv6 address cannot be reached. */
+    @Test
+    void prefersAnIpv4AddressWhenTheIpv6OneComesFirst() {
+        try (MdnsDiscovery discovery = new MdnsDiscovery(false)) {
+            discovery.resolved(service("Living Room Shield",
+                    List.of(InetAddress.ofLiteral("fe80::1"), InetAddress.ofLiteral("192.168.1.50")), 6466));
+
+            assertThat(discovery.devices())
+                    .containsExactly(new DiscoveredDevice("androidtv", "Living Room Shield", "192.168.1.50", 6466));
+        }
     }
 
     @Test
     void ignoresAServiceWithNoAddress() {
-        assertThat(MdnsDiscovery.toDevice("Ghost", new InetAddress[0], 6466)).isEmpty();
+        assertThat(MdnsDiscovery.toDevice(service("Ghost", List.of(), 6466))).isEmpty();
     }
 
     @Test
-    void ignoresAServiceWithNoPort() throws Exception {
-        InetAddress address = InetAddress.getByName("192.168.1.50");
+    void ignoresAServiceWithNoPort() {
+        assertThat(MdnsDiscovery.toDevice(service("Portless", List.of(InetAddress.ofLiteral("192.168.1.50")), 0)))
+                .isEmpty();
+    }
 
-        assertThat(MdnsDiscovery.toDevice("Portless", new InetAddress[]{address}, 0)).isEmpty();
+    private static MdnsBrowser.MdnsService service(String name, List<InetAddress> addresses, int port) {
+        return new MdnsBrowser.MdnsService(MdnsDiscovery.SERVICE_TYPE, name, addresses, port, Map.of());
     }
 
     @Test

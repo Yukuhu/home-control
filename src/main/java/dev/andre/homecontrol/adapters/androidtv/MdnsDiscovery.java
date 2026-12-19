@@ -5,7 +5,6 @@ import dev.andre.homecontrol.discovery.MdnsBrowser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.net.InetAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,19 +75,23 @@ public class MdnsDiscovery implements AutoCloseable {
     }
 
     void resolved(MdnsBrowser.MdnsService service) {
-        toDevice(service.name(), service.addresses().toArray(InetAddress[]::new), service.port()).ifPresent(device -> {
+        toDevice(service).ifPresent(device -> {
             found.put(service.name(), device);
             log.info("Discovered {} at {}:{}", device.name(), device.host(), device.port());
             announcements.forEach(listener -> listener.accept(device));
         });
     }
 
-    /** Pure mapping so it can be tested without multicast. */
-    static Optional<DiscoveredDevice> toDevice(String name, InetAddress[] addresses, int port) {
-        if (addresses == null || addresses.length == 0 || port <= 0) {
+    /**
+     * Pure mapping so it can be tested without multicast. {@link MdnsBrowser.MdnsService#host()} puts IPv4 first, the
+     * address a device is added and matched with, where a link-local IPv6 one would need a scope.
+     */
+    static Optional<DiscoveredDevice> toDevice(MdnsBrowser.MdnsService service) {
+        if (service.port() <= 0) {
             return Optional.empty();
         }
-        return Optional.of(new DiscoveredDevice(AndroidTvSettings.ADAPTER_ID, name, addresses[0].getHostAddress(), port));
+        return service.host().map(host ->
+                new DiscoveredDevice(AndroidTvSettings.ADAPTER_ID, service.name(), host, service.port()));
     }
 
     @Override
