@@ -18,6 +18,10 @@ final class ThemeAssetResource extends AbstractResource {
         this.asset = asset;
     }
 
+    /**
+     * Throws {@link ThemeAsset.Unreadable} if a stored asset's file cannot be opened, and its stream does if the file
+     * fails to read, so that a failure of the file is not taken for one of the response.
+     */
     @Override
     public InputStream getInputStream() throws IOException {
         return asset.open();
