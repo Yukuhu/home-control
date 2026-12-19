@@ -4,9 +4,12 @@ import dev.andre.homecontrol.config.Json;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.storage.VersionedJsonFile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -14,14 +17,17 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Validates immutable revisions before atomically publishing a versioned catalog snapshot.
@@ -33,8 +39,17 @@ import java.util.Set;
  * <p>The catalog keeps descriptors, compiled CSS and an index of each revision's presentation files in memory. An
  * imported revision's images and fonts are read from its stored source when they are served, and an export reads that
  * source and checks it against its digest.
+ *
+ * <p>A failure the catalog carries on past (a theme it excludes, a revision it cannot remove, a catalog it cannot
+ * write) is logged at WARN with its cause on one line, and with its stack at DEBUG. An upload it refuses is not: the
+ * person who uploaded it sees why.
  */
 public final class ThemeCatalog {
+    private static final Logger log = LoggerFactory.getLogger(ThemeCatalog.class);
+    /** Control, format and line-separator characters, which would start a new line in the log. */
+    private static final Pattern NOT_ONE_LINE = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+    /** The longest cause a log line quotes: a package's text reaches a cause's message. */
+    private static final int MAX_CAUSE_CHARS = 500;
     private static final int MAX_IMPORTS = 32;
     private static final long MAX_STORAGE = 256L * 1024 * 1024;
     private static final String THEMES = "themes";
@@ -179,6 +194,7 @@ public final class ThemeCatalog {
             if (replaced != null) unused.add(new Unused(id, replaced));
             return stored.descriptor();
         } catch (IOException | StorageException e) {
+            warn("Could not save theme " + id, e);
             if (published) reclaim(id, candidate.sourceRevision());
             throw new ThemeException(507, "Could not save the theme. The previous catalog is unchanged; check available storage and permissions.", e);
         }
@@ -208,8 +224,12 @@ public final class ThemeCatalog {
         if (old == null) throw new ThemeException(404, NOT_FOUND);
         Map<String, Revision> next = new LinkedHashMap<>(entries);
         next.remove(id);
-        try { registry.write(Map.copyOf(next)); }
-        catch (StorageException e) { throw new ThemeException(507, "Could not remove the theme; the catalog is unchanged.", e); }
+        try {
+            registry.write(Map.copyOf(next));
+        } catch (StorageException e) {
+            warn("Could not remove theme " + id + " from the catalog", e);
+            throw new ThemeException(507, "Could not remove the theme; the catalog is unchanged.", e);
+        }
         entries = Map.copyOf(next);
         installed.remove(id);
         retained.remove(id);
@@ -259,7 +279,8 @@ public final class ThemeCatalog {
         try {
             if (Files.isSymbolicLink(directory) || Files.isSymbolicLink(registry.file())) throw new StorageException("Theme catalog cannot be a symbolic link.");
             entries = registry.read();
-        } catch (StorageException _) {
+        } catch (StorageException e) {
+            warn("Could not read the theme catalog " + registry.file(), e);
             damagedRegistry = true;
             problems.add("The theme catalog is unreadable or incompatible. It has been preserved; restore or repair /data/themes/catalog.json before changing themes.");
             return;
@@ -270,14 +291,20 @@ public final class ThemeCatalog {
                 StoredTheme theme = readRevision(id, revision.current()).storedIn(sourcePath(id, revision.current()));
                 installed.put(id, theme);
                 publicAssets.putAll(theme.presentation());
-            } catch (RuntimeException | IOException _) { problems.add("Imported theme '" + id + "' is damaged or incompatible and has been excluded."); }
+            } catch (RuntimeException | IOException e) {
+                warn("Imported theme " + id + " is excluded", e);
+                problems.add("Imported theme '" + id + "' is damaged or incompatible and has been excluded.");
+            }
             if (revision.previous() != null) {
                 try {
                     StoredTheme previous = readRevision(id, revision.previous()).storedIn(sourcePath(id, revision.previous()));
                     retained.put(id, previous);
                     publicAssets.putAll(previous.presentation());
                 }
-                catch (RuntimeException | IOException _) { problems.add("A retained revision of theme '" + id + "' is unavailable."); }
+                catch (RuntimeException | IOException e) {
+                    warn("Revision " + revision.previous() + " of theme " + id + " is unavailable", e);
+                    problems.add("A retained revision of theme '" + id + "' is unavailable.");
+                }
             }
         });
     }
@@ -291,38 +318,51 @@ public final class ThemeCatalog {
     private void sweep() {
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return;
         boolean catalogRead = !damagedRegistry && Files.isRegularFile(registry.file(), LinkOption.NOFOLLOW_LINKS);
+        int removed = 0;
         for (Path file : contents(directory)) {
             String name = file.getFileName().toString();
-            if (name.startsWith(".catalog.json-") && name.endsWith(".tmp") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-                removeLeftover(file);
+            if (name.startsWith(".catalog.json-") && name.endsWith(".tmp") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                    && removeLeftover(file)) {
+                removed++;
             }
         }
-        Path packages = directory.resolve("packages");
-        if (!Files.isDirectory(packages, LinkOption.NOFOLLOW_LINKS)) return;
-        for (Path theme : contents(packages)) {
-            String id = theme.getFileName().toString();
-            if (ThemeArchive.validId(id) && !ThemeArchive.reserved(id) && Files.isDirectory(theme, LinkOption.NOFOLLOW_LINKS)) {
-                sweep(theme, entries.get(id), catalogRead);
+        Path packages = packages();
+        if (Files.isDirectory(packages, LinkOption.NOFOLLOW_LINKS)) {
+            for (Path theme : contents(packages)) {
+                String id = theme.getFileName().toString();
+                if (ThemeArchive.validId(id) && !ThemeArchive.reserved(id) && Files.isDirectory(theme, LinkOption.NOFOLLOW_LINKS)) {
+                    removed += sweep(theme, entries.get(id), catalogRead);
+                }
             }
         }
+        if (removed > 0) log.info("Removed unfinished theme installs and unused revisions: {}", removed);
     }
 
-    /** One theme's directory: its staging directories, and the revisions a catalog that was read does not name. */
-    private void sweep(Path theme, Revision named, boolean catalogRead) {
+    /**
+     * One theme's directory: its staging directories, and the revisions a catalog that was read does not name. Returns
+     * how many it removed.
+     */
+    private int sweep(Path theme, Revision named, boolean catalogRead) {
+        int removed = 0;
         for (Path child : contents(theme)) {
             String name = child.getFileName().toString();
             boolean unfinished = name.startsWith(".staging-");
             boolean unnamed = catalogRead && name.matches(REVISION_PATTERN)
                     && (named == null || !name.equals(named.current()) && !name.equals(named.previous()));
-            if ((unfinished || unnamed) && Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) removeLeftover(child);
+            if ((unfinished || unnamed) && Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS) && removeLeftover(child)) {
+                removed++;
+            }
         }
         if (catalogRead && named == null) {
             try {
                 Files.deleteIfExists(theme);
-            } catch (IOException _) {
-                // Not empty: it holds files the sweep does not know, which stay.
+            } catch (DirectoryNotEmptyException _) {
+                // It holds files the sweep does not know, which stay.
+            } catch (IOException e) {
+                warn("Could not remove leftover theme storage " + theme, e);
             }
         }
+        return removed;
     }
 
     /** Removes a leftover file or directory tree: true if it is gone. */
@@ -331,7 +371,8 @@ public final class ThemeCatalog {
             if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) deleteTree(path);
             else Files.deleteIfExists(path);
             return true;
-        } catch (IOException _) {
+        } catch (IOException e) {
+            warn("Could not remove leftover theme storage " + path, e);
             return false;
         }
     }
@@ -340,7 +381,8 @@ public final class ThemeCatalog {
     private static List<Path> contents(Path directory) {
         try (var paths = Files.list(directory)) {
             return paths.toList();
-        } catch (IOException _) {
+        } catch (IOException e) {
+            warn("Could not list theme storage " + directory, e);
             return List.of();
         }
     }
@@ -441,8 +483,14 @@ public final class ThemeCatalog {
     private void revoke(String id) { publicAssets.keySet().removeIf(path -> path.startsWith("/themes/packages/" + id + "/")); }
     /** Removes a revision from storage; false, and a problem on Appearance, if it could not. */
     private boolean reclaim(String id, String revision) {
-        try { deleteTree(revisionPath(id, revision)); return true; }
-        catch (IOException _) { problems.add("An unused revision of theme '" + id + "' could not be reclaimed."); return false; }
+        try {
+            deleteTree(revisionPath(id, revision));
+            return true;
+        } catch (IOException e) {
+            warn("Could not remove unused revision " + revision + " of theme " + id, e);
+            problems.add("An unused revision of theme '" + id + "' could not be reclaimed.");
+            return false;
+        }
     }
     /** Under the monitor, after a view that no longer names them is published: true if one could not be removed. */
     private boolean reclaimUnused() {
@@ -462,6 +510,36 @@ public final class ThemeCatalog {
         try (var paths = Files.walk(normalized)) {
             for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
         }
+    }
+
+    /** A failure the catalog carries on past: on one line at WARN, with its stack at DEBUG. */
+    private static void warn(String failure, Exception cause) {
+        if (log.isWarnEnabled()) log.warn("{}: {}", oneLine(failure), oneLine(causes(cause)));
+        log.debug("{}", failure, cause);
+    }
+
+    /** The exception and its causes, each as its class and message, the way a stack trace heads them. */
+    private static String causes(Throwable failure) {
+        StringBuilder text = new StringBuilder(failure.toString());
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(failure);
+        for (Throwable cause = failure.getCause(); cause != null && seen.add(cause); cause = cause.getCause()) {
+            text.append("; caused by ").append(cause);
+        }
+        return text.toString();
+    }
+
+    /**
+     * On one line (control, format and line-separator characters become spaces), and cut short with "…". Unlike a
+     * device's words, it is not redacted: a theme's failures name files under {@code /data/themes} and quote the
+     * package's own text, and neither holds a secret the app keeps.
+     */
+    private static String oneLine(String text) {
+        String flat = NOT_ONE_LINE.matcher(text).replaceAll(" ").strip();
+        if (flat.length() <= MAX_CAUSE_CHARS) return flat;
+        int end = MAX_CAUSE_CHARS - 1;
+        if (Character.isHighSurrogate(flat.charAt(end - 1))) end--;
+        return flat.substring(0, end) + "…";
     }
 
     private static Map<String, Revision> readRegistry(JsonNode document) {
