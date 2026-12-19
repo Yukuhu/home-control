@@ -8,7 +8,6 @@ import dev.andre.homecontrol.adapters.tizen.protocol.TizenRemoteConnection;
 import dev.andre.homecontrol.adapters.tizen.protocol.TizenRest;
 import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceKind;
-import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.core.PromptPairing;
 import dev.andre.homecontrol.core.PromptPairingResult;
@@ -22,16 +21,13 @@ import java.util.Map;
 public class TizenPairing implements PromptPairing {
 
     private final TizenProperties properties;
-    private final DeviceQueries devices;
     private final DeviceEnrollment enrollment;
     private final PairingKeys keys;
     private final HttpClient http;
     private final TizenRest rest;
 
-    public TizenPairing(TizenProperties properties, DeviceQueries devices, DeviceEnrollment enrollment,
-                        DeviceSecrets secrets) {
+    public TizenPairing(TizenProperties properties, DeviceEnrollment enrollment, DeviceSecrets secrets) {
         this.properties = properties;
-        this.devices = devices;
         this.enrollment = enrollment;
         this.keys = TizenSettings.keys(secrets);
         this.http = InsecureTls.httpClient(properties.connectTimeout());
@@ -59,14 +55,13 @@ public class TizenPairing implements PromptPairing {
         try (TizenRemoteConnection connection = TizenRemoteConnection.open(http, host, properties.protocol(), null, reason -> { })) {
             return switch (connection.awaitAuthorization(properties.pairingTimeout())) {
                 case CONNECTED -> {
-                    Map<String, String> settings = new LinkedHashMap<>();
-                    settings.put(TizenSettings.PAIRED_KEY, "true");
-                    connection.token().ifPresent(token ->
-                            settings.put(TizenSettings.KEY_REF, keys.storePaired(devices.devices(), host, token)));
+                    String token = connection.token().orElse(null);
+                    // Asked of the TV before the token is stored, which happens with the device's save, under the
+                    // registry lock.
                     String deviceName = name != null && !name.isBlank() ? name.trim()
                             : rest.deviceInfo(host).map(TizenDeviceInfo::name).filter(n -> !n.isBlank()).orElse("Samsung TV");
-                    yield new PromptPairingResult.Paired(
-                            enrollment.attach(host, deviceName, DeviceKind.TIZEN, TizenAdapter.ADAPTER_ID, settings));
+                    yield new PromptPairingResult.Paired(enrollment.attach(host, deviceName, DeviceKind.TIZEN,
+                            TizenAdapter.ADAPTER_ID, current -> settings(current, token)));
                 }
                 case UNAUTHORIZED -> new PromptPairingResult.Declined("The TV declined the connection request");
                 case NO_ANSWER -> new PromptPairingResult.Failed("Nobody allowed the connection on the TV within "
@@ -75,5 +70,15 @@ public class TizenPairing implements PromptPairing {
         } catch (IOException e) {
             return new PromptPairingResult.Failed("Could not reach a Samsung TV at " + host + ": " + e.getMessage());
         }
+    }
+
+    /** Under the registry lock: paired, and the token the TV handed out, if any, stored under the entry's reference. */
+    private Map<String, String> settings(Map<String, String> current, String token) {
+        Map<String, String> settings = new LinkedHashMap<>();
+        settings.put(TizenSettings.PAIRED_KEY, "true");
+        if (token != null) {
+            settings.put(TizenSettings.KEY_REF, keys.storePaired(current, token));
+        }
+        return settings;
     }
 }

@@ -32,17 +32,21 @@ final class DeviceMatching {
     @SuppressWarnings("java:S107")
     static Device attach(List<Device> registered, String host, String name, DeviceKind kind, String adapterId,
                          Map<String, String> settings, Instant now, BiPredicate<String, String> sameHost) {
-        for (Device existing : registered) {
-            if (sameHost.test(existing.host(), host)) {
-                Map<String, String> merged = new LinkedHashMap<>(existing.adapterSettings(adapterId));
-                merged.putAll(settings);
-                Device extended = existing.withAdapter(adapterId, merged);
-                return new Device(extended.id(), extended.name(), extended.kind(), extended.host(),
-                        extended.adapters(), now);
-            }
-        }
-        return new Device(uniqueId(registered, adapterId, host), name, kind, host,
-                Map.of(adapterId, Map.copyOf(settings)), now);
+        return attachedTo(registered, host, sameHost)
+                .map(existing -> {
+                    Map<String, String> merged = new LinkedHashMap<>(existing.adapterSettings(adapterId));
+                    merged.putAll(settings);
+                    Device extended = existing.withAdapter(adapterId, merged);
+                    return new Device(extended.id(), extended.name(), extended.kind(), extended.host(),
+                            extended.adapters(), now);
+                })
+                .orElseGet(() -> new Device(uniqueId(registered, adapterId, host), name, kind, host,
+                        Map.of(adapterId, Map.copyOf(settings)), now));
+    }
+
+    /** The registered device {@link #attach} adds an adapter paired at {@code host} to: the first one at that host. */
+    static Optional<Device> attachedTo(List<Device> registered, String host, BiPredicate<String, String> sameHost) {
+        return registered.stream().filter(existing -> sameHost.test(existing.host(), host)).findFirst();
     }
 
     /**

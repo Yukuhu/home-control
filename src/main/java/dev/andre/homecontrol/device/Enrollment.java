@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -27,7 +28,7 @@ import java.util.stream.Stream;
  *       lists and, for {@link #attach}, resolving hosts;</li>
  *   <li>under it, the decision and the registry writes, the adapters' local {@code forget}/{@code migrate}, the
  *       pairing keys' ({@link StoredPairingKeys}, whatever module is on), what a pairing stores under the id it
- *       lands on ({@link #adoptPaired}), and
+ *       lands on ({@link #adoptPaired}) or the reference of the entry it attaches to ({@link #attach}), and
  *       {@link DeviceConnections#begin}/{@link DeviceConnections#end}, so connects follow the registry's order;</li>
  *   <li>after it, closing handles, completing connects, publishing events and, last, the adapters' work outside the
  *       process for a forgotten device ({@link DeviceAdapter#afterForget}).</li>
@@ -131,19 +132,25 @@ final class Enrollment implements DeviceEnrollment {
     }
 
     /**
-     * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} with {@code settings} to the
-     * registered device at {@code host}, or registers a new device there, and (re)connects it.
-     * Goes through {@link #adopt}, so pairing-free receivers at that address are absorbed as well.
-     * Host names are resolved before the lock; one registered meanwhile is compared by name.
+     * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} with the settings {@code pairing} makes
+     * to the registered device at {@code host}, or registers a new device there, and (re)connects it. {@code pairing}
+     * runs under the lock, on the settings that device already has for the adapter, so a key it stores is saved with
+     * the entry that names it. Goes through {@link #adopt}, so pairing-free receivers at that address are absorbed as
+     * well. Host names are resolved before the lock; one registered meanwhile is compared by name.
      */
     @Override
-    public Device attach(String host, String name, DeviceKind kind, String adapterId, Map<String, String> settings) {
+    public Device attach(String host, String name, DeviceKind kind, String adapterId,
+                         UnaryOperator<Map<String, String>> pairing) {
         List<Device> snapshot = registry.findAll();
         HostAddresses addresses = HostAddresses.resolve(
                 Stream.concat(Stream.of(host), snapshot.stream().map(Device::host)).toList(), resolver);
         List<DiscoveredDevice> visible = discovered();
         return work.call(after -> {
-            Device merged = DeviceMatching.attach(registry.findAll(), host, name, kind, adapterId, settings,
+            List<Device> registered = registry.findAll();
+            Map<String, String> current = DeviceMatching.attachedTo(registered, host, addresses::same)
+                    .map(device -> device.adapterSettings(adapterId))
+                    .orElse(Map.of());
+            Device merged = DeviceMatching.attach(registered, host, name, kind, adapterId, pairing.apply(current),
                     Instant.now(), addresses::same);
             return adoptLocked(merged, visible, after);
         });
