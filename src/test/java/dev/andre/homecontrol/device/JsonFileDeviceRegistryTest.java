@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,6 +30,11 @@ class JsonFileDeviceRegistryTest {
     private Device shield() {
         return AndroidTvSettings.device("shield-1", "Living Room Shield", "192.168.1.50", 6466,
                 "AA:BB:CC", Instant.parse("2026-08-29T18:00:00Z"));
+    }
+
+    private static Device device(String id, String host) {
+        return AndroidTvSettings.device(id, "Device " + id, host, 6466, "AA:BB:CC",
+                Instant.parse("2026-08-29T18:00:00Z"));
     }
 
     @Test
@@ -76,6 +82,70 @@ class JsonFileDeviceRegistryTest {
 
         assertThat(registry.findAll()).isEmpty();
         assertThat(registry.first()).isEmpty();
+    }
+
+    @Test
+    void replaceSavesAndDeletesTogether() {
+        Path file = dir.resolve("devices.json");
+        DeviceRegistry registry = new JsonFileDeviceRegistry(file);
+        registry.save(device("a", "10.0.0.1"));
+        registry.save(device("b", "10.0.0.2"));
+        registry.save(device("c", "10.0.0.3"));
+
+        registry.replace(List.of(device("a", "10.0.0.50")), List.of("b"));
+
+        assertThat(new JsonFileDeviceRegistry(file).findAll()).as("the order a delete and then a save left")
+                .containsExactly(device("c", "10.0.0.3"), device("a", "10.0.0.50"));
+    }
+
+    /** A merge's or a split's change reaches devices.json in one atomic write, or not at all. */
+    @Test
+    void aReplaceIsOneWrite() {
+        CountingRegistry registry = new CountingRegistry(dir.resolve("devices.json"));
+        registry.save(device("a", "10.0.0.1"));
+        registry.save(device("b", "10.0.0.2"));
+        registry.save(device("c", "10.0.0.3"));
+        registry.writes = 0;
+
+        registry.replace(List.of(device("a", "10.0.0.50"), device("d", "10.0.0.4")), List.of("b", "c"));
+
+        assertThat(registry.writes).isOne();
+    }
+
+    @Test
+    void anIdThatIsWrittenTwiceInOneChangeIsRefused() throws Exception {
+        Path file = dir.resolve("devices.json");
+        DeviceRegistry registry = new JsonFileDeviceRegistry(file);
+        registry.save(device("a", "10.0.0.1"));
+        String before = Files.readString(file);
+        List<Device> savedTwice = List.of(device("a", "10.0.0.50"), device("a", "10.0.0.51"));
+        List<String> none = List.of();
+        List<Device> saved = List.of(device("a", "10.0.0.50"));
+        List<String> deleted = List.of("a");
+
+        assertThatThrownBy(() -> registry.replace(savedTwice, none))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Device a is written twice in one change");
+        assertThatThrownBy(() -> registry.replace(saved, deleted))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Device a is written twice in one change");
+        assertThat(Files.readString(file)).isEqualTo(before);
+    }
+
+    @Test
+    void aReplaceThatCannotBeWrittenChangesNothing() throws Exception {
+        Path file = dir.resolve("devices.json");
+        DeviceRegistry registry = new JsonFileDeviceRegistry(file);
+        registry.save(device("a", "10.0.0.1"));
+        registry.save(device("b", "10.0.0.2"));
+        // A directory that is not empty where the file was: the atomic rename over it fails, for root too.
+        Files.delete(file);
+        Files.createDirectories(file.resolve("in-the-way"));
+        List<Device> saved = List.of(device("a", "10.0.0.50"));
+        List<String> deleted = List.of("b");
+
+        assertThatThrownBy(() -> registry.replace(saved, deleted)).isInstanceOf(StorageException.class);
+        assertThat(registry.findAll()).containsExactly(device("a", "10.0.0.1"), device("b", "10.0.0.2"));
     }
 
     @Test
@@ -311,5 +381,21 @@ class JsonFileDeviceRegistryTest {
         assertThatThrownBy(new JsonFileDeviceRegistry(file)::findAll)
                 .isInstanceOf(StorageException.class)
                 .hasMessageContaining("newer Home Control");
+    }
+
+    /** Counts the atomic writes of the whole file, through which every change goes. */
+    private static final class CountingRegistry extends JsonFileDeviceRegistry {
+
+        private int writes;
+
+        CountingRegistry(Path file) {
+            super(file);
+        }
+
+        @Override
+        void update(UnaryOperator<List<Device>> change) {
+            writes++;
+            super.update(change);
+        }
     }
 }

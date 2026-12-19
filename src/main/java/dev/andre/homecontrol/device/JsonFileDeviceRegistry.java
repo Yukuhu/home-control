@@ -12,9 +12,13 @@ import tools.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -204,16 +208,34 @@ public class JsonFileDeviceRegistry implements DeviceRegistry {
 
     @Override
     public void save(Device device) {
-        file.update(devices -> {
-            List<Device> next = new ArrayList<>(devices);
-            next.removeIf(existing -> existing.id().equals(device.id()));
-            next.add(device);
-            return List.copyOf(next);
-        });
+        replace(List.of(device), List.of());
     }
 
     @Override
     public void delete(String id) {
-        file.update(devices -> devices.stream().filter(existing -> !existing.id().equals(id)).toList());
+        replace(List.of(), List.of(id));
+    }
+
+    /** One write: the entries left keep their order and the saved ones follow, as a delete and then saves left them. */
+    @Override
+    public void replace(Collection<Device> saved, Collection<String> deleted) {
+        Set<String> gone = Set.copyOf(deleted);
+        Set<String> written = new HashSet<>();
+        for (Device device : saved) {
+            if (gone.contains(device.id()) || !written.add(device.id())) {
+                throw new IllegalArgumentException("Device " + device.id() + " is written twice in one change");
+            }
+        }
+        update(devices -> {
+            List<Device> next = new ArrayList<>(devices);
+            next.removeIf(existing -> gone.contains(existing.id()) || written.contains(existing.id()));
+            next.addAll(saved);
+            return List.copyOf(next);
+        });
+    }
+
+    /** Every change goes through here, as one atomic write of the whole file; its test counts them. */
+    void update(UnaryOperator<List<Device>> change) {
+        file.update(change);
     }
 }

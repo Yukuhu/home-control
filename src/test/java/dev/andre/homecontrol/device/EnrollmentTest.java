@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.InetAddress;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -80,14 +82,18 @@ class EnrollmentTest {
                 new Enrollment(registry, byId, connections, lock, this::publish, resolver), lock);
     }
 
-    /** A registry on a disk that is full once {@code full} is set: every write fails, reads still work. */
+    /** A registry on a disk with room for {@link #roomFor} writes, at first any: then writes fail, reads work. */
     private static final class FullDisk implements DeviceRegistry {
 
         private final DeviceRegistry files;
-        volatile boolean full;
+        private final AtomicInteger room = new AtomicInteger(Integer.MAX_VALUE);
 
         FullDisk(DeviceRegistry files) {
             this.files = files;
+        }
+
+        void roomFor(int writes) {
+            room.set(writes);
         }
 
         @Override
@@ -122,8 +128,14 @@ class EnrollmentTest {
             files.delete(id);
         }
 
+        @Override
+        public void replace(Collection<Device> saved, Collection<String> deleted) {
+            write();
+            files.replace(saved, deleted);
+        }
+
         private void write() {
-            if (full) {
+            if (room.getAndUpdate(left -> Math.max(0, left - 1)) == 0) {
                 throw new IllegalStateException("No space left on device");
             }
         }
@@ -447,7 +459,7 @@ class EnrollmentTest {
         Wiring wiring = wire(disk, HostAddresses::lookup, stub);
         wiring.enrollment().adopt(device("tv", "stub", "10.0.0.5"));
         published.clear();
-        disk.full = true; // a write would throw
+        disk.roomFor(0); // a write would throw
 
         wiring.enrollment().forget("unknown");
 
@@ -516,12 +528,64 @@ class EnrollmentTest {
         Wiring wiring = wire(disk, HostAddresses::lookup, one, two);
         wiring.enrollment().adopt(device("a", "one", "10.0.0.5"));
         wiring.enrollment().adopt(device("b", "two", "10.0.0.6"));
-        disk.full = true;
+        disk.roomFor(0);
 
         assertThatThrownBy(() -> wiring.enrollment().merge("a", "b")).hasMessageContaining("No space");
 
+        assertThat(wiring.registry().findAll())
+                .containsExactly(device("a", "one", "10.0.0.5"), device("b", "two", "10.0.0.6"));
         assertThat(wiring.connections().handles("b")).containsValue(two.handles.get("b"));
         assertThat(two.handles.get("b").closed).isFalse();
+    }
+
+    @Test
+    void aSplitThatCannotBeSavedLeavesTheDeviceWhole() {
+        StubAdapter one = new StubAdapter("one", DeviceKind.ANDROID_TV, false, false);
+        StubAdapter two = new StubAdapter("two", DeviceKind.CAST, false, false);
+        FullDisk disk = new FullDisk(new JsonFileDeviceRegistry(dir.resolve("devices.json")));
+        Wiring wiring = wire(disk, HostAddresses::lookup, one, two);
+        Device tv = device("tv", "one", "10.0.0.5").withAdapter("two", Map.of("host", "10.0.0.9"));
+        wiring.enrollment().adopt(tv);
+        disk.roomFor(0);
+
+        assertThatThrownBy(() -> wiring.enrollment().split("tv", "two")).hasMessageContaining("No space");
+
+        assertThat(wiring.registry().findAll()).containsExactly(tv);
+        assertThat(wiring.connections().handles("tv"))
+                .containsExactly(Map.entry("one", one.handles.get("tv")), Map.entry("two", two.handles.get("tv")));
+        assertThat(List.of(one.handles.get("tv"), two.handles.get("tv"))).noneMatch(handle -> handle.closed);
+    }
+
+    @Test
+    void aMergeOnADiskWithRoomForOneWriteLosesNoDevice() {
+        StubAdapter one = new StubAdapter("one", DeviceKind.ANDROID_TV, false, false);
+        StubAdapter two = new StubAdapter("two", DeviceKind.CAST, false, false);
+        FullDisk disk = new FullDisk(new JsonFileDeviceRegistry(dir.resolve("devices.json")));
+        Wiring wiring = wire(disk, HostAddresses::lookup, one, two);
+        wiring.enrollment().adopt(device("a", "one", "10.0.0.5"));
+        wiring.enrollment().adopt(device("b", "two", "10.0.0.6"));
+        disk.roomFor(1);
+
+        wiring.enrollment().merge("a", "b");
+
+        assertThat(new JsonFileDeviceRegistry(dir.resolve("devices.json")).findAll())
+                .containsExactly(device("a", "one", "10.0.0.5").withAdapter("two", Map.of()));
+    }
+
+    @Test
+    void aSplitOnADiskWithRoomForOneWriteLosesNoConnection() {
+        StubAdapter one = new StubAdapter("one", DeviceKind.ANDROID_TV, false, false);
+        StubAdapter two = new StubAdapter("two", DeviceKind.CAST, false, false);
+        FullDisk disk = new FullDisk(new JsonFileDeviceRegistry(dir.resolve("devices.json")));
+        Wiring wiring = wire(disk, HostAddresses::lookup, one, two);
+        wiring.enrollment().adopt(device("tv", "one", "10.0.0.5").withAdapter("two", Map.of("host", "10.0.0.9")));
+        disk.roomFor(1);
+
+        Device split = wiring.enrollment().split("tv", "two");
+
+        assertThat(new JsonFileDeviceRegistry(dir.resolve("devices.json")).findAll())
+                .containsExactly(device("tv", "one", "10.0.0.5"), split);
+        assertThat(split.adapters()).isEqualTo(Map.of("two", Map.of("host", "10.0.0.9")));
     }
 
     @Test
