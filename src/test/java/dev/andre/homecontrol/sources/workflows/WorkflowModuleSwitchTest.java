@@ -3,15 +3,18 @@ package dev.andre.homecontrol.sources.workflows;
 import dev.andre.homecontrol.content.ContentProperties;
 import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.content.RailPreferences;
+import dev.andre.homecontrol.content.RailStatus;
+import dev.andre.homecontrol.content.RailsChangedEvent;
 import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceQueries;
-import dev.andre.homecontrol.core.content.ContentChangedEvent;
 import dev.andre.homecontrol.core.content.ContentSources;
 import dev.andre.homecontrol.core.content.ContentSource;
+import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.RefStrategy;
 import dev.andre.homecontrol.core.playback.RouteStrategy;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.SecretStore;
+import dev.andre.homecontrol.testsupport.FakeLoginContext;
 import dev.andre.homecontrol.testsupport.ModulesOffTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -19,8 +22,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.task.support.ExecutorServiceAdapter;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +73,7 @@ class WorkflowModuleSwitchTest {
                 .isInstanceOf(WorkflowException.class).hasMessageContaining("closed");
     }
 
-    @Test void contentChangeInvalidatesCatalogAndRailBeforeNormalListenerAndAvoidsConstructionCycle() {
+    @Test void aChangeOfEveryWorkflowDropsTheirTilesAndRailsAndAvoidsConstructionCycle() {
         var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1,
                 WorkflowFixtures.generated());
         when(secrets.names()).thenReturn(Set.of("workflow." + definition.id()));
@@ -79,22 +85,17 @@ class WorkflowModuleSwitchTest {
         context.withUserConfiguration(CacheConfiguration.class).run(app -> {
             var catalogs = app.getBean(WorkflowCatalogs.class);
             var cache = app.getBean(RailCache.class);
-            var observer = app.getBean(ChangeObserver.class);
             long generation = catalogs.begin(definition.id());
             String itemId = definition.id() + "." + "a".repeat(64);
             assertThat(catalogs.publish(definition, generation,
                     List.of(new WorkflowRunner.CatalogEntry("a".repeat(64), "Old", null, null)))).isTrue();
             cache.reconcile();
             long version = cache.peek().getFirst().version();
-            observer.assertInvalidated = () -> {
-                assertThat(catalogs.find(itemId)).isEmpty();
-                // RailCache's normal listener can already have recreated entries, but never retain the old version.
-                assertThat(cache.peek()).allSatisfy(row -> assertThat(row.version()).isGreaterThan(version));
-            };
-            app.publishEvent(new ContentChangedEvent("other"));
-            assertThat(catalogs.find(itemId)).isPresent();
-            app.publishEvent(new ContentChangedEvent("workflows"));
-            assertThat(observer.called).isTrue();
+
+            app.publishEvent(new WorkflowChangedEvent());
+
+            assertThat(catalogs.find(itemId)).isEmpty();
+            assertThat(cache.peek()).singleElement().satisfies(row -> assertThat(row.version()).isGreaterThan(version));
             assertThat(catalogs.publish(definition, generation, List.of())).isFalse();
         });
     }
@@ -114,7 +115,6 @@ class WorkflowModuleSwitchTest {
         context.withUserConfiguration(CacheConfiguration.class).run(app -> {
             var catalogs = app.getBean(WorkflowCatalogs.class);
             var cache = app.getBean(RailCache.class);
-            app.getBean(ChangeObserver.class).assertInvalidated = () -> { };
             String changedItem = changed.id() + "." + "a".repeat(64);
             String otherItem = other.id() + "." + "b".repeat(64);
             assertThat(catalogs.publish(changed, catalogs.begin(changed.id()),
@@ -125,7 +125,7 @@ class WorkflowModuleSwitchTest {
             Map<String, Long> versions = new HashMap<>();
             cache.peek().forEach(row -> versions.put(row.railId(), row.version()));
 
-            app.publishEvent(new ContentChangedEvent("workflows", changed.id()));
+            app.publishEvent(new WorkflowChangedEvent(changed.id()));
 
             assertThat(catalogs.find(changedItem)).isEmpty();
             assertThat(catalogs.find(otherItem)).isPresent();
@@ -136,28 +136,93 @@ class WorkflowModuleSwitchTest {
         });
     }
 
+    @Test void anEditedWorkflowsRailIsLoadedOnceThoughAReaderStartsItFirst() {
+        var saved = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1,
+                WorkflowFixtures.single(URI.create("https://api.example/feed")));
+        when(secrets.names()).thenReturn(Set.of("workflow." + saved.id()));
+        when(secrets.secret("workflow." + saved.id())).thenReturn(Optional.of(new WorkflowCodec().encode(saved)));
+        when(preferences.sourceEnabled("workflows")).thenReturn(true);
+        when(preferences.rails(any())).thenAnswer(call -> call.<List<ContentSource>>getArgument(0).stream()
+                .flatMap(source -> source.rails().stream()).toList());
+        when(preferences.refreshInterval(any())).thenReturn(Duration.ofMinutes(15));
+        context.withUserConfiguration(ReadingCacheConfiguration.class).run(app -> {
+            var cache = app.getBean(RailCache.class);
+            var fetches = app.getBean(Fetches.class);
+            ContentSource source = app.getBean(ContentSources.class).find("workflows").orElseThrow();
+            cache.snapshots();
+            fetches.runAll();
+            clearInvocations(source);
+
+            app.getBean(WorkflowStore.class).update(saved.id(), saved.revision(),
+                    WorkflowFixtures.singleWith(List.of()), FakeLoginContext.loggedInBrowser());
+            fetches.runAll();
+
+            verify(source, times(1)).rail(saved.id());
+            assertThat(cache.peek()).singleElement().satisfies(rail -> {
+                assertThat(rail.status()).isEqualTo(RailStatus.READY);
+                assertThat(rail.items()).extracting(ContentItem::title).containsExactly("Calls");
+            });
+        });
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class CacheConfiguration {
         @Bean ContentSources sources(List<ContentSource> sources) { return new ContentSources(sources); }
         @Bean RailCache cache(ContentSources sources, RailPreferences preferences, ApplicationEventPublisher events) {
-            var properties = new ContentProperties(new ContentProperties.Rails(false, Duration.ofSeconds(15),
-                    Duration.ofMinutes(1), 4, Map.of()), new ContentProperties.Search(Duration.ofSeconds(8)), "de-DE", "DE");
             // A shut-down executor lets the event reconcile metadata without starting any network requests.
             var executor = Executors.newVirtualThreadPerTaskExecutor();
             executor.shutdown();
-            return new RailCache(sources, preferences, events, Clock.systemUTC(), properties, executor);
+            return new RailCache(sources, preferences, events, Clock.systemUTC(), cacheProperties(), executor);
         }
-        @Bean ChangeObserver observer() { return new ChangeObserver(); }
     }
 
-    static class ChangeObserver {
-        Runnable assertInvalidated;
-        boolean called;
-        @EventListener public void changed(ContentChangedEvent event) {
-            if (!event.sourceId().equals("workflows")) return;
-            assertInvalidated.run();
-            called = true;
+    private static ContentProperties cacheProperties() {
+        return new ContentProperties(
+                new ContentProperties.Rails(false, Duration.ofSeconds(15), Duration.ofMinutes(1), 4, Map.of()),
+                new ContentProperties.Search(Duration.ofSeconds(8)), "de-DE", "DE");
+    }
+
+    /** A rail cache whose loads wait for the test, with a reader of its rails, over sources whose loads are counted. */
+    @Configuration(proxyBeanMethods = false)
+    static class ReadingCacheConfiguration {
+        @Bean ContentSources sources(List<ContentSource> sources) {
+            return new ContentSources(sources.stream().map(source -> spy(source)).toList());
         }
+        @Bean Fetches fetches() { return new Fetches(); }
+        // The loads run on the test's thread: there is no executor to shut down when the context closes.
+        @Bean(destroyMethod = "")
+        RailCache cache(ContentSources sources, RailPreferences preferences, ApplicationEventPublisher events,
+                        Fetches fetches) {
+            return new RailCache(sources, preferences, events, Clock.systemUTC(), cacheProperties(),
+                    new ExecutorServiceAdapter(fetches.queued::add));
+        }
+        @Bean Reader reader(RailCache cache) { return new Reader(cache); }
+    }
+
+    /** The rail cache's loads, which wait until the test runs them, so a load is in flight until then. */
+    static final class Fetches {
+        final List<Runnable> queued = new ArrayList<>();
+
+        /** Runs the loads, and the loads they start, until none is left. */
+        void runAll() {
+            while (!queued.isEmpty()) {
+                List<Runnable> now = List.copyOf(queued);
+                queued.clear();
+                now.forEach(Runnable::run);
+            }
+        }
+    }
+
+    /**
+     * Reads every rail as soon as it hears that the rails changed, as a dashboard tab or a connected Mac does, only
+     * at once, so it starts a rail listed anew before anything else can.
+     */
+    static final class Reader {
+        private final RailCache cache;
+
+        Reader(RailCache cache) { this.cache = cache; }
+
+        @EventListener public void read(RailsChangedEvent event) { cache.snapshots(); }
     }
 }
 

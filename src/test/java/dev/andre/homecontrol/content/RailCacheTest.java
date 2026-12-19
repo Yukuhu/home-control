@@ -587,10 +587,11 @@ class RailCacheTest {
         try {
             reading.snapshots();
             executor.runAll();
+            source.duringLoad.set(() -> reading.accountChanged("stub"));
             reading.refresh("stub", "a");
             assertThat(executor.queued).as("a load of the old account's rail").hasSize(1);
 
-            reading.accountChanged("stub");
+            // The account changes while that load is under way.
             executor.runAll();
             executor.runAll();
 
@@ -604,5 +605,50 @@ class RailCacheTest {
         } finally {
             reading.stop();
         }
+    }
+
+    @Test
+    void aRailAReaderStartsOnHearingOfARailChangeIsLoadedOnceAndTheOthersKeepTheirs() {
+        RailCache reading = cacheWithAReader();
+        try {
+            reading.snapshots();
+            executor.runAll();
+            long unchanged = reading.snapshot("stub", "b").orElseThrow().version();
+
+            reading.railChanged("stub", "a");
+            executor.runAll();
+            executor.runAll();
+
+            // Loads 1 and 2 were the rails before the change; 3 is the changed rail's, the only one after it.
+            assertThat(source.calls).hasValue(3);
+            assertThat(reading.snapshot("stub", "a").orElseThrow().items()).extracting(ContentItem::id)
+                    .containsExactly("i-3");
+            assertThat(reading.snapshot("stub", "b").orElseThrow().version()).isEqualTo(unchanged);
+        } finally {
+            reading.stop();
+        }
+    }
+
+    /**
+     * A load from before the change that still waits for a permit or a thread ends without asking the source, so the
+     * change's own load is the only one. Had it asked after that load began, it would have taken a generated
+     * workflow's catalog over from it.
+     */
+    @Test
+    void aLoadQueuedBeforeARailChangeLeavesTheSourceToTheChangesOwnLoad() {
+        cache.snapshots();
+        executor.runAll();
+        cache.refresh("stub", "a");
+        assertThat(executor.queued).as("a load from before the change").hasSize(1);
+
+        cache.railChanged("stub", "a");
+
+        assertThat(executor.queued).as("the load from before, and the change's own").hasSize(2);
+        executor.runAll();
+        // Loads 1 and 2 were the rails before the change; 3 is the changed rail's, the only one after it.
+        assertThat(source.calls).hasValue(3);
+        assertThat(cache.snapshot("stub", "a").orElseThrow().items()).extracting(ContentItem::id)
+                .containsExactly("i-3");
+        assertThat(executor.queued).isEmpty();
     }
 }
