@@ -2,6 +2,7 @@ package dev.andre.homecontrol.adapters.webos;
 
 import dev.andre.homecontrol.adapters.net.WakeOnLan;
 import dev.andre.homecontrol.adapters.support.PairingKeys;
+import dev.andre.homecontrol.adapters.support.PromptPairingKeys;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.device.Devices;
@@ -40,10 +41,6 @@ class WebOsKeyMigrationTest {
         return new WebOsAdapter(properties, ssdp, registry, new WakeOnLan(new InetSocketAddress("127.0.0.1", 9)), secrets);
     }
 
-    private WebOsAdapter adapter() {
-        return adapter(new JsonFileDeviceRegistry(dir.resolve("devices.json")));
-    }
-
     private static Device lg(Map<String, String> settings) {
         return new Device("lg-1", "LG", DeviceKind.WEBOS, "192.168.1.30", Map.of("webos", settings), Instant.now());
     }
@@ -59,7 +56,8 @@ class WebOsKeyMigrationTest {
         Files.copy(Path.of("src/test/resources/fixtures/devices/devices-v2-tv-keys.json"), file);
         JsonFileDeviceRegistry registry = new JsonFileDeviceRegistry(file);
 
-        try (Devices devices = Devices.assemble(registry, List.of(adapter(registry)), event -> { })) {
+        try (Devices devices = Devices.assemble(registry, List.of(adapter(registry)), new PromptPairingKeys(secrets),
+                event -> { })) {
             devices.start();
         }
 
@@ -67,40 +65,8 @@ class WebOsKeyMigrationTest {
         assertThat(settings).doesNotContainKey("clientKey").containsKey("keyRef")
                 .containsEntry("macAddress", "aa:bb:cc:dd:ee:ff");
         assertThat(secrets.deviceSecret(WebOsSettings.secretName(settings.get("keyRef")))).contains("lg-client-key");
-        assertThat(Files.readString(file)).doesNotContain("lg-client-key").contains("sam-token");
-    }
-
-    @Test
-    void migrationIsIdempotent() {
-        WebOsAdapter adapter = adapter();
-
-        Device once = adapter.migrate(lg(Map.of("clientKey", "lg-client-key")));
-        Device twice = adapter.migrate(once);
-
-        assertThat(twice).isEqualTo(once);
-        assertThat(secrets.all()).hasSize(1);
-    }
-
-    @Test
-    void aMigrationThatCrashedBeforeTheRegistryWasSavedMovesTheKeyAgainAndLeavesTheFirstSecretUnused() {
-        WebOsAdapter adapter = adapter();
-        Device saved = lg(Map.of("clientKey", "lg-client-key"));
-        adapter.migrate(saved); // its secret was stored, then the crash: the registry still holds the entry as it was
-
-        Device migrated = adapter.migrate(saved);
-
-        String keyRef = migrated.adapterSettings("webos").get("keyRef");
-        assertThat(secrets.deviceSecret(WebOsSettings.secretName(keyRef))).contains("lg-client-key");
-        assertThat(secrets.all()).hasSize(2);
-    }
-
-    /** Only a hand edit leaves a reference next to the legacy key: the key moves under that reference. */
-    @Test
-    void anEntryWithBothTheKeyAndAReferenceKeepsTheReference() {
-        Device migrated = adapter().migrate(lg(Map.of("clientKey", "lg-client-key", "keyRef", REF)));
-
-        assertThat(migrated.adapterSettings("webos")).containsEntry("keyRef", REF).doesNotContainKey("clientKey");
-        assertThat(secrets.all()).containsOnlyKeys("device.webos." + REF + ".client-key");
+        // The Tizen module is off here, and its token moves all the same.
+        assertThat(Files.readString(file)).doesNotContain("lg-client-key").doesNotContain("sam-token");
     }
 
     @Test
@@ -115,29 +81,6 @@ class WebOsKeyMigrationTest {
     }
 
     @Test
-    void forgettingTheDeviceRemovesItsSecret() {
-        secrets.putDeviceSecret(WebOsSettings.secretName(REF), "the-key");
-
-        adapter().forget(lg(Map.of("keyRef", REF)));
-
-        assertThat(secrets.all()).isEmpty();
-    }
-
-    @Test
-    void forgettingOneOfTwoEntriesThatShareAReferenceKeepsTheKeyForTheOther() {
-        secrets.putDeviceSecret(WebOsSettings.secretName(REF), "the-key");
-        JsonFileDeviceRegistry registry = new JsonFileDeviceRegistry(dir.resolve("devices.json"));
-        Device stale = new Device("lg-old", "LG (cast)", DeviceKind.WEBOS, "192.168.1.30",
-                Map.of("webos", Map.of("keyRef", REF)), Instant.now());
-        registry.save(stale);
-        registry.save(lg(Map.of("keyRef", REF)));
-
-        adapter(registry).forget(stale);
-
-        assertThat(secrets.deviceSecret(WebOsSettings.secretName(REF))).contains("the-key");
-    }
-
-    @Test
     void aMergeCarriesTheReferenceSoThePairingStillWorks() {
         secrets.putDeviceSecret(WebOsSettings.secretName(REF), "the-key");
         JsonFileDeviceRegistry registry = new JsonFileDeviceRegistry(dir.resolve("devices.json"));
@@ -146,7 +89,8 @@ class WebOsKeyMigrationTest {
         registry.save(lg(Map.of("keyRef", REF)));
 
         Device merged;
-        try (Devices devices = Devices.assemble(registry, List.of(adapter(registry)), event -> { })) {
+        try (Devices devices = Devices.assemble(registry, List.of(adapter(registry)), new PromptPairingKeys(secrets),
+                event -> { })) {
             merged = devices.enrollment().merge("tv", "lg-1");
         }
 

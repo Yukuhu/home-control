@@ -135,19 +135,17 @@ public final class PairingKeys {
     }
 
     /**
-     * Removes the key of a device that is being forgotten, unless another of the {@code registered} devices still
-     * names it: a re-pair can attach the adapter to another entry at the same address, which then shares the
-     * reference.
+     * The name of the key a device that is being forgotten leaves unused: the one its entry names, unless another of
+     * the {@code registered} devices still names it. A re-pair can attach the adapter to another entry at the same
+     * address, which then shares the reference.
      */
-    public void forget(Device device, List<Device> registered) {
+    public Optional<String> unusedOnceForgotten(Device device, List<Device> registered) {
         String keyRef = referenceOf(device);
         if (keyRef == null) {
-            return;
+            return Optional.empty();
         }
         boolean stillUsed = registered.stream()
                 .anyMatch(other -> !other.id().equals(device.id()) && keyRef.equals(referenceOf(other)));
-        if (!stillUsed) {
-            secrets.removeDeviceSecrets(List.of(family.secretName(keyRef)));
-        }
+        return stillUsed ? Optional.empty() : Optional.of(family.secretName(keyRef));
     }
 }

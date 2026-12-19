@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSettings;
+import dev.andre.homecontrol.core.StoredPairingKeys;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 
@@ -36,8 +37,19 @@ public final class Devices implements AutoCloseable {
         this.connections = connections;
     }
 
-    /** Wires the collaborators over the switched-on adapters, by id; what the handles learn goes to the settings store. */
+    /**
+     * {@link #assemble(DeviceRegistry, List, StoredPairingKeys, ApplicationEventPublisher)} for devices with no keys.
+     */
     public static Devices assemble(DeviceRegistry registry, List<DeviceAdapter> adapters,
+                                   ApplicationEventPublisher events) {
+        return assemble(registry, adapters, StoredPairingKeys.NONE, events);
+    }
+
+    /**
+     * Wires the collaborators over the switched-on adapters, by id; what the handles learn goes to the settings store.
+     * {@code pairingKeys} looks after the keys device entries name, whatever adapter is on.
+     */
+    public static Devices assemble(DeviceRegistry registry, List<DeviceAdapter> adapters, StoredPairingKeys pairingKeys,
                                    ApplicationEventPublisher events) {
         Map<String, DeviceAdapter> byId = new LinkedHashMap<>();
         adapters.forEach(adapter -> byId.put(adapter.id(), adapter));
@@ -46,7 +58,7 @@ public final class Devices implements AutoCloseable {
         DeviceConnections connections = new DeviceConnections(byId, events, settings::updateAdapterSettings);
         return new Devices(new RegisteredDevices(registry, byId, connections),
                 new CommandRouter(registry, byId, connections),
-                new Enrollment(registry, byId, connections, lock, events, HostAddresses::lookup),
+                new Enrollment(registry, byId, pairingKeys, connections, lock, events, HostAddresses::lookup),
                 settings, connections);
     }
 

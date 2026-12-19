@@ -41,7 +41,9 @@ section, route or file behind (`dataDir()`), and `ModulesOffSmokeTest` that the 
 module added to `config.Module` is switched off there, and checked by `noSwitchableModuleNeedsAnotherModulesBean`,
 without further changes. The same rules as for web slices apply (`SharedContextRulesTest`). A test of another
 combination, such as sports on with TheSportsDB off, keeps a `@SpringBootTest` of its own and is named in
-`SharedContextRulesTest.OWN_CONTEXT`.
+`SharedContextRulesTest.OWN_CONTEXT`. So does a test with every module off that must write a file the module-switch
+tests check is absent, as `PairingKeysModulesOffTest` stores pairing keys in `secrets.json`: removing what it wrote
+still leaves the file behind.
 
 ## Full-application tests
 

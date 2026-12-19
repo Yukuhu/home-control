@@ -13,6 +13,7 @@ import dev.andre.homecontrol.core.DeviceStateChangedEvent;
 import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.core.LearnedSettings;
+import dev.andre.homecontrol.core.StoredPairingKeys;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -66,11 +67,21 @@ class EnrollmentTest {
     }
 
     private Wiring wire(Function<String, Optional<InetAddress>> resolver, DeviceAdapter... adapters) {
-        return wire(new JsonFileDeviceRegistry(dir.resolve("devices.json")), resolver, adapters);
+        return wire(StoredPairingKeys.NONE, resolver, adapters);
+    }
+
+    private Wiring wire(StoredPairingKeys pairingKeys, Function<String, Optional<InetAddress>> resolver,
+                        DeviceAdapter... adapters) {
+        return wire(new JsonFileDeviceRegistry(dir.resolve("devices.json")), pairingKeys, resolver, adapters);
     }
 
     private Wiring wire(DeviceRegistry registry, Function<String, Optional<InetAddress>> resolver,
                         DeviceAdapter... adapters) {
+        return wire(registry, StoredPairingKeys.NONE, resolver, adapters);
+    }
+
+    private Wiring wire(DeviceRegistry registry, StoredPairingKeys pairingKeys,
+                        Function<String, Optional<InetAddress>> resolver, DeviceAdapter... adapters) {
         Map<String, DeviceAdapter> byId = new LinkedHashMap<>();
         for (DeviceAdapter adapter : adapters) {
             byId.put(adapter.id(), adapter);
@@ -79,7 +90,7 @@ class EnrollmentTest {
         AdapterSettingsStore settings = new AdapterSettingsStore(registry, byId, lock);
         DeviceConnections connections = new DeviceConnections(byId, this::publish, settings::updateAdapterSettings);
         return new Wiring(registry, connections,
-                new Enrollment(registry, byId, connections, lock, this::publish, resolver), lock);
+                new Enrollment(registry, byId, pairingKeys, connections, lock, this::publish, resolver), lock);
     }
 
     /** A registry on a disk with room for {@link #roomFor} writes, at first any: then writes fail, reads work. */
@@ -519,6 +530,44 @@ class EnrollmentTest {
         assertThat(wiring.connections().handles("tv")).containsValue(stub.handles.get("tv"));
         assertThat(stub.handles.get("tv").closed).isFalse();
         assertThat(stub.finished).isEmpty();
+    }
+
+    @Test
+    void aKeyThatCannotBeRemovedLeavesTheDeviceRegisteredAndConnected() {
+        StubAdapter stub = new StubAdapter("stub", DeviceKind.WEBOS, false, false);
+        StoredPairingKeys readOnly = new StoredPairingKeys() {
+            @Override
+            public void forget(Device device, List<Device> registered) {
+                throw new IllegalStateException("secrets.json is read-only");
+            }
+        };
+        Wiring wiring = wire(readOnly, HostAddresses::lookup, stub);
+        wiring.enrollment().adopt(device("tv", "stub", "10.0.0.5"));
+        published.clear();
+
+        assertThatThrownBy(() -> wiring.enrollment().forget("tv")).hasMessageContaining("read-only");
+
+        assertThat(wiring.registry().findById("tv")).isPresent();
+        assertThat(wiring.connections().handles("tv")).containsValue(stub.handles.get("tv"));
+        assertThat(stub.handles.get("tv").closed).isFalse();
+        assertThat(published).isEmpty();
+    }
+
+    @Test
+    void theKeysOfADeviceMoveAtStartupWhateverModuleIsOn() {
+        StoredPairingKeys moving = new StoredPairingKeys() {
+            @Override
+            public Device migrate(Device device) {
+                return device.withAdapter("webos", Map.of("keyRef", "moved"));
+            }
+        };
+        Wiring wiring = wire(moving, HostAddresses::lookup);
+        wiring.registry().save(device("tv", "webos", "10.0.0.5"));
+
+        wiring.enrollment().start();
+
+        assertThat(new JsonFileDeviceRegistry(dir.resolve("devices.json")).findById("tv").orElseThrow()
+                .adapterSettings("webos")).containsEntry("keyRef", "moved");
     }
 
     @Test
