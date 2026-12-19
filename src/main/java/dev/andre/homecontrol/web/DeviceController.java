@@ -21,7 +21,7 @@ import java.util.Locale;
 /**
  * Commands addressed to one device. Every failure is a plain-text reason the UI can toast.
  * Whether the device exists is decided once, by {@link DeviceCommands}/{@link PlaybackService},
- * which throw {@link DeviceNotFoundException} (404) for an unknown id.
+ * which throw {@link dev.andre.homecontrol.core.DeviceNotFoundException} (404) for an unknown id.
  */
 @RestController
 public class DeviceController {

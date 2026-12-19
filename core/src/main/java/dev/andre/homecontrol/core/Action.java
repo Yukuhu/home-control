@@ -13,7 +13,7 @@ public sealed interface Action {
     /** The capabilities an adapter may declare to carry this action; it needs one of them. */
     Set<Capability> requires();
 
-    /** What this action asks of a device, for "<device> cannot <purpose>", e.g. "switch inputs". */
+    /** What this action asks of a device, for {@code "<device> cannot <purpose>"}, e.g. "switch inputs". */
     String purpose();
 
     /** Whether an adapter declaring {@code capabilities} may be asked to perform this action. */

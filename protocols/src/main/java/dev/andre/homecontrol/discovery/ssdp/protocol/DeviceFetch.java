@@ -24,9 +24,10 @@ import java.util.regex.Pattern;
 
 /**
  * The only way device-announced XML (descriptions, SCPDs) is fetched: from an address the device
- * announced itself from, over plain HTTP, with a hard size cap. Shared by {@link SsdpDiscovery}
- * and every adapter that re-reads a description on its own (UPnP renderers, Sonos). Its
- * {@link #send} also bounds other device APIs' answers in size and time (Samsung's REST and DIAL).
+ * announced itself from, over plain HTTP, with a hard size cap. Shared by the app's
+ * {@code SsdpDiscovery} and every adapter that re-reads a description on its own (UPnP renderers,
+ * Sonos). Its {@link #send} also bounds other device APIs' answers in size and time (Samsung's REST
+ * and DIAL).
  */
 public final class DeviceFetch {
 
@@ -65,7 +66,7 @@ public final class DeviceFetch {
         }
     }
 
-    /** {@link #isSafeToFetch(URI, InetAddress)} for an address kept as text (an {@link SsdpService#address()}). */
+    /** {@link #isSafeToFetch(URI, InetAddress)} for an address kept as text (an {@code SsdpService.address()}). */
     public static boolean isSafeToFetch(URI location, String announcedAddress) {
         if (announcedAddress == null || !isIpLiteral(announcedAddress)) {
             return false;

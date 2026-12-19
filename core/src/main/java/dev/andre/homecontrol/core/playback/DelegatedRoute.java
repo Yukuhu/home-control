@@ -7,6 +7,6 @@ package dev.andre.homecontrol.core.playback;
  */
 public non-sealed interface DelegatedRoute extends Route {
 
-    /** The source's display name, for "<device>: <source> is switched off on this server". */
+    /** The source's display name, for {@code "<device>: <source> is switched off on this server"}. */
     String source();
 }
