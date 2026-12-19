@@ -1,17 +1,22 @@
 package dev.andre.homecontrol;
 
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import dev.andre.homecontrol.adapters.net.DeviceUris;
 import dev.andre.homecontrol.core.Device;
+import dev.andre.homecontrol.core.DeviceRegistry;
+import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginGateFilter;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.RequestLoginContext;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -34,6 +39,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The package rules of docs/dev/architecture.md, checked on every build. Every rule is strict. */
 @AnalyzeClasses(packages = "dev.andre.homecontrol",
@@ -173,6 +179,43 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage("dev.andre.homecontrol.device..")
             .because("callers see devices through the four core interfaces; only the application's configuration "
                     + "wires the device package");
+
+    @ArchTest
+    static final ArchRule onlyTheDevicePackageWritesTheRegistry = noClasses()
+            .that().resideOutsideOfPackage("dev.andre.homecontrol.device..")
+            // An access, not only a call: a method reference such as registry::save writes as well.
+            .should().accessTargetWhere(JavaAccess.Predicates.target(nameMatching("save|delete|replace"))
+                    .and(JavaAccess.Predicates.target(owner(assignableTo(DeviceRegistry.class)))))
+            .because("every registry write runs under the RegistryLock, in step with the connections' generations; "
+                    + "adapters read the registry and store what their sessions learn through LearnedSettings");
+
+    // No class outside device writes the registry, so the rule above would pass even if it matched nothing: here it
+    // must catch a writer, which only this test's own import holds.
+    @ArchTest
+    static void theRegistryWriteRuleCatchesAWriterOutsideTheDevicePackage(JavaClasses imported) {
+        assertThat(imported.contain(JsonFileDeviceRegistry.class)).as("the import holds the registry").isTrue();
+        JavaClasses writer = new ClassFileImporter().importClasses(RegistryWriter.class);
+
+        assertThatThrownBy(() -> onlyTheDevicePackageWritesTheRegistry.check(writer))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContainingAll("DeviceRegistry.save", "DeviceRegistry.delete");
+    }
+
+    /** Outside the device package, and a test class, so the import of the rules above never sees it. */
+    static final class RegistryWriter {
+
+        private RegistryWriter() {
+        }
+
+        static void rename(DeviceRegistry registry, Device device) {
+            registry.save(device);
+        }
+
+        /** A method reference is no call, but a write all the same. */
+        static void forget(DeviceRegistry registry, List<String> ids) {
+            ids.forEach(registry::delete);
+        }
+    }
 
     @ArchTest
     static final ArchRule protocolPackagesStandAlone = noClasses()
