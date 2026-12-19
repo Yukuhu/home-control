@@ -121,6 +121,16 @@ public class AndroidTvSession implements DeviceHandle {
         return device.host();
     }
 
+    /** The device as this session was opened for. */
+    Device device() {
+        return device;
+    }
+
+    /** True while the Remote v2 session with the device is up. */
+    boolean connected() {
+        return publisher.current().status() == DeviceStatus.CONNECTED;
+    }
+
     /**
      * The device announced itself, so it may be back: try now instead of waiting out the backoff. Not while ambiguous
      * UNPAIRED verdicts count towards the latch: a booting device announces itself before it takes the certificate,

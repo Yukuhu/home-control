@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.DeviceDiscoveredEvent;
 import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceForgottenEvent;
 import dev.andre.homecontrol.core.DeviceKind;
+import dev.andre.homecontrol.core.DeviceMovedEvent;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceState;
@@ -421,6 +422,44 @@ final class Enrollment implements DeviceEnrollment {
         registry.save(moved);
         after.connect(moved);
         log.info("{} receiver for {} answered at a new address; reconnecting", adapterId, device.name());
+    }
+
+    /**
+     * Moves a device to the address its adapter proved it answers at, and reconnects it there. A device that was
+     * forgotten, lost that adapter, is no longer at the address the proof began from (paired again, or moved by an
+     * earlier proof) or no longer holds the settings the proof was made with (paired again in place, with another
+     * device's certificate) is left as it is, and so is one whose registered host name resolves to the new address:
+     * it is there already. Host names are resolved before the lock. Another device registered at the new address does
+     * not stop the move: the proof says that device is not there any more, as when two devices swap addresses.
+     */
+    void onMoved(DeviceMovedEvent event) {
+        if (HostAddresses.resolve(List.of(event.from(), event.host()), resolver).same(event.from(), event.host())) {
+            log.debug("Not moving {} to {}: {} is that address", event.deviceId(), event.host(), event.from());
+            return;
+        }
+        AfterLock after = new AfterLock();
+        synchronized (lock) {
+            Optional<Device> registered = registry.findById(event.deviceId())
+                    .filter(device -> device.hasAdapter(event.adapterId())
+                            && device.host().equalsIgnoreCase(event.from())
+                            && device.adapterSettings(event.adapterId()).entrySet()
+                                    .containsAll(event.provedWith().entrySet()));
+            if (registered.isEmpty()) {
+                log.debug("Not moving {} to {}: it is not at {} as it was proved any more", event.deviceId(),
+                        event.host(), event.from());
+                return;
+            }
+            Device device = registered.get();
+            Map<String, String> settings = new LinkedHashMap<>(device.adapterSettings(event.adapterId()));
+            settings.putAll(event.settings());
+            Device moved = new Device(device.id(), device.name(), device.kind(), event.host(),
+                    device.withAdapter(event.adapterId(), settings).adapters(), device.lastSeen());
+            registry.save(moved);
+            after.connect(moved);
+            log.info("{} answers at {} now, not at {}; moved it there and reconnecting", device.name(), event.host(),
+                    event.from());
+        }
+        after.run();
     }
 
     /**
