@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.adapters.tizen;
 
 import dev.andre.homecontrol.adapters.net.WakeOnLan;
+import dev.andre.homecontrol.adapters.support.PairingKeys;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.device.Devices;
@@ -45,6 +46,11 @@ class TizenTokenMigrationTest {
 
     private static Device samsung(Map<String, String> settings) {
         return new Device("sam-1", "Samsung", DeviceKind.TIZEN, "192.168.1.31", Map.of("tizen", settings), Instant.now());
+    }
+
+    @Test
+    void theKeyFamilyIsThisAdapters() {
+        assertThat(PairingKeys.Family.TIZEN.adapterId()).isEqualTo(TizenSettings.ADAPTER_ID);
     }
 
     @Test

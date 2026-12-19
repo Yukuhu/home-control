@@ -96,7 +96,7 @@ public class TizenAdapter implements DeviceAdapter, AdapterDiscovery {
     /** Moves a token still in devices.json into a device secret. Idempotent, and safe to rerun after a crash. */
     @Override
     public Device migrate(Device device) {
-        return keys.migrate(device, TizenSettings.LEGACY_TOKEN);
+        return keys.migrate(device);
     }
 
     @Override
