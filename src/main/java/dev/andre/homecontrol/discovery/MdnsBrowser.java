@@ -63,15 +63,18 @@ public class MdnsBrowser implements AutoCloseable {
         }
     }
 
-    /** jmDNS's own JVM setting for its address: an address or a host name, used as given. */
+    /** The household's choice of interface: an interface name or an address of this host. */
+    private static final String INTERFACE_SETTING = "home-control.discovery.interface";
+    /** jmDNS's own JVM setting for its address, older than {@link #INTERFACE_SETTING}: an address or a host name. */
     private static final String LEGACY_INTERFACE_SETTING = "net.mdns.interface";
 
     private static final Logger log = LoggerFactory.getLogger(MdnsBrowser.class);
-    /** Private networks first: that is where a household's TVs are. */
+    /** Private networks first and link-local last: a household's TVs are on its private network. */
     private static final Comparator<InterfaceAddress> PRIVATE_FIRST =
-            Comparator.comparingInt(candidate -> candidate.address().isSiteLocalAddress() ? 0 : 1);
+            Comparator.comparingInt(candidate -> preference(candidate.address()));
 
     private final boolean enabled;
+    private final String networkInterface;
     private final Map<String, List<Listener>> listeners = new ConcurrentHashMap<>();
 
     private JmDNS jmdns;
@@ -89,12 +92,17 @@ public class MdnsBrowser implements AutoCloseable {
                 "docker", "br-", "veth", "virbr", "podman", "cni", "flannel", "lxcbr", "lxdbr", "incusbr");
 
         /**
-         * Whether the host's own choice may listen here: an IPv4 address of an interface that is up and can multicast,
-         * and neither loopback, link-local nor a point-to-point link such as a VPN tunnel.
+         * Whether the automatic choice may listen here: an address jmDNS can listen on ({@link #listenable()}) that is
+         * neither loopback, link-local nor on a point-to-point link such as a VPN tunnel.
          */
         boolean usable() {
-            return up && multicast && !loopback && !pointToPoint && address instanceof Inet4Address
+            return listenable() && !loopback && !pointToPoint
                     && !address.isLoopbackAddress() && !address.isAnyLocalAddress() && !address.isLinkLocalAddress();
+        }
+
+        /** An IPv4 address of an interface that is up and can multicast: all the household's own choice needs. */
+        boolean listenable() {
+            return up && multicast && address instanceof Inet4Address;
         }
 
         /**
@@ -114,6 +122,7 @@ public class MdnsBrowser implements AutoCloseable {
     record MdnsBinding(InetAddress address, String interfaceName, Chosen chosen) {
 
         enum Chosen {
+            SETTING("set by " + INTERFACE_SETTING),
             LEGACY_SETTING("set by " + LEGACY_INTERFACE_SETTING),
             ROUTE("the interface the host routes multicast through"),
             HOST_NAME("the address of this host's name"),
@@ -144,9 +153,19 @@ public class MdnsBrowser implements AutoCloseable {
         }
     }
 
-    /** Created by {@code HomeControlConfiguration} from {@code home-control.discovery.enabled}. */
+    /** A browser that leaves the interface to the host. */
     public MdnsBrowser(boolean enabled) {
+        this(enabled, "");
+    }
+
+    /**
+     * Created by {@code HomeControlConfiguration} from {@code home-control.discovery.*}.
+     *
+     * @param networkInterface an interface name or an address of this host, or blank to leave the choice to the host
+     */
+    public MdnsBrowser(boolean enabled, String networkInterface) {
         this.enabled = enabled;
+        this.networkInterface = networkInterface == null ? "" : networkInterface;
     }
 
     /** Safe before or after {@link #start()}. */
@@ -173,8 +192,8 @@ public class MdnsBrowser implements AutoCloseable {
             return;
         }
         try {
-            MdnsBinding binding = chooseBinding(System.getProperty(LEGACY_INTERFACE_SETTING), interfaces(),
-                    MdnsBrowser::routedSource, InetAddress::getLocalHost);
+            MdnsBinding binding = chooseBinding(networkInterface, System.getProperty(LEGACY_INTERFACE_SETTING),
+                    interfaces(), MdnsBrowser::routedSource, InetAddress::getLocalHost);
             jmdns = JmDNS.create(binding.jmdnsAddress());
             listeners.keySet().forEach(type -> jmdns.addServiceListener(type, new JmdnsListener(type)));
             log.info("{}; listening for {}", binding.describe(), listeners.keySet());
@@ -184,18 +203,24 @@ public class MdnsBrowser implements AutoCloseable {
     }
 
     /**
-     * The address jmDNS listens on. {@code net.mdns.interface} decides when it is set. Otherwise the first of these that
-     * is an address of a usable interface of this host ({@link InterfaceAddress#usable()}) wins: the address the host
-     * routes the mDNS group from, the address of its host name, the first multicast-capable interface. So a host name
-     * that resolves to loopback or to a stale address, and a VPN tunnel that holds the default route, are passed over.
+     * The address jmDNS listens on. {@code home-control.discovery.interface} decides when it is set, and then
+     * {@code net.mdns.interface}. Otherwise the first of these that is an address of a usable interface of this host
+     * ({@link InterfaceAddress#usable()}) wins: the address the host routes the mDNS group from, the address of its
+     * host name, the first multicast-capable interface. So a host name that resolves to loopback or to a stale address,
+     * and a VPN tunnel that holds the default route, are passed over.
      *
+     * @param setting the value of {@code home-control.discovery.interface}; blank leaves the choice to the host
      * @param legacySetting the value of {@code net.mdns.interface}, or {@code null}
      * @param routed the address the host routes the mDNS group from; failing means "no route"
      * @param localHost the address of this host's name; failing means "does not resolve"
-     * @throws UnknownHostException when {@code net.mdns.interface} does not resolve, or no interface is usable
+     * @throws UnknownHostException when the setting names nothing this host can listen on,
+     *                              {@code net.mdns.interface} does not resolve, or no interface is usable
      */
-    static MdnsBinding chooseBinding(String legacySetting, List<InterfaceAddress> interfaces, AddressLookup routed,
-                                     AddressLookup localHost) throws UnknownHostException {
+    static MdnsBinding chooseBinding(String setting, String legacySetting, List<InterfaceAddress> interfaces,
+                                     AddressLookup routed, AddressLookup localHost) throws UnknownHostException {
+        if (setting != null && !setting.isBlank()) {
+            return configured(setting.strip(), interfaces);
+        }
         // Blank is unset: InetAddress.getByName("") is loopback, which is what this method exists to avoid.
         if (legacySetting != null && !legacySetting.isBlank()) {
             InetAddress address = InetAddress.getByName(legacySetting.strip());
@@ -208,6 +233,41 @@ public class MdnsBrowser implements AutoCloseable {
                 .or(() -> selectFallback(interfaces).map(candidate -> candidate.bindingAs(
                         MdnsBinding.Chosen.FIRST_INTERFACE)))
                 .orElseThrow(() -> new UnknownHostException("No multicast-capable IPv4 interface is available"));
+    }
+
+    /**
+     * The household's choice: the interface with that name, or the interface with that address. It may be a
+     * point-to-point or link-local one, but it must be up, multicast-capable and IPv4. There is no DNS lookup.
+     */
+    private static MdnsBinding configured(String setting, List<InterfaceAddress> interfaces)
+            throws UnknownHostException {
+        List<InterfaceAddress> named = interfaces.stream()
+                .filter(candidate -> candidate.name().equals(setting)).toList();
+        if (!named.isEmpty()) {
+            return named.stream().filter(InterfaceAddress::listenable).min(PRIVATE_FIRST)
+                    .map(candidate -> candidate.bindingAs(MdnsBinding.Chosen.SETTING))
+                    .orElseThrow(() -> refused(setting,
+                            "names an interface that is down, cannot multicast or has no IPv4 address"));
+        }
+        InetAddress address;
+        try {
+            address = InetAddress.ofLiteral(setting);
+        } catch (IllegalArgumentException _) {
+            throw refused(setting, "is neither an interface of this host nor an address");
+        }
+        List<InterfaceAddress> holding = interfaces.stream()
+                .filter(candidate -> candidate.address().equals(address)).toList();
+        if (holding.isEmpty()) {
+            throw refused(setting, "is not an address of this host");
+        }
+        return holding.stream().filter(InterfaceAddress::listenable).findFirst()
+                .map(candidate -> candidate.bindingAs(MdnsBinding.Chosen.SETTING))
+                .orElseThrow(() -> refused(setting,
+                        "is not an IPv4 address of an interface that is up and can multicast"));
+    }
+
+    private static UnknownHostException refused(String setting, String reason) {
+        return new UnknownHostException(INTERFACE_SETTING + "=" + setting + " " + reason);
     }
 
     private static Optional<MdnsBinding> onAUsableInterface(AddressLookup lookup, List<InterfaceAddress> interfaces,
@@ -232,6 +292,13 @@ public class MdnsBrowser implements AutoCloseable {
     private static Optional<InterfaceAddress> selectFallback(List<InterfaceAddress> addresses) {
         return addresses.stream().filter(InterfaceAddress::usable)
                 .min(Comparator.comparing(InterfaceAddress::guestNetwork).thenComparing(PRIVATE_FIRST));
+    }
+
+    private static int preference(InetAddress address) {
+        if (address.isSiteLocalAddress()) {
+            return 0;
+        }
+        return address.isLinkLocalAddress() ? 2 : 1;
     }
 
     /** Every address of every interface of this host; an interface that cannot be read is left out. */
@@ -260,7 +327,8 @@ public class MdnsBrowser implements AutoCloseable {
     /** The address the kernel would send an mDNS query from. A UDP connect only picks the route: nothing is sent. */
     private static InetAddress routedSource() throws IOException {
         try (DatagramSocket probe = new DatagramSocket()) {
-            probe.connect(new InetSocketAddress(InetAddress.ofLiteral(DNSConstants.MDNS_GROUP), DNSConstants.MDNS_PORT));
+            InetAddress group = InetAddress.ofLiteral(DNSConstants.MDNS_GROUP);
+            probe.connect(new InetSocketAddress(group, DNSConstants.MDNS_PORT));
             return probe.getLocalAddress();
         }
     }

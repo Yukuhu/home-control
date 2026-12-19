@@ -107,7 +107,7 @@ public class HomeControlConfiguration {
     /** The one mDNS browser every adapter's discovery shares (spec §7). */
     @Bean
     public MdnsBrowser mdnsBrowser(HomeControlProperties properties) {
-        return new MdnsBrowser(properties.discovery().enabled());
+        return new MdnsBrowser(properties.discovery().enabled(), properties.discovery().networkInterface());
     }
 
     @Bean

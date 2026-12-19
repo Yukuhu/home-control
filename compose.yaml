@@ -18,10 +18,13 @@ services:
     # The Android TV keystore password is generated and kept encrypted in ./data/secrets.json. An install that
     # set HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD here before keeps working: keep that setting, or drop it and
     # a keystore made with the old default change-me is re-protected under a generated password.
-    # The app listens on 8080 by default. Spring Boot reads SERVER_PORT, so uncommenting this is all that is
-    # needed under host networking:
+    # The app listens on 8080 by default. Spring Boot reads SERVER_PORT, so uncommenting it is all that is
+    # needed under host networking. The start log names the network mDNS discovery listens on; uncomment
+    # HOME_CONTROL_DISCOVERY_INTERFACE, with an interface name or this host's address on the TVs' network,
+    # only when the log names another one:
     # environment:
     #   SERVER_PORT: 9090
+    #   HOME_CONTROL_DISCOVERY_INTERFACE: eth0
     restart: unless-stopped
 
 # Bridge-mode alternative (no discovery, manual address entry only):
