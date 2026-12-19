@@ -92,6 +92,7 @@ public final class ThemeCatalog {
         }
         synchronized (this) {
             load();
+            sweep();
             publishView();
         }
     }
@@ -153,9 +154,14 @@ public final class ThemeCatalog {
         if (candidate.revision().equals(current)) throw new ThemeException(409, "This theme package is already installed.");
         if (previous == null && entries.size() >= MAX_IMPORTS) throw new ThemeException(507, "The limit of 32 imported themes has been reached.");
         Path revisionPath = revisionPath(id, candidate.sourceRevision());
+        // The revision this update stops retaining, whose files count as freed.
+        String replaced = previous != null && previous.previous() != null && !previous.previous().equals(candidate.sourceRevision())
+                ? previous.previous() : null;
         boolean published = false;
         try {
-            if (storedBytes() + (Files.exists(revisionPath, LinkOption.NOFOLLOW_LINKS) ? 0 : candidate.storedSize()) > MAX_STORAGE) {
+            long freed = replaced == null ? 0 : bytesUnder(revisionPath(id, replaced));
+            long added = Files.exists(revisionPath, LinkOption.NOFOLLOW_LINKS) ? 0 : candidate.storedSize();
+            if (bytesUnder(directory) - freed + added > MAX_STORAGE) {
                 throw new ThemeException(507, "Imported theme storage exceeds the 256 MiB limit, including retained revisions.");
             }
             published = publish(candidate);
@@ -170,7 +176,7 @@ public final class ThemeCatalog {
             retained.remove(id);
             if (prior != null) { retained.put(id, prior); publicAssets.putAll(prior.presentation()); }
             publicAssets.putAll(stored.presentation());
-            if (previous != null && previous.previous() != null && !previous.previous().equals(candidate.sourceRevision())) unused.add(new Unused(id, previous.previous()));
+            if (replaced != null) unused.add(new Unused(id, replaced));
             return stored.descriptor();
         } catch (IOException | StorageException e) {
             if (published) reclaim(id, candidate.sourceRevision());
@@ -276,6 +282,69 @@ public final class ThemeCatalog {
         });
     }
 
+    /**
+     * Under the monitor, at startup: removes what an install that stopped half way left behind. Staging directories
+     * and temporary catalogs always go, since nothing names them. A revision directory goes only when catalog.json
+     * exists and was read, and names it as neither the current nor the previous revision of its theme; a theme
+     * directory that no entry names goes too once it is empty. Nothing else is touched, and no link is followed.
+     */
+    private void sweep() {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return;
+        boolean catalogRead = !damagedRegistry && Files.isRegularFile(registry.file(), LinkOption.NOFOLLOW_LINKS);
+        for (Path file : contents(directory)) {
+            String name = file.getFileName().toString();
+            if (name.startsWith(".catalog.json-") && name.endsWith(".tmp") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                removeLeftover(file);
+            }
+        }
+        Path packages = directory.resolve("packages");
+        if (!Files.isDirectory(packages, LinkOption.NOFOLLOW_LINKS)) return;
+        for (Path theme : contents(packages)) {
+            String id = theme.getFileName().toString();
+            if (ThemeArchive.validId(id) && !ThemeArchive.reserved(id) && Files.isDirectory(theme, LinkOption.NOFOLLOW_LINKS)) {
+                sweep(theme, entries.get(id), catalogRead);
+            }
+        }
+    }
+
+    /** One theme's directory: its staging directories, and the revisions a catalog that was read does not name. */
+    private void sweep(Path theme, Revision named, boolean catalogRead) {
+        for (Path child : contents(theme)) {
+            String name = child.getFileName().toString();
+            boolean unfinished = name.startsWith(".staging-");
+            boolean unnamed = catalogRead && name.matches(REVISION_PATTERN)
+                    && (named == null || !name.equals(named.current()) && !name.equals(named.previous()));
+            if ((unfinished || unnamed) && Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) removeLeftover(child);
+        }
+        if (catalogRead && named == null) {
+            try {
+                Files.deleteIfExists(theme);
+            } catch (IOException _) {
+                // Not empty: it holds files the sweep does not know, which stay.
+            }
+        }
+    }
+
+    /** Removes a leftover file or directory tree: true if it is gone. */
+    private boolean removeLeftover(Path path) {
+        try {
+            if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) deleteTree(path);
+            else Files.deleteIfExists(path);
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    /** A directory's entries, or none if it cannot be listed. */
+    private static List<Path> contents(Path directory) {
+        try (var paths = Files.list(directory)) {
+            return paths.toList();
+        } catch (IOException _) {
+            return List.of();
+        }
+    }
+
     private ThemePackage readRevision(String id, String revision) throws IOException {
         Map<String, byte[]> files = readSource(id, revision);
         if (!files.keySet().containsAll(Set.of("theme.json", TOKENS, "LICENSE"))) throw ThemeException.invalid("Incomplete stored theme.");
@@ -333,11 +402,11 @@ public final class ThemeCatalog {
         } finally { deleteTree(staging); }
     }
 
-    private long storedBytes() throws IOException {
-        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return 0;
-        noLinks(directory);
+    private long bytesUnder(Path root) throws IOException {
+        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return 0;
+        noLinks(root);
         long total = 0;
-        try (var paths = Files.walk(directory)) {
+        try (var paths = Files.walk(root)) {
             for (Path path : paths.toList()) {
                 if (Files.isSymbolicLink(path)) throw new IOException("Symbolic links are not valid theme storage.");
                 if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) total += Files.size(path);
@@ -356,8 +425,10 @@ public final class ThemeCatalog {
         if (!ThemeArchive.validId(id) || ThemeArchive.reserved(id) || !revision.matches(REVISION_PATTERN)) {
             throw ThemeException.invalid("Invalid imported theme storage path.");
         }
-        return directory.resolve("packages").resolve(id).resolve(revision);
+        return packages().resolve(id).resolve(revision);
     }
+    /** Where each imported theme keeps its revisions, as {@code packages/<id>/<source revision>/}. */
+    private Path packages() { return directory.resolve("packages"); }
     private Path sourcePath(String id, String revision) { return revisionPath(id, revision).resolve("source"); }
     private void noLinks(Path path) throws IOException {
         Path part = directory;
@@ -381,7 +452,7 @@ public final class ThemeCatalog {
         return failed;
     }
     private void deleteTree(Path root) throws IOException {
-        Path packages = directory.resolve("packages");
+        Path packages = packages();
         Path normalized = root.toAbsolutePath().normalize();
         if (!normalized.startsWith(packages) || normalized.equals(packages)) {
             throw new IOException("Theme cleanup must stay inside package storage.");

@@ -34,7 +34,9 @@ the selected theme; exports and management follow the normal application login r
 (Amended 2026-12-19: the catalog keeps descriptors, compiled CSS and an index of each revision's presentation files
 in memory. Images and fonts are served from `packages/<id>/<source revision>/source/`, the validated source that the
 source digest covers, so the layout on disk is unchanged. An export reads that source and checks it against its
-digest. The stored compiled `theme.css` is still never served: startup compiles each revision again.)
+digest. The stored compiled `theme.css` is still never served: startup compiles each revision again. At startup the
+catalog removes `.staging-*` directories and a leftover temporary `catalog.json` that a stopped install or write left
+behind; when `catalog.json` exists and can be read, it also removes the revision directories it does not name.)
 
 Selection remains per browser, using the existing `homecontrol.theme.v1` key and built-in IDs. Recovery uses Default
 and excludes imported styling even during login. Offline caching is limited to presentation resources; it does not
