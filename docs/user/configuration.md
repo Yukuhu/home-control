@@ -5,6 +5,7 @@ Every setting, as a Spring property or an environment variable.
 | Property | Default | Meaning |
 |---|---|---|
 | `SERVER_PORT` | `8080` | Port the web UI listens on |
+| `JDK_JAVA_OPTIONS` | unset | Java options, such as the heap size; see [Java options](#java-options) |
 | `home-control.data-dir` | `/data` in Docker | Where the keystore, device registry, secrets and settings live |
 | `home-control.discovery.enabled` | `true` | Turn mDNS off entirely |
 | `home-control.androidtv.enabled` | `true` | Turn Android TV off entirely; the setup page drops its pairing form (`HOME_CONTROL_ANDROIDTV_ENABLED`) |
@@ -115,6 +116,14 @@ A dashboard preference in `sources.json` that this version does not accept, such
 service it does not offer or a refresh interval outside 1 to 1440 minutes, is left out when the
 file is read and named once in the log; the household's other choices still apply. It stays in
 the file until the next change saved under **Setup → Dashboard**, which saves without it.
+
+## Java options
+
+Java sizes its heap at about a quarter of the container's memory limit, or of the host's memory without one. To
+change that, set `JDK_JAVA_OPTIONS` under `environment:` in `compose.yaml`, for example to
+`-XX:MaxRAMPercentage=50` or `-Xmx256m`. If the app runs out of memory, it stops with exit code 3 and
+`restart: unless-stopped` starts it again, instead of running on with part of it stopped. An option in
+`JDK_JAVA_OPTIONS` cannot switch that off.
 
 ## Renamed settings
 

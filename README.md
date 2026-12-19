@@ -30,6 +30,11 @@ or the container will publish 8080 while the app listens on your chosen port.
 The image checks its own health: `docker ps` (and CasaOS) shows the container as
 `healthy` once the app answers, usually within a minute of starting.
 
+Java sizes its heap at about a quarter of the container's memory limit, or of
+the host's memory without one; `JDK_JAVA_OPTIONS` changes that (see
+[Java options](docs/user/configuration.md#java-options)). If the app runs out of
+memory, it stops, and its restart policy starts it again.
+
 ## Running a prebuilt image
 
 CI publishes a multi-arch image (`linux/amd64` and `linux/arm64`) to

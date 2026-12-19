@@ -41,4 +41,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${SERVER_PORT:-8080} && printf 'GET /health HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
 USER ${RUN_AS}
-ENTRYPOINT ["java", "-jar", "/app/app.jar", "--home-control.data-dir=/data"]
+# Out of memory, the JVM exits with code 3 and the restart policy starts it again, instead of running on with a
+# session loop or the rail ticker stopped. JDK_JAVA_OPTIONS, which comes first, takes heap options and cannot
+# switch this off.
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar", "--home-control.data-dir=/data"]
