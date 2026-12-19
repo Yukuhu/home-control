@@ -96,6 +96,7 @@ alone.
 | Outside `adapters`, only `config` makes a `JsonMapper`, with `builder()`, `shared()` or `new` | strict |
 | `config` depends on no other application package | strict |
 | Nothing outside `device` depends on it, except the application's configuration (`HomeControlConfiguration`): callers use the four `core` device interfaces | strict |
+| Only `device` writes the device registry (`DeviceRegistry.save`, `delete`, `replace`): every write runs under its `RegistryLock`, and the adapters only read it | strict |
 | `jakarta.servlet` is used only in `web`, `security`, controllers and controller advice | strict |
 | Only `LoginService` starts, resumes and ends a login session (`LoginContext.startSession`, `resumeSession`, `endSession`) | strict |
 | Only `LoginContextResolver` makes a `RequestLoginContext`, for a controller's `LoginContext` argument and for the login gate | strict |
