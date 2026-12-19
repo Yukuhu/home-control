@@ -10,10 +10,13 @@ import javax.jmdns.JmDNS;
 import javax.jmdns.ServiceEvent;
 import javax.jmdns.ServiceInfo;
 import javax.jmdns.ServiceListener;
+import javax.jmdns.impl.constants.DNSConstants;
 
 import java.io.IOException;
+import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.UnknownHostException;
@@ -30,6 +33,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * The application's one jmDNS instance (spec §7: discovery is one service). Adapters register
  * the service types they care about; nobody else opens a multicast socket.
+ *
+ * <p>jmDNS listens on one address, which {@link #chooseBinding} picks and the start log names. With a loopback
+ * address its queries never leave this host, so a host name that resolves to 127.0.1.1 (Debian, Ubuntu and
+ * Raspberry Pi OS) must not decide it.
  *
  * <p>Multicast does not cross a Docker bridge network, so the UI always offers manual entry too.
  */
@@ -56,7 +63,13 @@ public class MdnsBrowser implements AutoCloseable {
         }
     }
 
+    /** jmDNS's own JVM setting for its address: an address or a host name, used as given. */
+    private static final String LEGACY_INTERFACE_SETTING = "net.mdns.interface";
+
     private static final Logger log = LoggerFactory.getLogger(MdnsBrowser.class);
+    /** Private networks first: that is where a household's TVs are. */
+    private static final Comparator<InterfaceAddress> PRIVATE_FIRST =
+            Comparator.comparingInt(candidate -> candidate.address().isSiteLocalAddress() ? 0 : 1);
 
     private final boolean enabled;
     private final Map<String, List<Listener>> listeners = new ConcurrentHashMap<>();
@@ -68,7 +81,68 @@ public class MdnsBrowser implements AutoCloseable {
         InetAddress resolve() throws IOException;
     }
 
-    record InterfaceAddress(InetAddress address, boolean up, boolean multicast, boolean loopback) {}
+    /** One address of one of this host's network interfaces, with what the interface says about itself. */
+    record InterfaceAddress(String name, InetAddress address, boolean up, boolean multicast, boolean loopback,
+                            boolean pointToPoint) {
+
+        private static final List<String> GUEST_NETWORK_PREFIXES = List.of(
+                "docker", "br-", "veth", "virbr", "podman", "cni", "flannel", "lxcbr", "lxdbr", "incusbr");
+
+        /**
+         * Whether the host's own choice may listen here: an IPv4 address of an interface that is up and can multicast,
+         * and neither loopback, link-local nor a point-to-point link such as a VPN tunnel.
+         */
+        boolean usable() {
+            return up && multicast && !loopback && !pointToPoint && address instanceof Inet4Address
+                    && !address.isLoopbackAddress() && !address.isAnyLocalAddress() && !address.isLinkLocalAddress();
+        }
+
+        /**
+         * Whether the host keeps this interface for its containers or virtual machines, such as docker0, where no TV is.
+         * Recognised by the names Docker, Podman, libvirt, LXC, LXD, Incus, CNI and flannel give such interfaces.
+         */
+        boolean guestNetwork() {
+            return GUEST_NETWORK_PREFIXES.stream().anyMatch(name::startsWith);
+        }
+
+        MdnsBinding bindingAs(MdnsBinding.Chosen chosen) {
+            return new MdnsBinding(address, name, chosen);
+        }
+    }
+
+    /** Where jmDNS listens, and how that was chosen. */
+    record MdnsBinding(InetAddress address, String interfaceName, Chosen chosen) {
+
+        enum Chosen {
+            LEGACY_SETTING("set by " + LEGACY_INTERFACE_SETTING),
+            ROUTE("the interface the host routes multicast through"),
+            HOST_NAME("the address of this host's name"),
+            FIRST_INTERFACE("the first multicast-capable interface");
+
+            private final String phrase;
+
+            Chosen(String phrase) {
+                this.phrase = phrase;
+            }
+        }
+
+        /**
+         * {@link #address} under its own name, for jmDNS. jmDNS names its host after the address whatever name the
+         * address carries, but asks for that name first, and an address read from an interface carries none: every
+         * start would wait on a reverse DNS lookup, seconds long when the DNS server does not answer. An IPv6 address,
+         * which only {@code net.mdns.interface} can give, keeps its scope as it is.
+         */
+        InetAddress jmdnsAddress() throws UnknownHostException {
+            return address instanceof Inet4Address
+                    ? InetAddress.getByAddress(address.getHostAddress(), address.getAddress())
+                    : address;
+        }
+
+        /** The start log's line: the address, its interface, and how they were chosen. */
+        String describe() {
+            return "mDNS discovery on " + address.getHostAddress() + " (" + interfaceName + ", " + chosen.phrase + ")";
+        }
+    }
 
     /** Created by {@code HomeControlConfiguration} from {@code home-control.discovery.enabled}. */
     public MdnsBrowser(boolean enabled) {
@@ -99,52 +173,96 @@ public class MdnsBrowser implements AutoCloseable {
             return;
         }
         try {
-            jmdns = JmDNS.create(bindAddress(System.getProperty("net.mdns.interface"),
-                    InetAddress::getLocalHost, MdnsBrowser::interfaceFallback));
+            MdnsBinding binding = chooseBinding(System.getProperty(LEGACY_INTERFACE_SETTING), interfaces(),
+                    MdnsBrowser::routedSource, InetAddress::getLocalHost);
+            jmdns = JmDNS.create(binding.jmdnsAddress());
             listeners.keySet().forEach(type -> jmdns.addServiceListener(type, new JmdnsListener(type)));
-            log.info("Listening for {}", listeners.keySet());
+            log.info("{}; listening for {}", binding.describe(), listeners.keySet());
         } catch (IOException e) {
             log.warn("Could not start mDNS discovery ({}); use manual entry", e.getMessage());
         }
     }
 
-    static InetAddress bindAddress(String configured, AddressLookup localHost, AddressLookup fallback) throws IOException {
-        if (configured != null) return InetAddress.getByName(configured);
-        try {
-            return localHost.resolve();
-        } catch (UnknownHostException _) {
-            return fallback.resolve();
+    /**
+     * The address jmDNS listens on. {@code net.mdns.interface} decides when it is set. Otherwise the first of these that
+     * is an address of a usable interface of this host ({@link InterfaceAddress#usable()}) wins: the address the host
+     * routes the mDNS group from, the address of its host name, the first multicast-capable interface. So a host name
+     * that resolves to loopback or to a stale address, and a VPN tunnel that holds the default route, are passed over.
+     *
+     * @param legacySetting the value of {@code net.mdns.interface}, or {@code null}
+     * @param routed the address the host routes the mDNS group from; failing means "no route"
+     * @param localHost the address of this host's name; failing means "does not resolve"
+     * @throws UnknownHostException when {@code net.mdns.interface} does not resolve, or no interface is usable
+     */
+    static MdnsBinding chooseBinding(String legacySetting, List<InterfaceAddress> interfaces, AddressLookup routed,
+                                     AddressLookup localHost) throws UnknownHostException {
+        // Blank is unset: InetAddress.getByName("") is loopback, which is what this method exists to avoid.
+        if (legacySetting != null && !legacySetting.isBlank()) {
+            InetAddress address = InetAddress.getByName(legacySetting.strip());
+            String name = interfaces.stream().filter(candidate -> candidate.address().equals(address))
+                    .map(InterfaceAddress::name).findFirst().orElse("unknown interface");
+            return new MdnsBinding(address, name, MdnsBinding.Chosen.LEGACY_SETTING);
         }
+        return onAUsableInterface(routed, interfaces, MdnsBinding.Chosen.ROUTE)
+                .or(() -> onAUsableInterface(localHost, interfaces, MdnsBinding.Chosen.HOST_NAME))
+                .or(() -> selectFallback(interfaces).map(candidate -> candidate.bindingAs(
+                        MdnsBinding.Chosen.FIRST_INTERFACE)))
+                .orElseThrow(() -> new UnknownHostException("No multicast-capable IPv4 interface is available"));
     }
 
-    private static InetAddress interfaceFallback() throws IOException {
+    private static Optional<MdnsBinding> onAUsableInterface(AddressLookup lookup, List<InterfaceAddress> interfaces,
+                                                            MdnsBinding.Chosen chosen) {
+        InetAddress address;
+        try {
+            address = lookup.resolve();
+        } catch (IOException _) {
+            // No route, or a host name that does not resolve: the next way decides.
+            return Optional.empty();
+        }
+        return interfaces.stream()
+                .filter(candidate -> candidate.usable() && candidate.address().equals(address))
+                .findFirst()
+                .map(candidate -> candidate.bindingAs(chosen));
+    }
+
+    /**
+     * The host's own networks before those it keeps for containers and virtual machines, then private networks first.
+     * Java lists the newest interface first, and Docker makes docker0 after the network card.
+     */
+    private static Optional<InterfaceAddress> selectFallback(List<InterfaceAddress> addresses) {
+        return addresses.stream().filter(InterfaceAddress::usable)
+                .min(Comparator.comparing(InterfaceAddress::guestNetwork).thenComparing(PRIVATE_FIRST));
+    }
+
+    /** Every address of every interface of this host; an interface that cannot be read is left out. */
+    private static List<InterfaceAddress> interfaces() throws SocketException {
         List<InterfaceAddress> addresses = new ArrayList<>();
         Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
         if (interfaces != null) {
             while (interfaces.hasMoreElements()) {
                 NetworkInterface network = interfaces.nextElement();
                 try {
+                    String name = network.getName();
                     boolean up = network.isUp();
                     boolean multicast = network.supportsMulticast();
                     boolean loopback = network.isLoopback();
-                    network.getInetAddresses().asIterator().forEachRemaining(address ->
-                            addresses.add(new InterfaceAddress(address, up, multicast, loopback)));
+                    boolean pointToPoint = network.isPointToPoint();
+                    network.getInetAddresses().asIterator().forEachRemaining(address -> addresses.add(
+                            new InterfaceAddress(name, address, up, multicast, loopback, pointToPoint)));
                 } catch (SocketException _) {
                     // Another interface may still be available.
                 }
             }
         }
-        return selectFallback(addresses).orElseThrow(() ->
-                new UnknownHostException("No multicast-capable IPv4 interface is available"));
+        return addresses;
     }
 
-    static Optional<InetAddress> selectFallback(List<InterfaceAddress> addresses) {
-        return addresses.stream()
-                .filter(candidate -> candidate.up() && candidate.multicast() && !candidate.loopback()
-                        && candidate.address() instanceof Inet4Address
-                        && !candidate.address().isLoopbackAddress() && !candidate.address().isAnyLocalAddress())
-                .min(Comparator.comparingInt(candidate -> candidate.address().isSiteLocalAddress() ? 0 : 1))
-                .map(InterfaceAddress::address);
+    /** The address the kernel would send an mDNS query from. A UDP connect only picks the route: nothing is sent. */
+    private static InetAddress routedSource() throws IOException {
+        try (DatagramSocket probe = new DatagramSocket()) {
+            probe.connect(new InetSocketAddress(InetAddress.ofLiteral(DNSConstants.MDNS_GROUP), DNSConstants.MDNS_PORT));
+            return probe.getLocalAddress();
+        }
     }
 
     /** Pure mapping so it can be tested without multicast. */

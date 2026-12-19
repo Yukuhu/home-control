@@ -1,8 +1,11 @@
 package dev.andre.homecontrol.discovery;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetAddress;
+import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Map;
@@ -13,60 +16,183 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MdnsBrowserTest {
 
+    private static final MdnsBrowser.AddressLookup NO_ROUTE = () -> {
+        throw new SocketException("Network is unreachable");
+    };
+    private static final MdnsBrowser.AddressLookup UNRESOLVED = () -> {
+        throw new UnknownHostException("container hostname");
+    };
+    private static final MdnsBrowser.AddressLookup UNUSED = () -> {
+        throw new AssertionError("this lookup must not run");
+    };
+
+    @ParameterizedTest
+    @ValueSource(strings = {"127.0.1.1", "127.0.0.1", "::1"})
+    void aHostnameThatResolvesToLoopbackFallsBackToAnInterface(String resolved) throws Exception {
+        assertThat(automatic(NO_ROUTE, at(resolved), loopback(), lan("eth0", "192.168.1.42")))
+                .isEqualTo(binding("192.168.1.42", "eth0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    @Test
+    void theInterfaceTheHostRoutesMulticastThroughWins() throws Exception {
+        assertThat(automatic(at("192.168.1.20"), UNUSED,
+                loopback(), lan("docker0", "172.17.0.1"), lan("eth0", "192.168.1.20")))
+                .isEqualTo(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.ROUTE));
+    }
+
+    @Test
+    void aRouteThroughAVpnTunnelIsPassedOver() throws Exception {
+        assertThat(automatic(at("10.8.0.2"), UNRESOLVED,
+                loopback(), tunnel("tun0", "10.8.0.2"), lan("eth0", "192.168.1.20")))
+                .isEqualTo(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    @Test
+    void aLinkLocalRouteSourceIsPassedOver() throws Exception {
+        assertThat(automatic(at("169.254.10.2"), UNRESOLVED, lan("eth0", "169.254.10.2"), lan("wlan0", "192.168.1.20")))
+                .isEqualTo(binding("192.168.1.20", "wlan0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    /**
+     * Java lists the newest interface first, and Docker makes docker0 after the network card: with nothing routed (no
+     * gateway, or a VPN holding the route) and the host name on 127.0.1.1, the bridge came first and won.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"docker0", "br-3f9c2a7e1b04", "veth4e1d2c3", "virbr0", "podman0", "cni-podman0", "cni0",
+            "flannel.1", "lxcbr0", "lxdbr0", "incusbr0"})
+    void aContainerOrVirtualMachineBridgeComesAfterTheHostsOwnNetwork(String bridge) throws Exception {
+        assertThat(automatic(NO_ROUTE, at("127.0.1.1"),
+                lan(bridge, "172.17.0.1"), lan("eth0", "192.168.1.42"), loopback()))
+                .isEqualTo(binding("192.168.1.42", "eth0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    /** No TV is on docker0, whatever network the host's own card is on. */
+    @Test
+    void aBridgeOnAPrivateNetworkStillComesAfterTheHostsOwnNetwork() throws Exception {
+        assertThat(automatic(NO_ROUTE, UNRESOLVED, lan("docker0", "172.17.0.1"), lan("eth0", "100.64.1.5")))
+                .isEqualTo(binding("100.64.1.5", "eth0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    @Test
+    void aBridgeIsUsedWhenNothingElseIs() throws Exception {
+        assertThat(automatic(NO_ROUTE, UNRESOLVED, lan("docker0", "172.17.0.1"), loopback()))
+                .isEqualTo(binding("172.17.0.1", "docker0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    @Test
+    void aHostNameOnALanInterfaceIsUsedWhenNothingIsRouted() throws Exception {
+        assertThat(automatic(NO_ROUTE, at("192.168.1.30"), lan("eth0", "192.168.1.20"), lan("eth1", "192.168.1.30")))
+                .isEqualTo(binding("192.168.1.30", "eth1", MdnsBrowser.MdnsBinding.Chosen.HOST_NAME));
+    }
+
+    @Test
+    void aHostNameThatIsNoAddressOfThisHostDoesNotWin() throws Exception {
+        assertThat(automatic(NO_ROUTE, at("10.0.0.8"), lan("eth0", "192.168.1.20")))
+                .isEqualTo(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
+    }
+
+    @Test
+    void netMdnsInterfaceStillWinsOverTheAutomaticChoice() throws Exception {
+        assertThat(MdnsBrowser.chooseBinding("10.0.0.7", List.of(lan("eth0", "10.0.0.7")), UNUSED, UNUSED))
+                .isEqualTo(binding("10.0.0.7", "eth0", MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING));
+    }
+
+    @Test
+    void netMdnsInterfaceIsUsedAsGivenEvenOnNoInterfaceOfThisHost() throws Exception {
+        assertThat(MdnsBrowser.chooseBinding("10.0.0.7", List.of(lan("eth0", "192.168.1.20")), UNUSED, UNUSED))
+                .isEqualTo(binding("10.0.0.7", "unknown interface", MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING));
+    }
+
+    /** An empty net.mdns.interface would otherwise be looked up as a host name, which gives loopback. */
+    @Test
+    void aBlankNetMdnsInterfaceLeavesTheChoiceToTheHost() throws Exception {
+        assertThat(MdnsBrowser.chooseBinding(" ", List.of(lan("eth0", "192.168.1.20")), at("192.168.1.20"), UNUSED))
+                .isEqualTo(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.ROUTE));
+    }
+
+    /**
+     * jmDNS asks the address it is given for its name before it names its host after the address, and an address read
+     * from an interface has none: without one, every start would wait on a reverse DNS lookup.
+     */
+    @Test
+    void jmdnsIsGivenTheAddressUnderItsOwnName() throws Exception {
+        assertThat(automatic(at("192.168.1.20"), UNUSED, lan("eth0", "192.168.1.20")).jmdnsAddress())
+                .hasToString("192.168.1.20/192.168.1.20");
+    }
+
+    @Test
+    void anIpv6NetMdnsInterfaceIsGivenToJmdnsAsItIs() throws Exception {
+        MdnsBrowser.MdnsBinding binding = binding("fe80::1%1", "unknown interface",
+                MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING);
+
+        assertThat(binding.jmdnsAddress()).isSameAs(binding.address());
+    }
+
+    @Test
+    void theChoiceIsDescribedForTheLog() {
+        assertThat(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.ROUTE).describe())
+                .isEqualTo("mDNS discovery on 192.168.1.20 (eth0, the interface the host routes multicast through)");
+    }
+
     @Test
     void unresolvedContainerHostnameFallsBackToMulticastCapableIpv4() throws Exception {
-        InetAddress expected = address(192, 168, 1, 42);
-        InetAddress selected = MdnsBrowser.bindAddress(null,
-                () -> { throw new UnknownHostException("container hostname"); },
-                () -> MdnsBrowser.selectFallback(List.of(
-                        candidate(address(127, 0, 0, 1), true, true, true),
-                        candidate(address(192, 168, 1, 8), false, true, false),
-                        candidate(address(192, 168, 1, 9), true, false, false),
-                        candidate(address(169, 254, 1, 2), true, true, false),
-                        candidate(expected, true, true, false))).orElseThrow());
-
-        assertThat(selected).isEqualTo(expected);
+        assertThat(automatic(NO_ROUTE, UNRESOLVED,
+                loopback(),
+                down("eth1", "192.168.1.8"),
+                withoutMulticast("eth2", "192.168.1.9"),
+                lan("eth3", "169.254.1.2"),
+                lan("eth3", "fe80::3"),
+                lan("eth4", "203.0.113.4"),
+                lan("eth5", "192.168.1.42")))
+                .isEqualTo(binding("192.168.1.42", "eth5", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE));
     }
 
     @Test
-    void explicitBindAddressTakesPriorityOverHostnameAndFallback() throws Exception {
-        InetAddress selected = MdnsBrowser.bindAddress("10.0.0.7",
-                () -> { throw new AssertionError("hostname lookup must not run"); },
-                () -> { throw new AssertionError("interface fallback must not run"); });
+    void noEligibleInterfacePreservesDiscoveryStartupFailure() {
+        MdnsBrowser.InterfaceAddress[] nothingUsable = {loopback(), down("eth0", "10.0.0.2"),
+                withoutMulticast("eth1", "10.0.0.3"), lan("eth2", "169.254.0.4"), lan("eth2", "2001:db8::4"),
+                tunnel("wg0", "10.8.0.5")};
 
-        assertThat(selected).isEqualTo(address(10, 0, 0, 7));
-    }
-
-    @Test
-    void resolvedContainerHostnameBypassesInterfaceFallback() throws Exception {
-        InetAddress expected = address(10, 0, 0, 8);
-
-        assertThat(MdnsBrowser.bindAddress(null, () -> expected,
-                () -> { throw new AssertionError("interface fallback must not run"); })).isEqualTo(expected);
-    }
-
-    @Test
-    void noEligibleInterfacePreservesDiscoveryStartupFailure() throws Exception {
-        assertThat(MdnsBrowser.selectFallback(List.of(
-                candidate(address(127, 0, 0, 1), true, true, true),
-                candidate(address(10, 0, 0, 2), false, true, false),
-                candidate(address(10, 0, 0, 3), true, false, false)))).isEmpty();
-
-        assertThatThrownBy(() -> MdnsBrowser.bindAddress(null,
-                () -> { throw new UnknownHostException("container hostname"); },
-                () -> MdnsBrowser.selectFallback(List.of()).orElseThrow(() ->
-                        new UnknownHostException("No multicast-capable IPv4 interface is available"))))
+        assertThatThrownBy(() -> automatic(NO_ROUTE, UNRESOLVED, nothingUsable))
                 .isInstanceOf(UnknownHostException.class)
                 .hasMessage("No multicast-capable IPv4 interface is available");
     }
 
-    private static MdnsBrowser.InterfaceAddress candidate(InetAddress address, boolean up, boolean multicast,
-                                                            boolean loopback) {
-        return new MdnsBrowser.InterfaceAddress(address, up, multicast, loopback);
+    private static MdnsBrowser.MdnsBinding automatic(MdnsBrowser.AddressLookup routed,
+                                                     MdnsBrowser.AddressLookup localHost,
+                                                     MdnsBrowser.InterfaceAddress... interfaces) throws Exception {
+        return MdnsBrowser.chooseBinding(null, List.of(interfaces), routed, localHost);
     }
 
-    private static InetAddress address(int a, int b, int c, int d) throws UnknownHostException {
-        return InetAddress.getByAddress(new byte[]{(byte) a, (byte) b, (byte) c, (byte) d});
+    private static MdnsBrowser.AddressLookup at(String address) {
+        return () -> InetAddress.ofLiteral(address);
+    }
+
+    private static MdnsBrowser.MdnsBinding binding(String address, String interfaceName,
+                                                   MdnsBrowser.MdnsBinding.Chosen chosen) {
+        return new MdnsBrowser.MdnsBinding(InetAddress.ofLiteral(address), interfaceName, chosen);
+    }
+
+    private static MdnsBrowser.InterfaceAddress lan(String name, String address) {
+        return new MdnsBrowser.InterfaceAddress(name, InetAddress.ofLiteral(address), true, true, false, false);
+    }
+
+    private static MdnsBrowser.InterfaceAddress down(String name, String address) {
+        return new MdnsBrowser.InterfaceAddress(name, InetAddress.ofLiteral(address), false, true, false, false);
+    }
+
+    private static MdnsBrowser.InterfaceAddress withoutMulticast(String name, String address) {
+        return new MdnsBrowser.InterfaceAddress(name, InetAddress.ofLiteral(address), true, false, false, false);
+    }
+
+    /** Claims multicast, so only its being loopback keeps it out. */
+    private static MdnsBrowser.InterfaceAddress loopback() {
+        return new MdnsBrowser.InterfaceAddress("lo", InetAddress.ofLiteral("127.0.0.1"), true, true, true, false);
+    }
+
+    /** A point-to-point link such as a VPN tunnel. */
+    private static MdnsBrowser.InterfaceAddress tunnel(String name, String address) {
+        return new MdnsBrowser.InterfaceAddress(name, InetAddress.ofLiteral(address), true, true, false, true);
     }
 
     @Test
