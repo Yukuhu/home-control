@@ -1,7 +1,6 @@
 package dev.andre.homecontrol.themes;
 
 import dev.andre.homecontrol.config.Json;
-import dev.andre.homecontrol.storage.AtomicFiles;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.storage.VersionedJsonFile;
@@ -263,8 +262,7 @@ public final class ThemeCatalog {
         Files.createDirectories(target.getParent());
         Path staging = Files.createTempDirectory(target.getParent(), ".staging-");
         try {
-            for (var file : theme.files().entrySet()) AtomicFiles.write(staging.resolve("source").resolve(file.getKey()), file.getValue(), false);
-            AtomicFiles.write(staging.resolve(STYLESHEET), theme.presentation().get(theme.prefix() + STYLESHEET).bytes(), false);
+            theme.writeTo(staging);
             Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
             return true;
         } finally { deleteTree(staging); }

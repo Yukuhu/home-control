@@ -175,10 +175,10 @@ class ThemeCatalogTest {
     @Test void assetAndPackageByteArraysCannotMutateInstalledState() {
         ThemeCatalog catalog = catalog();
         var descriptor = catalog.require("cyberpunk");
-        var original = catalog.asset(descriptor.stylesheet()).orElseThrow().bytes();
-        var leaked = catalog.asset(descriptor.stylesheet()).orElseThrow().bytes();
+        var original = read(catalog.asset(descriptor.stylesheet()).orElseThrow());
+        var leaked = read(catalog.asset(descriptor.stylesheet()).orElseThrow());
         leaked[0] = 0;
-        assertThat(catalog.asset(descriptor.stylesheet()).orElseThrow().bytes()).isEqualTo(original);
+        assertThat(read(catalog.asset(descriptor.stylesheet()).orElseThrow())).isEqualTo(original);
         var reviewed = catalog.inspect(zip(files("custom", null)));
         var manifest = reviewed.files().get("theme.json");
         manifest[0] = 0;
@@ -199,7 +199,7 @@ class ThemeCatalogTest {
         ThemeCatalog catalog = catalog();
         var current = catalog.require("custom");
         assertThat(catalog.problems()).isEmpty();
-        String compiled = new String(catalog.asset(current.stylesheet()).orElseThrow().bytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String compiled = new String(read(catalog.asset(current.stylesheet()).orElseThrow()), java.nio.charset.StandardCharsets.UTF_8);
         assertThat(compiled).contains("#123456").doesNotContain("legacy compiler");
         assertThat(catalog.install(zip(files("custom", ":root { color: #abcdef; }")), current.revision()).revision())
                 .isNotEqualTo(current.revision());

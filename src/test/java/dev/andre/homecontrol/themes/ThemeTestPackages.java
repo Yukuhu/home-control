@@ -39,6 +39,13 @@ public final class ThemeTestPackages {
         } catch (IOException e) { throw new AssertionError(e); }
     }
 
+    /** All of an asset, as a response would send it. */
+    public static byte[] read(ThemeAsset asset) {
+        try (var input = asset.open()) {
+            return input.readAllBytes();
+        } catch (IOException e) { throw new AssertionError(e); }
+    }
+
     static Map<String, byte[]> unzip(byte[] bytes) {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             Map<String, byte[]> result = new LinkedHashMap<>();

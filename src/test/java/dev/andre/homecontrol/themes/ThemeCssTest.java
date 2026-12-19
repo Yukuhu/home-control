@@ -55,7 +55,7 @@ class ThemeCssTest {
                 + "@media (prefers-reduced-motion: no-preference) { & .brand { animation: theme-pulse 1s steps(2) infinite; } } } "
                 + "@keyframes theme-pulse { to { opacity: .5; } }";
         var installed = catalog.install(zip(files("custom", css)), null);
-        String compiled = new String(catalog.asset(installed.stylesheet()).orElseThrow().bytes(), StandardCharsets.UTF_8);
+        String compiled = new String(read(catalog.asset(installed.stylesheet()).orElseThrow()), StandardCharsets.UTF_8);
         assertThat(compiled).contains("data-theme=\"custom\"", "linear-gradient", "theme-custom-")
                 .doesNotContain("@import");
     }
