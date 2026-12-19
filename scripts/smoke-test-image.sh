@@ -13,7 +13,8 @@
 #
 # The image must run as a user without root rights who can write to its data volume, and must
 # say how to hand over a data directory that an older version, which ran as root, left behind.
-# The -bluetooth image must run as root, which the host's D-Bus requires of it.
+# The -bluetooth image must run as root, which the host's D-Bus requires of it. Both must stop
+# when they run out of memory, so the restart policy brings them back.
 #
 # SMOKE_PORT (default 18080) is the loopback port the container is published on, clear of an
 # instance already running on 8080; SMOKE_TIMEOUT (default 120) is how many seconds it gets to start.
@@ -32,7 +33,7 @@ volume="home-control-smoke-data-$$"
 work="$(mktemp -d)"
 
 cleanup() {
-  docker rm --force --volumes "$name" "$name-upgrade" >/dev/null 2>&1 || true
+  docker rm --force --volumes "$name" "$name-upgrade" "$name-oom" >/dev/null 2>&1 || true
   docker volume rm --force "$volume" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -112,6 +113,17 @@ echo "Setup page rendered."
 docker exec "$name" sh -c 'touch /data/.smoke-test && rm /data/.smoke-test' \
   || fail "user $user cannot write to the data volume"
 echo "Data volume is writable."
+
+# Out of memory, the app must stop with exit code 3. The -XX:- comes before the image's own option on the command
+# line, so it cannot switch the exit off, and 12 MiB of heap runs out while the context starts.
+status=0
+timeout "$timeout" docker run --rm --name "$name-oom" \
+  --env 'JDK_JAVA_OPTIONS=-XX:-ExitOnOutOfMemoryError -Xmx12m' "$image" > "$work/oom" 2>&1 || status=$?
+if [[ "$status" != 3 ]] || ! grep -q 'Terminating due to java.lang.OutOfMemoryError' "$work/oom"; then
+  tail -n 50 "$work/oom" >&2
+  fail "running out of memory did not stop the app with exit code 3 (it ended with $status)"
+fi
+echo "Running out of memory stops the app with exit code 3."
 
 if ! $bluetooth; then
   # What an upgrade finds: a data directory whose files belong to root and are closed to others.
