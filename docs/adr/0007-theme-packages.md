@@ -31,15 +31,21 @@ An update compares the revision the user reviewed. The catalog exposes only exac
 paths to the login gate. Those assets and catalog descriptors may be public so login and offline pages can show
 the selected theme; exports and management follow the normal application login rules.
 
+(Amended 2026-12-19: the catalog keeps descriptors, compiled CSS and an index of each revision's presentation files
+in memory. Images and fonts are served from `packages/<id>/<source revision>/source/`, the validated source that the
+source digest covers, so the layout on disk is unchanged. An export reads that source and checks it against its
+digest. The stored compiled `theme.css` is still never served: startup compiles each revision again.)
+
 Selection remains per browser, using the existing `homecontrol.theme.v1` key and built-in IDs. Recovery uses Default
 and excludes imported styling even during login. Offline caching is limited to presentation resources; it does not
 cache live state or queue commands.
 
 ## Consequences
 
-Authors can derive new themes from either built-in and share self-contained packages. Future UI changes must honour
-the token/hook contract or explicitly change the theme API version. The app must maintain strict CSS/archive
-validation and an independent recovery surface, since valid styling can still produce poor contrast or layout.
+Authors can derive new themes from either built-in and share self-contained packages. A theme's memory cost no
+longer grows with its images and fonts. Future UI changes must honour the token/hook contract or explicitly change
+the theme API version. The app must maintain strict CSS/archive validation and an independent recovery surface,
+since valid styling can still produce poor contrast or layout.
 
 Package author metadata is descriptive, not authenticated. Version 1 has no theme marketplace, remote download,
 automatic update or in-app visual editor.

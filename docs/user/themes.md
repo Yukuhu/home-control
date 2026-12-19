@@ -35,6 +35,12 @@ installed themes alone. The review's author and version come from the package, n
 The [author guide](../dev/themes.md) describes the file format and styling contract. Home Control keeps control of
 the page structure and device actions; theme packages contain appearance and assets.
 
+## Where themes are kept
+
+Imported themes are kept in `/data/themes`, each with the version its last update replaced: up to 32 themes and
+256 MiB. Their images and fonts are read from there when a page shows them, so a large theme takes disk space, not
+the app's memory. Back them up with the rest of `/data`, and change nothing there while the app runs.
+
 ## Remove or recover
 
 Imported themes have a **Remove** action. A browser using a removed theme returns to Default when it refreshes

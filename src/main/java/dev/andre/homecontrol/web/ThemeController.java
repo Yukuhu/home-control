@@ -77,10 +77,8 @@ public class ThemeController {
         model.addAttribute("importToken", pending.token());
         model.addAttribute("previousTheme", previous);
         // A validated PNG can be shown without publishing the candidate's CSS or any public asset URLs.
-        byte[] preview = candidate.files().get("preview.png");
-        if (preview != null) {
-            model.addAttribute("importPreview", "data:image/png;base64," + Base64.getEncoder().encodeToString(preview));
-        }
+        candidate.file("preview.png").ifPresent(preview -> model.addAttribute("importPreview",
+                "data:image/png;base64," + Base64.getEncoder().encodeToString(preview)));
         model.addAttribute("importColour", candidate.descriptor(false).themeColor());
         return render(model);
     }
