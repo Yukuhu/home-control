@@ -576,8 +576,15 @@ With the rulings, R2 holds WS1–WS4 and FB2–FB4, and AC2 moves out of R4 into
   descriptions, but the device-flow `poll` shows `error_description` on Setup. The two paths should agree.
 - **Tizen remote channel and older sets.** It always uses `wss` (`TizenMessages.java:38`); pre-2018 sets that offer
   only `ws://:8001` may not connect.
-- **mDNS bind address.** `MdnsBrowser` may bind 127.0.1.1 on Debian hosts with host networking
-  (`MdnsBrowser.java:111-118`).
+- **mDNS bind address — answered: yes, and fixed (2026-12-19).** `MdnsBrowser` may bind 127.0.1.1 on Debian hosts
+  with host networking (`MdnsBrowser.java:111-118`). It did: it handed jmDNS whatever `getLocalHost()` returned, and
+  jmDNS 3.6.5 replaces a loopback address only when it is given none (`HostInfo.newHostInfo`), so it bound its send
+  socket to 127.0.1.1 (`JmDNSImpl.openMulticastSocket`), from where its queries cannot reach the LAN. mDNS now listens
+  on the interface the host routes multicast through, or without such a route on another of the host's own networks,
+  a container bridge such as docker0 last (`MdnsBrowser.chooseBinding`). It never listens on a loopback, link-local or
+  point-to-point address unless `home-control.discovery.interface` or the older `net.mdns.interface` names one, and
+  the start log names the address and its interface. In a container whose host name resolves to 127.0.0.1, discovery
+  listened on eth0 and the opt-in multicast round trip passed; a Debian or Raspberry Pi OS host is still unchecked.
 - **Event-stream registration.** A `RuntimeException` from `devices.states()` or `rails.peek()` in
   `EventStreamController` would leave the emitter registered, with a growing early-send buffer.
 - **TMDB provider-id environment variables.** `HOME_CONTROL_TMDB_PROVIDER_IDS_*` binding to a dashed map key is
