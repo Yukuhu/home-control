@@ -4,7 +4,6 @@ import dev.andre.homecontrol.adapters.net.WakeOnLan;
 import dev.andre.homecontrol.config.ConditionalOnModule;
 import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.core.DeviceEnrollment;
-import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.discovery.ssdp.SsdpDiscovery;
@@ -25,8 +24,7 @@ public class TizenConfiguration {
     }
 
     @Bean
-    public TizenPairing tizenPairing(TizenProperties properties, DeviceQueries devices, DeviceEnrollment enrollment,
-                                     DeviceSecrets secrets) {
-        return new TizenPairing(properties, devices, enrollment, secrets);
+    public TizenPairing tizenPairing(TizenProperties properties, DeviceEnrollment enrollment, DeviceSecrets secrets) {
+        return new TizenPairing(properties, enrollment, secrets);
     }
 }

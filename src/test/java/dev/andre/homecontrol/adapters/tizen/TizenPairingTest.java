@@ -1,27 +1,33 @@
 package dev.andre.homecontrol.adapters.tizen;
 
+import dev.andre.homecontrol.adapters.support.PromptPairingKeys;
 import dev.andre.homecontrol.core.DeviceEnrollment;
-import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.adapters.net.FakeWebSocketServer;
 import dev.andre.homecontrol.adapters.tizen.protocol.FakeTizenServer;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.PromptPairingResult;
+import dev.andre.homecontrol.device.Devices;
+import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
+import dev.andre.homecontrol.testsupport.ForgettingDeviceSecrets;
 import dev.andre.homecontrol.testsupport.InMemoryDeviceSecrets;
 import java.time.Duration;
-import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.invocation.InvocationOnMock;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -31,18 +37,36 @@ import static org.mockito.Mockito.when;
 
 class TizenPairingTest {
 
-    private final DeviceQueries devices = mock(DeviceQueries.class);
+    @TempDir
+    Path dir;
+
     private final DeviceEnrollment enrollment = mock(DeviceEnrollment.class);
     private final InMemoryDeviceSecrets secrets = new InMemoryDeviceSecrets();
+    /** The devices the mocked enrollment knows. */
+    private final List<Device> registered = new CopyOnWriteArrayList<>();
+    /** The settings of each attach, as the pairing made them. */
+    private final List<Map<String, String>> attached = new CopyOnWriteArrayList<>();
     private FakeTizenServer tv;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() throws IOException {
         tv = new FakeTizenServer();
-        when(enrollment.attach(any(), any(), any(), any(), any())).thenAnswer(call -> new Device("tizen-127-0-0-1",
-                call.getArgument(1), call.getArgument(2), call.getArgument(0),
-                Map.of(call.getArgument(3), (Map<String, String>) call.getArgument(4)), Instant.now()));
+        when(enrollment.attach(any(), any(), any(), any(), any())).thenAnswer(this::attach);
+    }
+
+    /** As the enrollment does: the pairing makes its settings from those of the device registered at the host. */
+    private Device attach(InvocationOnMock call) {
+        String host = call.getArgument(0);
+        String adapterId = call.getArgument(3);
+        UnaryOperator<Map<String, String>> pairing = call.getArgument(4);
+        Map<String, String> settings = pairing.apply(registered.stream()
+                .filter(device -> device.host().equals(host))
+                .findFirst()
+                .map(device -> device.adapterSettings(adapterId))
+                .orElse(Map.of()));
+        attached.add(settings);
+        return new Device("tizen-127-0-0-1", call.getArgument(1), call.getArgument(2), host,
+                Map.of(adapterId, settings), Instant.now());
     }
 
     @AfterEach
@@ -51,16 +75,18 @@ class TizenPairingTest {
     }
 
     private TizenPairing pairing(int port, int pairingTimeoutSeconds) {
-        return new TizenPairing(new TizenProperties(true, port, tv.httpPort(), tv.httpPort(), "Home Control",
-                Duration.ofSeconds(2), Duration.ofSeconds(2),
-                Duration.ofSeconds(pairingTimeoutSeconds), Duration.ofSeconds(1), Duration.ofSeconds(0)), devices, enrollment, secrets);
+        return new TizenPairing(properties(port, pairingTimeoutSeconds), enrollment, secrets);
     }
 
-    @SuppressWarnings("unchecked")
+    private TizenProperties properties(int port, int pairingTimeoutSeconds) {
+        return new TizenProperties(true, port, tv.httpPort(), tv.httpPort(), "Home Control",
+                Duration.ofSeconds(2), Duration.ofSeconds(2),
+                Duration.ofSeconds(pairingTimeoutSeconds), Duration.ofSeconds(1), Duration.ofSeconds(0));
+    }
+
     private Map<String, String> attachedSettings() {
-        ArgumentCaptor<Map<String, String>> settings = ArgumentCaptor.forClass(Map.class);
-        verify(enrollment).attach(eq("127.0.0.1"), any(), eq(DeviceKind.TIZEN), eq("tizen"), settings.capture());
-        return settings.getValue();
+        verify(enrollment).attach(eq("127.0.0.1"), any(), eq(DeviceKind.TIZEN), eq("tizen"), any());
+        return attached.getFirst();
     }
 
     @Test
@@ -79,8 +105,8 @@ class TizenPairingTest {
 
     @Test
     void repairingTheSameTvReusesItsReference() {
-        when(devices.devices()).thenReturn(List.of(new Device("tizen-127-0-0-1", "Samsung", DeviceKind.TIZEN, "127.0.0.1",
-                Map.of("tizen", Map.of("paired", "true", "keyRef", "0123456789abcdef")), Instant.now())));
+        registered.add(new Device("tizen-127-0-0-1", "Samsung", DeviceKind.TIZEN, "127.0.0.1",
+                Map.of("tizen", Map.of("paired", "true", "keyRef", "0123456789abcdef")), Instant.now()));
         tv.setAuthorization(FakeTizenServer.Authorization.ALLOW);
 
         pairing(tv.port(), 2).pair("127.0.0.1", null);
@@ -93,7 +119,7 @@ class TizenPairingTest {
     void theUsersNameWins() {
         pairing(tv.port(), 2).pair("127.0.0.1", "Bedroom TV");
 
-        verify(enrollment).attach(eq("127.0.0.1"), eq("Bedroom TV"), eq(DeviceKind.TIZEN), eq("tizen"), anyMap());
+        verify(enrollment).attach(eq("127.0.0.1"), eq("Bedroom TV"), eq(DeviceKind.TIZEN), eq("tizen"), any());
     }
 
     @Test
@@ -102,7 +128,34 @@ class TizenPairingTest {
 
         pairing(tv.port(), 2).pair("127.0.0.1", "TV");
 
-        verify(enrollment).attach("127.0.0.1", "TV", DeviceKind.TIZEN, "tizen", Map.of("paired", "true"));
+        verify(enrollment).attach(eq("127.0.0.1"), eq("TV"), eq(DeviceKind.TIZEN), eq("tizen"), any());
+        assertThat(attached).containsExactly(Map.of("paired", "true"));
+        assertThat(secrets.all()).isEmpty();
+    }
+
+    /**
+     * Forget pressed on Setup as the TV's new token is stored, through the real enrollment: the token is stored with
+     * the device's save, under the registry lock, so the forget takes both, and no entry is left naming a token that
+     * is gone.
+     */
+    @Test
+    void aTvForgottenAsItsNewTokenIsStoredLeavesNeitherTheTvNorTheToken() throws Exception {
+        ForgettingDeviceSecrets keys = new ForgettingDeviceSecrets();
+        try (Devices devices = Devices.assemble(new JsonFileDeviceRegistry(dir.resolve("devices.json")), List.of(),
+                new PromptPairingKeys(keys), event -> { })) {
+            Device paired = devices.enrollment().attach("127.0.0.1", "Samsung", DeviceKind.TIZEN, "tizen",
+                    _ -> Map.of("paired", "true", "keyRef", "0123456789abcdef"));
+            keys.putDeviceSecret(TizenSettings.secretName("0123456789abcdef"), "the token of the first pairing");
+            keys.forgetOnNextStore(devices.enrollment(), paired.id());
+
+            PromptPairingResult result = new TizenPairing(properties(tv.port(), 2), devices.enrollment(), keys)
+                    .pair("127.0.0.1", null);
+
+            assertThat(result).isInstanceOf(PromptPairingResult.Paired.class);
+            assertThat(keys.forgotten()).isTrue();
+            assertThat(devices.queries().devices()).isEmpty();
+            assertThat(keys.all()).isEmpty();
+        }
     }
 
     @Test
@@ -111,7 +164,7 @@ class TizenPairingTest {
 
         assertThat(pairing(tv.port(), 2).pair("127.0.0.1", "TV")).isInstanceOfSatisfying(PromptPairingResult.Declined.class,
                 declined -> assertThat(declined.reason()).contains("declined"));
-        verify(enrollment, never()).attach(anyString(), anyString(), any(), anyString(), anyMap());
+        verify(enrollment, never()).attach(anyString(), anyString(), any(), anyString(), any());
     }
 
     @Test
@@ -120,7 +173,7 @@ class TizenPairingTest {
 
         assertThat(pairing(tv.port(), 1).pair("127.0.0.1", "TV")).isInstanceOfSatisfying(PromptPairingResult.Failed.class,
                 failed -> assertThat(failed.reason()).contains("within 1 second;"));
-        verify(enrollment, never()).attach(anyString(), anyString(), any(), anyString(), anyMap());
+        verify(enrollment, never()).attach(anyString(), anyString(), any(), anyString(), any());
     }
 
     @Test
@@ -134,7 +187,7 @@ class TizenPairingTest {
     void describesItselfForTheSetupPage() {
         TizenPairing pairing = new TizenPairing(new TizenProperties(true, 8002, 8001, 8080, "Home Control",
                 Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(5),
-                Duration.ofSeconds(3)), devices, enrollment, secrets);
+                Duration.ofSeconds(3)), enrollment, secrets);
 
         assertThat(pairing.adapterId()).isEqualTo("tizen");
         assertThat(pairing.displayName()).isEqualTo("Samsung TV");

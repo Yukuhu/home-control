@@ -2,7 +2,6 @@ package dev.andre.homecontrol.adapters.support;
 
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceSecrets;
-import dev.andre.homecontrol.core.Hosts;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -87,7 +86,11 @@ public final class PairingKeys {
 
     /** The reference in the device's entry for this family's adapter, or null. */
     public String referenceOf(Device device) {
-        String keyRef = device.adapterSettings(family.adapterId()).get(KEY_REF);
+        return referenceIn(device.adapterSettings(family.adapterId()));
+    }
+
+    private static String referenceIn(Map<String, String> settings) {
+        String keyRef = settings.get(KEY_REF);
         return keyRef == null || keyRef.isBlank() ? null : keyRef;
     }
 
@@ -102,16 +105,16 @@ public final class PairingKeys {
     }
 
     /**
-     * A key just paired with the TV at {@code host}: stored under the reference its entry already has, so a re-pair
-     * leaves no secret behind, or under a new one. Returns the reference for the entry's settings.
+     * A key just paired: stored under the reference in {@code current}, the settings the entry it is paired into
+     * already has for the adapter, so a re-pair leaves no secret behind, or under a new one. Returns the reference
+     * for the entry's settings. Called in what a pairing hands {@code DeviceEnrollment.attach}, under the registry
+     * lock, so the key is saved with the entry that names it.
      */
-    public String storePaired(List<Device> registered, String host, String key) {
-        String keyRef = registered.stream()
-                .filter(device -> Hosts.same(device.host(), host))
-                .map(this::referenceOf)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElseGet(DeviceSecrets::newReference);
+    public String storePaired(Map<String, String> current, String key) {
+        String keyRef = referenceIn(current);
+        if (keyRef == null) {
+            keyRef = DeviceSecrets.newReference();
+        }
         store(keyRef, key);
         return keyRef;
     }
@@ -158,8 +161,8 @@ public final class PairingKeys {
 
     /**
      * The name of the key a device that is being forgotten leaves unused: the one its entry names, unless another of
-     * the {@code registered} devices still names it. A re-pair can attach the adapter to another entry at the same
-     * address, which then shares the reference.
+     * the {@code registered} devices still names it. Older versions could store a re-pair's key under another entry's
+     * reference at the same address, so entries they wrote can share one.
      */
     public Optional<String> unusedOnceForgotten(Device device, List<Device> registered) {
         String keyRef = referenceOf(device);

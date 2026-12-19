@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * "Allow Home Control?" on the Mac: asks over a short connection of its own, trusting whatever certificate the Mac
@@ -131,17 +132,22 @@ public class MacPairing implements PromptPairing {
         return save(host, deviceName(typed, paired), paired.clientKey(), fingerprint.get());
     }
 
-    /** Stores the key and enrolls the Mac; a key that no entry names after a failure is removed again. */
+    /**
+     * Enrolls the Mac and stores the key with its entry, under the registry lock; a key that no entry names after a
+     * failure is removed again.
+     */
     private PromptPairingResult save(String host, String deviceName, String clientKey, String fingerprint) {
-        String keyRef = null;
+        AtomicReference<String> stored = new AtomicReference<>();
         try {
-            keyRef = keys.storePaired(devices.devices(), host, clientKey);
-            Device device = enrollment.attach(host, deviceName, DeviceKind.MAC, MacSettings.ADAPTER_ID,
-                    Map.of(MacSettings.KEY_REF, keyRef, MacSettings.FINGERPRINT, fingerprint));
+            Device device = enrollment.attach(host, deviceName, DeviceKind.MAC, MacSettings.ADAPTER_ID, current -> {
+                String keyRef = keys.storePaired(current, clientKey);
+                stored.set(keyRef);
+                return Map.of(MacSettings.KEY_REF, keyRef, MacSettings.FINGERPRINT, fingerprint);
+            });
             return new PromptPairingResult.Paired(device);
         } catch (RuntimeException e) {
             log.warn("Could not save the pairing with the Mac at {}", host, e);
-            discardUnused(keyRef);
+            discardUnused(stored.get());
             return new PromptPairingResult.Failed("Could not save the pairing: " + e.getMessage());
         }
     }
