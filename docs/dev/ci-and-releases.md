@@ -15,7 +15,7 @@ What runs on every push and pull request, and how releases are made.
 | Build the jar | Builds the one jar of the run and works out its version; every image that is tested or published is built from it. |
 | Build and test | Runs `./gradlew build` with every module's tests and uploads their results and reports, with one coverage report for all modules. |
 | Build the self-contained image | Builds `Dockerfile` from source, as `docker compose up --build` does, without pushing it. |
-| Smoke-test the image on amd64, arm64 | Builds the image that is published from the run's jar, natively on each architecture, starts it and waits until its healthcheck reports it healthy; for a release, it pushes that image by digest. |
+| Smoke-test the image on amd64, arm64 | Builds the image that is published from the run's jar, natively on each architecture, starts it and waits until its healthcheck reports it healthy, and checks that running out of memory stops it with exit code 3; for a release, it pushes that image by digest. |
 | Smoke-test the Bluetooth image on amd64, arm64 | The same for the `-bluetooth` variant, in its own job so that it never gates the release. |
 | Browser tests (Chromium) | Runs the Playwright tests in Chromium, records their JavaScript coverage for SonarCloud, and tests the pull request summary script. |
 | Browser tests (Firefox) | Runs the Playwright tests in Firefox. |

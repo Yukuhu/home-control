@@ -1,6 +1,8 @@
 package dev.andre.homecontrol.deployment;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
@@ -13,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** The one Dockerfile, and what CI and the HEALTHCHECK rely on in it. */
 class DockerImageTest {
+    private static final String JDK_JAVA_OPTIONS = "JDK_JAVA_OPTIONS";
+    private static final String JAVA_TOOL_OPTIONS = "JAVA_TOOL_OPTIONS";
 
     @Test
     void theRuntimeTakesItsJarFromTheJarStage() throws Exception {
@@ -61,6 +65,33 @@ class DockerImageTest {
         assertThat(runtime).contains("HEALTHCHECK ")
                 .contains("/dev/tcp/127.0.0.1/${SERVER_PORT:-8080}")
                 .contains("GET /health HTTP/1.0\\\\r\\\\nHost: 127.0.0.1\\\\r\\\\n");
+    }
+
+    @Test
+    void theJvmExitsWhenItRunsOutOfMemory() throws Exception {
+        // Exit code 3 lets `restart: unless-stopped` recover an app whose session loops or rail ticker an
+        // OutOfMemoryError ended. It sits on the command line, after JDK_JAVA_OPTIONS, so no option there drops it.
+        String runtime = runtime(Files.readString(Path.of("Dockerfile")));
+
+        assertThat(runtime).contains("\nENTRYPOINT [\"java\", \"-XX:+ExitOnOutOfMemoryError\", \"-jar\", "
+                + "\"/app/app.jar\", \"--home-control.data-dir=/data\"]");
+        // The image leaves both variables to the household.
+        assertThat(runtime.lines().filter(line -> line.startsWith("ENV ") || line.startsWith("ARG ")))
+                .isNotEmpty()
+                .noneMatch(line -> line.contains(JDK_JAVA_OPTIONS) || line.contains(JAVA_TOOL_OPTIONS));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"compose.yaml", "compose.bluetooth.yaml", "casaos/docker-compose.yml",
+            "casaos/docker-compose.bluetooth.yml"})
+    void noManifestReplacesTheEntrypoint(String manifest) throws Exception {
+        // The Java options are the household's to set; a manifest that set them, or its own entrypoint, would
+        // take the place of what they set or of the image's exit on running out of memory.
+        Map<String, Object> service = map(map(load(manifest), "services"), "shield-remote");
+
+        assertThat(service).isNotNull().doesNotContainKey("entrypoint");
+        assertThat(String.valueOf(service.get("environment")))
+                .doesNotContain(JDK_JAVA_OPTIONS).doesNotContain(JAVA_TOOL_OPTIONS);
     }
 
     private static String runtime(String dockerfile) {
