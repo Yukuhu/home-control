@@ -3,6 +3,7 @@ package dev.andre.homecontrol.themes;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class ThemeAssetsTest {
     private static final String FONT = "assets/font.woff2";
@@ -56,6 +58,29 @@ class ThemeAssetsTest {
         byte[] truncated = Arrays.copyOf(image("png", 1, 1), 40);
         Map<String, byte[]> files = Map.of("preview.png", truncated);
         assertThatThrownBy(() -> ThemeAssets.validate(files)).isInstanceOf(ThemeException.class).hasMessageContaining("decoded");
+    }
+
+    @Test void anImageCutShortInItsLastRowsIsStillRejected() throws IOException {
+        // Random pixels barely compress, so the cut takes away only the last rows' data, not the image's header.
+        var noise = new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB);
+        var random = new java.util.Random(6);
+        for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) noise.setRGB(x, y, random.nextInt());
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(noise, "png", bytes);
+        byte[] cut = Arrays.copyOf(bytes.toByteArray(), bytes.size() - 1024);
+        Map<String, byte[]> files = Map.of("assets/noise.png", cut);
+        assertThatThrownBy(() -> ThemeAssets.validate(files)).isInstanceOf(ThemeException.class).hasMessageContaining("cannot be decoded");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"png,assets/large.png,image/png", "jpeg,assets/large.jpg,image/jpeg"})
+    void checkingALargeImageAllocatesFarLessThanItsPixels(String format, String path, String contentType) throws IOException {
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        assumeTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled());
+        byte[] image = image(format, 4096, 4096); // 48 MiB of pixels when decoded whole
+        long before = threads.getCurrentThreadAllocatedBytes();
+        assertThat(ThemeAssets.validate(Map.of(path, image))).containsEntry(path, contentType);
+        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(16L * 1024 * 1024);
     }
 
     @Test void validatesLicenseTextWithoutPublishingItAsAnAsset() {

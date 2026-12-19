@@ -7,6 +7,7 @@ import java.nio.ByteOrder;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
 final class ThemeAssets {
@@ -54,7 +55,11 @@ final class ThemeAssets {
                 if (!reader.getFormatName().equalsIgnoreCase(expected)) throw ThemeException.invalid("Theme image content does not match its extension.");
                 reader.setInput(stream, true, true);
                 dimensions(reader.getWidth(0), reader.getHeight(0));
-                if (reader.read(0) == null) throw ThemeException.invalid("Theme image cannot be decoded.");
+                ImageReadParam param = reader.getDefaultReadParam();
+                // Every row is decoded, so damage anywhere is still found, but only one pixel of each is kept: a
+                // 4096 x 4096 image costs a 1 x 4096 raster instead of up to 64 MiB.
+                param.setSourceSubsampling(reader.getWidth(0), 1, 0, 0);
+                if (reader.read(0, param) == null) throw ThemeException.invalid("Theme image cannot be decoded.");
             } finally { reader.dispose(); }
             return expected.equals("png") ? "image/png" : "image/jpeg";
         } catch (IOException | IllegalArgumentException _) { throw ThemeException.invalid("Theme image cannot be decoded."); }
