@@ -8,6 +8,7 @@ Every setting, as a Spring property or an environment variable.
 | `JDK_JAVA_OPTIONS` | unset | Java options, such as the heap size; see [Java options](#java-options) |
 | `home-control.data-dir` | `/data` in Docker | Where the keystore, device registry, secrets and settings live |
 | `home-control.discovery.enabled` | `true` | Turn mDNS off entirely |
+| `home-control.discovery.interface` | blank | The network mDNS discovery listens on: an interface name such as `eth0`, or one of this host's addresses (`HOME_CONTROL_DISCOVERY_INTERFACE`). Blank: the interface the host routes multicast through. The start log names the choice; a value that names nothing this host can listen on leaves discovery off, and the log says why. `net.mdns.interface`, the older JVM setting (`JAVA_TOOL_OPTIONS=-Dnet.mdns.interface=192.168.1.20`), still works while this one is blank |
 | `home-control.androidtv.enabled` | `true` | Turn Android TV off entirely; the setup page drops its pairing form (`HOME_CONTROL_ANDROIDTV_ENABLED`) |
 | `HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD` | empty | Keystore password. Empty means generated with the keystore and kept encrypted in `secrets.json`; set it only to the password an existing keystore was made with. `SHIELD_KEYSTORE_PASSWORD`, the old name, still works |
 | `home-control.androidtv.stale-timeout` | `10s` | No incoming message or successfully sent command for this long triggers a reconnect; commands can postpone device pings |

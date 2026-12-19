@@ -340,3 +340,9 @@ gateway, or a VPN holding the route) listens on its name's address, or else on a
 interfaces: a private network first, and a bridge kept for containers or virtual machines, such as
 `docker0`, only when there is nothing else. When it cannot start, the log says
 `Could not start mDNS discovery (…); use manual entry`, with the reason in the brackets.
+
+When the logged interface is not the TVs' network (a VPN, a Docker bridge, a second network
+card), name the right one: set `HOME_CONTROL_DISCOVERY_INTERFACE` to its name, such as `eth0`, or
+to the host's address on it, under `environment:` in `compose.yaml`, or in the app's environment
+variables on CasaOS. A value that names nothing the host can listen on leaves discovery off, and
+the log says why.
