@@ -11,11 +11,13 @@ import dev.andre.homecontrol.core.DeviceHandle;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceState;
+import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.core.ForegroundAppReporting;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -34,16 +36,41 @@ public class AndroidTvAdapter implements DeviceAdapter, AdapterDiscovery {
     private final CertificateStore certificates;
     private final AndroidTvProperties properties;
     private final MdnsDiscovery discovery;
+    private final Relocation relocation;
     private final SessionRegistry<AndroidTvSession> sessions = new SessionRegistry<>();
 
+    /** {@code events} hears of a paired device found at a new address ({@link Relocation}). */
     public AndroidTvAdapter(CertificateStore certificates, AndroidTvProperties properties,
-                            MdnsDiscovery discovery) {
+                            MdnsDiscovery discovery, ApplicationEventPublisher events) {
         this.certificates = certificates;
         this.properties = properties;
         this.discovery = discovery;
-        // A device that announces itself is back: reconnect now instead of waiting out the backoff.
-        discovery.onAnnounced(found -> sessions.matching(session -> session.host().equalsIgnoreCase(found.host()))
-                .forEach(AndroidTvSession::reconnectNow));
+        this.relocation = new Relocation(certificates, Math.toIntExact(properties.staleTimeout().toMillis()), events,
+                () -> sessions.matching(session -> true));
+        discovery.onAnnounced(this::announced);
+    }
+
+    /**
+     * A device that announces itself is back: its session reconnects now instead of waiting out the backoff. Unless a
+     * session registered at that address is connected, {@link Relocation} does the same in the background for one
+     * registered by a name that resolves there, and looks for a paired device that moved there.
+     */
+    private void announced(DiscoveredDevice found) {
+        List<AndroidTvSession> here = sessions.matching(session -> session.host().equalsIgnoreCase(found.host()));
+        here.forEach(AndroidTvSession::reconnectNow);
+        if (here.stream().noneMatch(AndroidTvSession::connected)) {
+            relocation.announced(found);
+        }
+    }
+
+    /**
+     * A session that lost its device, or could not reach it, has it looked for where Android TVs announced themselves.
+     */
+    private void reportingLoss(Device device, Consumer<DeviceState> onChange, DeviceState state) {
+        onChange.accept(state);
+        if (state.status() == DeviceStatus.DISCONNECTED || state.status() == DeviceStatus.UNPAIRED) {
+            relocation.lost(device.id(), discovery.devices());
+        }
     }
 
     /** A wrong keystore password must stop startup loudly, not look like "no devices paired". */
@@ -88,8 +115,8 @@ public class AndroidTvAdapter implements DeviceAdapter, AdapterDiscovery {
             onChange.accept(unpaired);
             return new UnpairedHandle(unpaired);
         }
-        AndroidTvSession session = sessions.open(device.id(),
-                onClose -> new AndroidTvSession(device, credential.get(), properties, onChange, onClose));
+        AndroidTvSession session = sessions.open(device.id(), onClose -> new AndroidTvSession(device,
+                credential.get(), properties, state -> reportingLoss(device, onChange, state), onClose));
         session.start();
         return session;
     }

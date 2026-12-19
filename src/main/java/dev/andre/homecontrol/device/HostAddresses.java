@@ -32,7 +32,10 @@ final class HostAddresses {
         return new HostAddresses(resolved);
     }
 
-    /** Literal IPs never touch DNS; a name is resolved, which only happens while pairing, never per command. */
+    /**
+     * Literal IPs never touch DNS; a name is resolved, which happens only for pairing, a merge on the setup page and a
+     * move an adapter proved, never per command.
+     */
     static Optional<InetAddress> lookup(String host) {
         try {
             return Optional.of(InetAddress.getByName(host));

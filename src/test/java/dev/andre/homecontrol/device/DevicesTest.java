@@ -86,7 +86,7 @@ class DevicesTest {
 
     private Devices devices(DeviceRegistry registry, CertificateStore certificates) {
         return Devices.assemble(registry,
-                List.of(new AndroidTvAdapter(certificates, properties(), new MdnsDiscovery(false))),
+                List.of(new AndroidTvAdapter(certificates, properties(), new MdnsDiscovery(false), publisher)),
                 publisher);
     }
 
@@ -373,7 +373,8 @@ class DevicesTest {
                 d -> new RecordingHandle());
 
         try (Devices devices = Devices.assemble(registry,
-                List.of(new AndroidTvAdapter(certificates(), properties(), new MdnsDiscovery(false)), fakeAdapter),
+                List.of(new AndroidTvAdapter(certificates(), properties(), new MdnsDiscovery(false), publisher),
+                        fakeAdapter),
                 publisher)) {
             assertThat(devices.queries().capabilities("shield"))
                     .contains(Capability.REMOTE_KEYS, Capability.APP_LINK, Capability.CAST_RECEIVER);

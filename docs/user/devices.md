@@ -32,14 +32,27 @@ the same way, so Home Control decides this only after five refusals in a row tha
 a minute. A device at that address with another certificate than the paired one shows
 **UNPAIRED** at once.
 
-An Android TV whose address changed (a DHCP renewal, a new router) can be paired again at its
-new address. Home Control recognises it by the certificate it presented when it was first
-paired, so the pairing lands on the device you already have instead of adding a second one: it
-keeps its chip, its name and what belongs to it, such as its Cast entry and its Jellyfin link,
-and moves to the new address. A device that was reset presents a new certificate: paired again
-at the address it is registered at, it keeps its entry there, as before. Another TV paired later
-at the old address becomes a device of its own. A DHCP reservation for the TV in your router
-keeps its address from changing at all.
+An Android TV whose address changed (a DHCP renewal, a new router) is followed there. Android
+TVs announce themselves over mDNS. When one does at an address where no Android TV is
+connected, Home Control tries each paired one it cannot reach at its own address there, with the
+certificate the TV presented when it was paired. A paired TV whose connection drops, or cannot
+be made, is also tried at each address an Android TV announced itself at, at most once every
+five minutes at each: a TV often announces its new address before its old connection is seen
+dead. The one that answers with its certificate is moved to the new address and reconnected,
+and keeps its chip, its name and what belongs to it, such as its Cast entry and its Jellyfin
+link. A TV there with another certificate changes nothing. A TV added by a host name (such as
+`shield.lan`) keeps it while the name points to the address the TV announces itself at. Until
+the TV announces itself, it shows **DISCONNECTED**, or **UNPAIRED** if another TV took its old
+address. This needs mDNS, so `network_mode: host`.
+
+Without mDNS, pair the TV again at its new address. Home Control recognises it by the same
+certificate, so the pairing lands on the device you already have instead of adding a second
+one, in the same way. A TV added by a host name keeps it while the name points to the address
+you pair it at; one added by its address and paired again at a host name that points there takes
+the name. A device that was reset presents a new certificate: paired again at the
+address it is registered at, it keeps its entry there, as before. Another TV paired later at
+the old address becomes a device of its own. A DHCP reservation for the TV in your router keeps
+its address from changing at all.
 
 Each device's current foreground package is shown on its chip in the device strip as
 connection context. Remote v2 does not expose a reliable way to derive a launchable deep link
