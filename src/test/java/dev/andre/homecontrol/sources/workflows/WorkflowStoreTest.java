@@ -1,6 +1,5 @@
 package dev.andre.homecontrol.sources.workflows;
 
-import dev.andre.homecontrol.core.content.ContentChangedEvent;
 import dev.andre.homecontrol.security.Argon2PasswordHasher;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
@@ -71,7 +70,7 @@ class WorkflowStoreTest {
         assertThat(saved.revision()).isEqualTo(1);
         assertThat(request.loggedIn()).isTrue();
         assertThat(workflows.all()).containsExactly(saved);
-        assertThat(events).containsExactly(new ContentChangedEvent("workflows", saved.id()));
+        assertThat(events).containsExactly(new WorkflowChangedEvent(saved.id()));
         String file = Files.readString(dir.resolve("secrets.json"));
         assertThat(file).doesNotContain("api.example", "private-marker", "secret-value", "saved-secret", "media.example");
     }
@@ -159,7 +158,7 @@ class WorkflowStoreTest {
         assertThat(secrets.secret(key)).isEmpty();
         assertThat(secrets.secret("jellyfin.token")).contains("keep-me");
         assertThat(workflows.problems()).isEmpty();
-        assertThat(events).containsExactly(new ContentChangedEvent("workflows", "damaged-record"));
+        assertThat(events).containsExactly(new WorkflowChangedEvent("damaged-record"));
     }
 
     @Test void deletingTheLastWorkflowKeepsOtherSourcesAndLogin() {
@@ -314,6 +313,6 @@ class WorkflowStoreTest {
 
         assertThat(workflows.all()).isEmpty();
         assertThat(workflows.problems()).isEmpty();
-        assertThat(events).hasSize(eventCount + 1).last().isEqualTo(new ContentChangedEvent("workflows"));
+        assertThat(events).hasSize(eventCount + 1).last().isEqualTo(new WorkflowChangedEvent());
     }
 }

@@ -7,7 +7,6 @@ import dev.andre.homecontrol.content.RailPreferences;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceQueries;
-import dev.andre.homecontrol.core.content.ContentChangedEvent;
 import dev.andre.homecontrol.core.playback.RefStrategy;
 import dev.andre.homecontrol.core.playback.RouteStrategy;
 import dev.andre.homecontrol.core.playback.Rung;
@@ -20,8 +19,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import java.security.SecureRandom;
 
 /** The complete workflow runtime disappears when its server module is disabled. */
@@ -67,6 +64,11 @@ public class WorkflowConfiguration {
         return new ContentChanges(catalogs, rails);
     }
 
+    /**
+     * Drops a changed workflow's tiles and Play targets, and has the rail cache drop its rail and load it once afresh.
+     * Dropped and listed anew, the rail can have no load from before the change, so a reader that hears of it and
+     * starts it first is not followed by a second load, as a refresh after the drop would be.
+     */
     public static final class ContentChanges {
         private final WorkflowCatalogs catalogs;
         private final ObjectProvider<RailCache> rails;
@@ -77,19 +79,17 @@ public class WorkflowConfiguration {
         }
 
         @EventListener
-        @Order(Ordered.HIGHEST_PRECEDENCE)
-        public void changed(ContentChangedEvent event) {
-            if (!WorkflowContentSource.SOURCE_ID.equals(event.sourceId())) return;
+        public void changed(WorkflowChangedEvent event) {
             // Resolve only on the event: source/cache construction otherwise forms a dependency cycle.
             RailCache cache = rails.getIfAvailable();
-            if (event.railId() == null) {
+            if (event.workflowId() == null) {
                 catalogs.invalidate();
-                if (cache != null) cache.invalidateSource(WorkflowContentSource.SOURCE_ID);
+                if (cache != null) cache.accountChanged(WorkflowContentSource.SOURCE_ID);
                 return;
             }
             // A workflow's rail id is its id: the others keep their last good tiles and Play targets.
-            catalogs.invalidate(event.railId());
-            if (cache != null) cache.invalidateRail(WorkflowContentSource.SOURCE_ID, event.railId());
+            catalogs.invalidate(event.workflowId());
+            if (cache != null) cache.railChanged(WorkflowContentSource.SOURCE_ID, event.workflowId());
         }
     }
 }

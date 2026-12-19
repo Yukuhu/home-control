@@ -243,9 +243,16 @@ also removes the household login, following existing behavior. Removing the last
 workflow preserves login if another source still has secrets. Publish
 `ContentChangedEvent` after
 successful mutations and invalidate workflow catalogs so Dashboard rows update
-through the existing event stream. Reject unrecognized persisted schema versions
-without overwriting data. An unreadable definition makes that workflow unavailable
-with a sanitized Setup error and does not prevent other sources from loading.
+through the existing event stream. (Changed on 2026-12-19: the store publishes
+its own `WorkflowChangedEvent`, and the module has the rail cache drop the
+changed rail, list it again and load it once, `RailCache.railChanged`. The
+cache's refresh on a `ContentChangedEvent` followed the drop and loaded the rail
+a second time when a dashboard or a Mac had started it first. A load from before
+the change that is still waiting to run ends without asking the source, so it
+cannot begin a catalog generation after the new load's and make that fail.) Reject
+unrecognized persisted schema versions without overwriting data. An unreadable
+definition makes that workflow unavailable with a sanitized Setup error and does
+not prevent other sources from loading.
 
 Use a dedicated outbound fetch policy based on the existing calendar policy's
 LAN-friendly behavior. Permit HTTP(S) and private LAN addresses. Reject userinfo,

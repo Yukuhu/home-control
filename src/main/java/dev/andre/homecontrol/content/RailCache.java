@@ -114,26 +114,39 @@ public class RailCache implements SmartLifecycle {
         return entries.values().stream().map(entry -> entry.snapshot).toList();
     }
 
-    /** An account changed: discard its snapshots, including results from fetches already in flight. */
+    /**
+     * An account changed: discard its snapshots, including results from fetches already in flight. A fetch still
+     * waiting for a permit or a thread asks the source nothing.
+     */
     public void invalidateSource(String sourceId) {
         invalidate(descriptor -> descriptor.sourceId().equals(sourceId));
     }
 
     /**
-     * A source's account, or its server, changed: like {@link #invalidateSource}, and then the rails it offers now are
-     * listed and loaded at once, so a device that shows the rows gets them without a page read or the next tick. Every
-     * snapshot of the source is new by then, so a load a reader started meanwhile is not followed by another, as one
-     * is after {@link #refresh}: nothing it read can predate the change.
+     * A source's account, or its server, changed, or whatever else makes all of its rows wrong: like
+     * {@link #invalidateSource}, and then the rails it offers now are listed and loaded at once, so a device that shows
+     * the rows gets them without a page read or the next tick. Every snapshot of the source is new by then, so a load a
+     * reader started meanwhile is not followed by another, as one is after {@link #refresh}: nothing it read can
+     * predate the change.
      */
     public void accountChanged(String sourceId) {
-        invalidateSource(sourceId);
-        reconcile();
-        startNeverLoaded(descriptor -> descriptor.sourceId().equals(sourceId));
+        replace(descriptor -> descriptor.sourceId().equals(sourceId));
     }
 
-    /** Like {@link #invalidateSource}, for one rail: the source's other rails keep their last good items. */
-    public void invalidateRail(String sourceId, String railId) {
-        invalidate(descriptor -> descriptor.sourceId().equals(sourceId) && descriptor.id().equals(railId));
+    /**
+     * Like {@link #accountChanged}, for one rail whose rows a change made wrong, such as an edited workflow's: the
+     * source's other rails keep their last good items. The rail is loaded once, also when a reader that heard it was
+     * dropped starts it first.
+     */
+    public void railChanged(String sourceId, String railId) {
+        replace(descriptor -> descriptor.sourceId().equals(sourceId) && descriptor.id().equals(railId));
+    }
+
+    /** Drops the rails {@code changed} picks, lists the rails offered now, and starts those it picks. */
+    private void replace(Predicate<RailDescriptor> changed) {
+        invalidate(changed);
+        reconcile();
+        startNeverLoaded(changed);
     }
 
     private void invalidate(Predicate<RailDescriptor> dropped) {
@@ -290,6 +303,21 @@ public class RailCache implements SmartLifecycle {
         }
     }
 
+    /**
+     * Whether {@code entry} was dropped or replaced while its load waited for a permit or a thread; such a load ends
+     * here and asks the source nothing. Its result would be discarded, and where the rail was listed anew, its request
+     * could reach the source after the new entry's load began and overtake it, as a generated workflow's later catalog
+     * does.
+     */
+    private synchronized boolean dropped(Entry entry) {
+        if (entries.get(RailSnapshot.key(entry.descriptor)) == entry) {
+            return false;
+        }
+        entry.inFlight = false;
+        entry.loadAgain = false;
+        return true;
+    }
+
     /** Whether a refresh was asked for while the load that just ended ran; answers each request once. */
     private synchronized boolean takeLoadAgain(Entry entry) {
         boolean again = entry.loadAgain;
@@ -309,6 +337,10 @@ public class RailCache implements SmartLifecycle {
                 entry.inFlight = false;
                 entry.loadAgain = false;
             }
+            return;
+        }
+        if (dropped(entry)) {
+            permits.release();
             return;
         }
         try {
