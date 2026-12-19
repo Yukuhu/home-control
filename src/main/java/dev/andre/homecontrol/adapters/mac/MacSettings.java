@@ -22,11 +22,11 @@ public record MacSettings(String keyRef, String clientKey, String certificateFin
     }
 
     static PairingKeys keys(DeviceSecrets secrets) {
-        return new PairingKeys(ADAPTER_ID, MacSettings::secretName, secrets);
+        return new PairingKeys(PairingKeys.Family.MAC, secrets);
     }
 
     static String secretName(String keyRef) {
-        return DeviceSecrets.PREFIX + ADAPTER_ID + "." + keyRef + ".client-key";
+        return PairingKeys.Family.MAC.secretName(keyRef);
     }
 
     @Override

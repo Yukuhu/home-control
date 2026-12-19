@@ -16,8 +16,6 @@ public record WebOsSettings(String keyRef, String clientKey, String macAddress, 
 
     public static final String ADAPTER_ID = "webos";
     static final String KEY_REF = PairingKeys.KEY_REF;
-    /** Where versions before 2B kept the key in the settings. */
-    static final String LEGACY_KEY_FIELD = "clientKey";
 
     public static WebOsSettings of(Device device, DeviceSecrets secrets) {
         Map<String, String> settings = device.adapterSettings(ADAPTER_ID);
@@ -28,11 +26,11 @@ public record WebOsSettings(String keyRef, String clientKey, String macAddress, 
     }
 
     static PairingKeys keys(DeviceSecrets secrets) {
-        return new PairingKeys(ADAPTER_ID, WebOsSettings::secretName, secrets);
+        return new PairingKeys(PairingKeys.Family.WEBOS, secrets);
     }
 
     static String secretName(String keyRef) {
-        return DeviceSecrets.PREFIX + ADAPTER_ID + "." + keyRef + ".client-key";
+        return PairingKeys.Family.WEBOS.secretName(keyRef);
     }
 
     @Override

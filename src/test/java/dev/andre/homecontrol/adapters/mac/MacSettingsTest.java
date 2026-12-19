@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.mac;
 
+import dev.andre.homecontrol.adapters.support.PairingKeys;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.testsupport.InMemoryDeviceSecrets;
@@ -31,6 +32,11 @@ class MacSettingsTest {
         assertThat(settings).isEqualTo(new MacSettings(REF, "the-key", PIN));
         assertThat(MacSettings.secretName(REF)).isEqualTo("device.mac." + REF + ".client-key");
         assertThat(MacSettings.of(mac(Map.of()), secrets)).isEqualTo(new MacSettings(null, null, null));
+    }
+
+    @Test
+    void theKeyFamilyIsThisAdapters() {
+        assertThat(PairingKeys.Family.MAC.adapterId()).isEqualTo(MacSettings.ADAPTER_ID);
     }
 
     @Test
