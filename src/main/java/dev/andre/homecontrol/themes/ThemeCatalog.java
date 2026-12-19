@@ -9,8 +9,10 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -25,8 +27,12 @@ import java.util.Set;
  * Validates immutable revisions before atomically publishing a versioned catalog snapshot.
  *
  * <p>Every page, key press and login check reads the catalog, so reads never wait: they see the {@link View} published
- * after the last change. Changes (install, remove) run one at a time under this object's monitor, which an install
- * holds through unpacking, compiling and writing the package, and publish a new view once they are done.
+ * after the last change. Changes (install, remove) run one at a time under this object's monitor and publish a new
+ * view once they are done; only then are the revisions that view no longer names removed from storage.
+ *
+ * <p>The catalog keeps descriptors, compiled CSS and an index of each revision's presentation files in memory. An
+ * imported revision's images and fonts are read from its stored source when they are served, and an export reads that
+ * source and checks it against its digest.
  */
 public final class ThemeCatalog {
     private static final int MAX_IMPORTS = 32;
@@ -35,14 +41,19 @@ public final class ThemeCatalog {
     private static final String TOKENS = "tokens.json";
     private static final String STYLESHEET = "theme.css";
     private static final String REVISION_PATTERN = "[a-f0-9]{64}";
+    private static final String NOT_FOUND = "Theme was not found.";
+    private static final String CHANGED_ON_DISK = "This theme's stored files have changed. Remove it and install it again.";
     private final Path directory;
+    private final SourceWalk walk;
     private final ThemeTokens tokenSchema = new ThemeTokens();
     private final VersionedJsonFile<Map<String, Revision>> registry;
-    private final Map<String, ThemePackage> builtins = new LinkedHashMap<>();
-    private final Map<String, ThemePackage> installed = new LinkedHashMap<>();
-    private final Map<String, ThemePackage> retained = new LinkedHashMap<>();
+    private final Map<String, StoredTheme> builtins = new LinkedHashMap<>();
+    private final Map<String, StoredTheme> installed = new LinkedHashMap<>();
+    private final Map<String, StoredTheme> retained = new LinkedHashMap<>();
     private final Map<String, ThemeAsset> publicAssets = new HashMap<>();
     private final List<String> problems = new ArrayList<>();
+    /** Revisions a change left unused, removed from storage once a view that no longer names them is published. */
+    private final List<Unused> unused = new ArrayList<>();
     private Map<String, Revision> entries = Map.of();
     private boolean damagedRegistry;
     /** What readers see; replaced, never changed, by {@link #publishView()} under the monitor. */
@@ -51,16 +62,31 @@ public final class ThemeCatalog {
     private volatile View view;
 
     /** One published state of the catalog, with each theme's descriptor worked out once. */
-    private record View(Map<String, ThemePackage> packages, Map<String, ThemeDescriptor> descriptors,
+    private record View(Map<String, StoredTheme> stored, Map<String, ThemeDescriptor> descriptors,
                         List<ThemeDescriptor> themes, Map<String, ThemeAsset> publicAssets, List<String> problems) {
     }
 
+    /**
+     * Lists a revision's stored source as {@link Files#walk(Path, java.nio.file.FileVisitOption...)} does: a file that
+     * goes or cannot be read while it is walked fails the stream with an {@link java.io.UncheckedIOException}.
+     */
+    @FunctionalInterface
+    interface SourceWalk {
+        java.util.stream.Stream<Path> paths(Path source) throws IOException;
+    }
+
     public ThemeCatalog(DataDirectory data) {
+        this(data, Files::walk);
+    }
+
+    /** With the walk a test makes fail part way, as a stored source that changes while it is read does. */
+    ThemeCatalog(DataDirectory data, SourceWalk walk) {
+        this.walk = walk;
         directory = data.resolve(THEMES).toAbsolutePath().normalize();
         registry = new VersionedJsonFile<>(directory.resolve("catalog.json"), "the theme catalog", 1,
                 Map::of, ThemeCatalog::readRegistry, ThemeCatalog::writeRegistry);
         for (String id : List.of("default", "cyberpunk")) {
-            ThemePackage theme = bundled(id);
+            StoredTheme theme = bundled(id).bundled();
             builtins.put(id, theme);
             publicAssets.putAll(theme.presentation());
         }
@@ -74,7 +100,7 @@ public final class ThemeCatalog {
 
     public ThemeDescriptor require(String id) {
         ThemeDescriptor descriptor = view.descriptors().get(id);
-        if (descriptor == null) throw new ThemeException(404, "Theme was not found.");
+        if (descriptor == null) throw new ThemeException(404, NOT_FOUND);
         return descriptor;
     }
 
@@ -83,12 +109,25 @@ public final class ThemeCatalog {
     public String defaultColor() { return builtins.get("default").tokens().get("theme-color"); }
     public Optional<ThemeAsset> asset(String rawPath) { return Optional.ofNullable(view.publicAssets().get(rawPath)); }
     public byte[] export(String id) {
-        ThemePackage theme = view.packages().get(id);
-        if (theme == null) throw new ThemeException(404, "Theme was not found.");
-        Map<String, byte[]> source = new LinkedHashMap<>(theme.files());
+        StoredTheme theme = view.stored().get(id);
+        if (theme == null) throw new ThemeException(404, NOT_FOUND);
+        Map<String, byte[]> source = new LinkedHashMap<>(theme.builtIn() ? theme.bundledFiles() : storedSource(theme));
         // Export all additive token defaults while retaining original author CSS and relative asset paths.
         source.put(TOKENS, Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(new java.util.TreeMap<>(theme.tokens())));
         return ThemeArchive.write(source);
+    }
+
+    /** The stored source as it was validated: a file that changed is refused, a theme that is gone is not found. */
+    private Map<String, byte[]> storedSource(StoredTheme theme) {
+        try {
+            Map<String, byte[]> files = readSource(theme.id(), theme.sourceRevision());
+            if (ThemeArchive.sourceRevision(files).equals(theme.sourceRevision())) return files;
+        } catch (NoSuchFileException e) {
+            throw new ThemeException(404, NOT_FOUND, e);
+        } catch (IOException | ThemeException e) {
+            throw new ThemeException(409, CHANGED_ON_DISK, e);
+        }
+        throw new ThemeException(409, CHANGED_ON_DISK);
     }
 
     /** Unpacks and compiles the package before taking the monitor, so a second change waits only for the writes. */
@@ -98,7 +137,7 @@ public final class ThemeCatalog {
             try {
                 return install(candidate, expectedRevision);
             } finally {
-                publishView();
+                publishAndReclaim();
             }
         }
     }
@@ -108,8 +147,8 @@ public final class ThemeCatalog {
         writable();
         String id = candidate.manifest().id();
         Revision previous = entries.get(id);
-        ThemePackage priorPackage = installed.get(id);
-        String current = priorPackage == null ? null : priorPackage.revision();
+        StoredTheme prior = installed.get(id);
+        String current = prior == null ? null : prior.revision();
         if (!Objects.equals(current, expectedRevision)) throw new ThemeException(409, "This theme changed after review. Review the current theme and try again.");
         if (candidate.revision().equals(current)) throw new ThemeException(409, "This theme package is already installed.");
         if (previous == null && entries.size() >= MAX_IMPORTS) throw new ThemeException(507, "The limit of 32 imported themes has been reached.");
@@ -124,13 +163,15 @@ public final class ThemeCatalog {
             next.put(id, new Revision(candidate.sourceRevision(), previous == null ? null : previous.current()));
             registry.write(Map.copyOf(next)); // Durable commit point: mutate the in-memory view only after this succeeds.
             entries = Map.copyOf(next);
-            installed.put(id, candidate);
+            // When publish found the revision on disk, it has read it back and checked that it is this source.
+            StoredTheme stored = candidate.storedIn(revisionPath.resolve("source"));
+            installed.put(id, stored);
             revoke(id);
             retained.remove(id);
-            if (priorPackage != null) { retained.put(id, priorPackage); publicAssets.putAll(priorPackage.presentation()); }
-            publicAssets.putAll(candidate.presentation());
-            if (previous != null && previous.previous() != null && !previous.previous().equals(candidate.sourceRevision())) reclaim(id, previous.previous());
-            return candidate.descriptor(false);
+            if (prior != null) { retained.put(id, prior); publicAssets.putAll(prior.presentation()); }
+            publicAssets.putAll(stored.presentation());
+            if (previous != null && previous.previous() != null && !previous.previous().equals(candidate.sourceRevision())) unused.add(new Unused(id, previous.previous()));
+            return stored.descriptor();
         } catch (IOException | StorageException e) {
             if (published) reclaim(id, candidate.sourceRevision());
             throw new ThemeException(507, "Could not save the theme. The previous catalog is unchanged; check available storage and permissions.", e);
@@ -141,8 +182,16 @@ public final class ThemeCatalog {
         try {
             removeInstalled(id);
         } finally {
-            publishView();
+            publishAndReclaim();
         }
+    }
+
+    /** Under the monitor, once a change ends, whether or not it succeeded. */
+    private void publishAndReclaim() {
+        publishView();
+        // Only now does no view name these revisions; a request that looked one of their files up just before may
+        // still miss it, as it would miss any file that is gone.
+        if (reclaimUnused()) publishView(); // the revision that could not be removed shows on Appearance
     }
 
     /** Under the monitor. */
@@ -150,7 +199,7 @@ public final class ThemeCatalog {
         protect(id);
         writable();
         Revision old = entries.get(id);
-        if (old == null) throw new ThemeException(404, "Theme was not found.");
+        if (old == null) throw new ThemeException(404, NOT_FOUND);
         Map<String, Revision> next = new LinkedHashMap<>(entries);
         next.remove(id);
         try { registry.write(Map.copyOf(next)); }
@@ -159,20 +208,17 @@ public final class ThemeCatalog {
         installed.remove(id);
         retained.remove(id);
         revoke(id);
-        reclaim(id, old.current());
-        if (old.previous() != null) reclaim(id, old.previous());
+        unused.add(new Unused(id, old.current()));
+        if (old.previous() != null) unused.add(new Unused(id, old.previous()));
     }
 
     /** Under the monitor: what readers see from now on. */
     private void publishView() {
-        Map<String, ThemePackage> packages = new LinkedHashMap<>(builtins);
+        Map<String, StoredTheme> stored = new LinkedHashMap<>(builtins);
+        installed.values().stream().sorted(Comparator.comparing(StoredTheme::id)).forEach(theme -> stored.put(theme.id(), theme));
         Map<String, ThemeDescriptor> descriptors = new LinkedHashMap<>();
-        builtins.forEach((id, theme) -> descriptors.put(id, theme.descriptor(true)));
-        installed.values().stream().sorted(Comparator.comparing(t -> t.manifest().id())).forEach(theme -> {
-            packages.put(theme.manifest().id(), theme);
-            descriptors.put(theme.manifest().id(), theme.descriptor(false));
-        });
-        view = new View(Map.copyOf(packages), Map.copyOf(descriptors), List.copyOf(descriptors.values()),
+        stored.forEach((id, theme) -> descriptors.put(id, theme.descriptor()));
+        view = new View(Map.copyOf(stored), Map.copyOf(descriptors), List.copyOf(descriptors.values()),
                 Map.copyOf(publicAssets), List.copyOf(problems));
     }
 
@@ -212,15 +258,16 @@ public final class ThemeCatalog {
             problems.add("The theme catalog is unreadable or incompatible. It has been preserved; restore or repair /data/themes/catalog.json before changing themes.");
             return;
         }
+        // One revision's files at a time: each package is garbage once the catalog keeps what it serves of it.
         entries.forEach((id, revision) -> {
             try {
-                ThemePackage theme = readRevision(id, revision.current());
+                StoredTheme theme = readRevision(id, revision.current()).storedIn(sourcePath(id, revision.current()));
                 installed.put(id, theme);
                 publicAssets.putAll(theme.presentation());
             } catch (RuntimeException | IOException _) { problems.add("Imported theme '" + id + "' is damaged or incompatible and has been excluded."); }
             if (revision.previous() != null) {
                 try {
-                    ThemePackage previous = readRevision(id, revision.previous());
+                    StoredTheme previous = readRevision(id, revision.previous()).storedIn(sourcePath(id, revision.previous()));
                     retained.put(id, previous);
                     publicAssets.putAll(previous.presentation());
                 }
@@ -230,26 +277,44 @@ public final class ThemeCatalog {
     }
 
     private ThemePackage readRevision(String id, String revision) throws IOException {
-        Path source = revisionPath(id, revision).resolve("source");
-        noLinks(source);
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        long total = 0;
-        try (var paths = Files.walk(source)) {
-            for (Path path : paths.toList()) {
-                if (Files.isSymbolicLink(path)) throw ThemeException.invalid("Theme files cannot be symbolic links.");
-                if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) continue;
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw ThemeException.invalid("Theme source is not a file.");
-                String name = source.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
-                ThemeArchive.path(name, false);
-                total += Files.size(path);
-                if (total > ThemeArchive.MAX_EXPANDED || files.size() >= ThemeArchive.MAX_ENTRIES) throw ThemeException.tooLarge("Stored theme exceeds package limits.");
-                files.put(name, Files.readAllBytes(path));
-            }
-        }
+        Map<String, byte[]> files = readSource(id, revision);
         if (!files.keySet().containsAll(Set.of("theme.json", TOKENS, "LICENSE"))) throw ThemeException.invalid("Incomplete stored theme.");
         ThemePackage theme = validate(files, false);
         if (!theme.manifest().id().equals(id) || !theme.sourceRevision().equals(revision)) throw ThemeException.invalid("Stored theme revision does not match the catalog.");
         return theme;
+    }
+
+    /**
+     * A stored revision's source files, if none is a link or out of place and they keep to the package limits. The walk
+     * lists every path before any is read; each listed path's attributes are then read once, without following a link,
+     * and a file's bytes after them. A path that is gone when the walk reaches it, when its attributes are read or when
+     * its bytes are read throws {@link NoSuchFileException}, and one that cannot be read then throws its other
+     * {@link IOException}. A file that went before the walk listed its directory is not among the files at all, and one
+     * that changes, or is replaced by a link, between its attributes and its bytes being read is read as it then is
+     * ({@link Files#readAllBytes} follows a link): only a check against the source digest finds those. One that changes
+     * after its bytes were read is read as it was.
+     */
+    private Map<String, byte[]> readSource(String id, String revision) throws IOException {
+        Path source = sourcePath(id, revision);
+        noLinks(source);
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        long total = 0;
+        try (var paths = walk.paths(source)) {
+            for (Path path : paths.toList()) {
+                BasicFileAttributes stored = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (stored.isSymbolicLink()) throw ThemeException.invalid("Theme files cannot be symbolic links.");
+                if (stored.isDirectory()) continue;
+                if (!stored.isRegularFile()) throw ThemeException.invalid("Theme source is not a file.");
+                String name = source.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
+                ThemeArchive.path(name, false);
+                total += stored.size();
+                if (total > ThemeArchive.MAX_EXPANDED || files.size() >= ThemeArchive.MAX_ENTRIES) throw ThemeException.tooLarge("Stored theme exceeds package limits.");
+                files.put(name, Files.readAllBytes(path));
+            }
+        } catch (java.io.UncheckedIOException e) {
+            throw e.getCause(); // what the walk found, as a read would have thrown it
+        }
+        return files;
     }
 
     private boolean publish(ThemePackage theme) throws IOException {
@@ -293,6 +358,7 @@ public final class ThemeCatalog {
         }
         return directory.resolve("packages").resolve(id).resolve(revision);
     }
+    private Path sourcePath(String id, String revision) { return revisionPath(id, revision).resolve("source"); }
     private void noLinks(Path path) throws IOException {
         Path part = directory;
         if (Files.isSymbolicLink(part)) throw new IOException("Theme storage is a symbolic link.");
@@ -302,9 +368,17 @@ public final class ThemeCatalog {
         }
     }
     private void revoke(String id) { publicAssets.keySet().removeIf(path -> path.startsWith("/themes/packages/" + id + "/")); }
-    private void reclaim(String id, String revision) {
-        try { deleteTree(revisionPath(id, revision)); }
-        catch (IOException _) { problems.add("An unused revision of theme '" + id + "' could not be reclaimed."); }
+    /** Removes a revision from storage; false, and a problem on Appearance, if it could not. */
+    private boolean reclaim(String id, String revision) {
+        try { deleteTree(revisionPath(id, revision)); return true; }
+        catch (IOException _) { problems.add("An unused revision of theme '" + id + "' could not be reclaimed."); return false; }
+    }
+    /** Under the monitor, after a view that no longer names them is published: true if one could not be removed. */
+    private boolean reclaimUnused() {
+        boolean failed = false;
+        for (Unused revision : unused) failed |= !reclaim(revision.id(), revision.revision());
+        unused.clear();
+        return failed;
     }
     private void deleteTree(Path root) throws IOException {
         Path packages = directory.resolve("packages");
@@ -345,4 +419,5 @@ public final class ThemeCatalog {
         return document;
     }
     private record Revision(String current, String previous) { }
+    private record Unused(String id, String revision) { }
 }

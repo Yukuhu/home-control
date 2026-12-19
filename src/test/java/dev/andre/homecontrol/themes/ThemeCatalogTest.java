@@ -3,16 +3,26 @@ package dev.andre.homecontrol.themes;
 import dev.andre.homecontrol.storage.DataDirectory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static dev.andre.homecontrol.themes.ThemeTestPackages.*;
 
 class ThemeCatalogTest {
     /** A well-formed revision that no stored package has. */
     private static final String REVISION = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private static final String FONT = "assets/font.woff2";
     @TempDir Path data;
     private ThemeCatalog catalog() { return new ThemeCatalog(new DataDirectory(data)); }
+    /** Where a revision of these files keeps its source. */
+    private Path source(String id, Map<String, byte[]> files) {
+        return data.resolve("themes/packages/" + id + "/" + ThemeArchive.sourceRevision(files) + "/source");
+    }
+    private static String fontPath(ThemeDescriptor theme) { return theme.stylesheet().replace("theme.css", FONT); }
 
     @Test void installsRestartsUpdatesWithCompareAndSwapAndRetainsOneRevision() {
         ThemeCatalog catalog = catalog();
@@ -205,4 +215,116 @@ class ThemeCatalogTest {
                 .isNotEqualTo(current.revision());
     }
 
+    @Test void anImportedAssetIsReadFromItsStoredFile() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var files = withFont(files("custom", ""));
+        var installed = catalog.install(zip(files), null);
+        ThemeAsset font = catalog.asset(fontPath(installed)).orElseThrow();
+        Path stored = source("custom", files).resolve(FONT);
+        assertThat(read(font)).isEqualTo(font());
+        assertThat(font.length()).isEqualTo(Files.size(stored));
+        Files.delete(stored);
+        assertThatThrownBy(font::open).isInstanceOf(ThemeAsset.Unreadable.class)
+                .cause().isInstanceOf(NoSuchFileException.class);
+        assertThat(read(catalog.asset(installed.stylesheet()).orElseThrow())).isNotEmpty();
+    }
+
+    @Test void aRestartServesEachRevisionFromItsOwnFiles() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var original = withFont(files("custom", ":root { color: #123; }"));
+        var first = catalog.install(zip(original), null);
+        var second = catalog.install(zip(withFont(files("custom", ":root { color: #234; }"))), first.revision());
+        ThemeCatalog restarted = catalog();
+        assertThat(read(restarted.asset(fontPath(first)).orElseThrow())).isEqualTo(font());
+        assertThat(read(restarted.asset(fontPath(second)).orElseThrow())).isEqualTo(font());
+        Files.delete(source("custom", original).resolve(FONT));
+        ThemeAsset older = restarted.asset(fontPath(first)).orElseThrow();
+        assertThatThrownBy(older::open).isInstanceOf(ThemeAsset.Unreadable.class)
+                .cause().isInstanceOf(NoSuchFileException.class);
+        assertThat(read(restarted.asset(fontPath(second)).orElseThrow())).isEqualTo(font());
+    }
+
+    @Test void aStoredAssetThatBecameASymbolicLinkIsNotFollowed() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var files = withFont(files("custom", ""));
+        var installed = catalog.install(zip(files), null);
+        Path stored = source("custom", files).resolve(FONT);
+        Path outside = Files.write(data.resolve("outside.woff2"), font());
+        Files.delete(stored);
+        Files.createSymbolicLink(stored, outside);
+        ThemeAsset font = catalog.asset(fontPath(installed)).orElseThrow();
+        assertThatThrownBy(font::open).isInstanceOf(ThemeAsset.Unreadable.class)
+                .cause().hasMessageContaining("symbolic link");
+    }
+
+    @Test void exportReadsTheStoredSource() {
+        ThemeCatalog catalog = catalog();
+        var files = withFont(files("custom", ""));
+        catalog.install(zip(files), null);
+        Map<String, byte[]> exported = unzip(catalog().export("custom"));
+        assertThat(exported).containsOnlyKeys(files.keySet());
+        assertThat(exported.get(FONT)).isEqualTo(font());
+        assertThat(exported.get("theme.css")).isEqualTo(files.get("theme.css"));
+        assertThat(new String(exported.get("tokens.json"), StandardCharsets.UTF_8)).contains("\"theme-color\"");
+    }
+
+    @Test void anExportOfAStoredSourceThatChangedIsRefused() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var files = files("custom", null);
+        catalog.install(zip(files), null);
+        Files.writeString(source("custom", files).resolve("LICENSE"), "Another licence");
+        assertThatThrownBy(() -> catalog.export("custom")).isInstanceOf(ThemeException.class)
+                .hasMessageContaining("changed").satisfies(e -> assertThat(((ThemeException) e).status()).isEqualTo(409));
+    }
+
+    @Test void anExportOfASourceThatGoesWhileItIsWalkedIsNotFound() {
+        ThemeCatalog catalog = catalogWhoseWalkFailsAtAssets(new NoSuchFileException("assets"));
+        catalog.install(zip(withFont(files("custom", ""))), null);
+        assertThatThrownBy(() -> catalog.export("custom")).isInstanceOf(ThemeException.class)
+                .satisfies(e -> assertThat(((ThemeException) e).status()).isEqualTo(404));
+    }
+
+    @Test void anExportOfASourceThatCannotBeWalkedIsRefused() {
+        ThemeCatalog catalog = catalogWhoseWalkFailsAtAssets(new AccessDeniedException("assets"));
+        catalog.install(zip(withFont(files("custom", ""))), null);
+        assertThatThrownBy(() -> catalog.export("custom")).isInstanceOf(ThemeException.class)
+                .hasMessageContaining("changed").satisfies(e -> assertThat(((ThemeException) e).status()).isEqualTo(409));
+    }
+
+    @Test void anExportOfASourceWhoseFileGoesAfterItWasListedIsNotFound() {
+        // As when a removal deletes the font after the export's walk has listed it but before the export reads it.
+        ThemeCatalog catalog = new ThemeCatalog(new DataDirectory(data), source -> {
+            List<Path> listed;
+            try (var paths = Files.walk(source)) {
+                listed = paths.toList();
+            }
+            Files.delete(source.resolve(FONT));
+            return listed.stream();
+        });
+        catalog.install(zip(withFont(files("custom", ""))), null);
+        assertThatThrownBy(() -> catalog.export("custom")).isInstanceOf(ThemeException.class)
+                .hasMessage("Theme was not found.").satisfies(e -> assertThat(((ThemeException) e).status()).isEqualTo(404));
+    }
+
+    /**
+     * Its walks of a stored source fail as Files.walk does when assets/ goes, or cannot be read, after its parent was
+     * listed: as when a removal deletes the source an export is reading, or assets/ belongs to another user.
+     */
+    private ThemeCatalog catalogWhoseWalkFailsAtAssets(java.io.IOException failure) {
+        return new ThemeCatalog(new DataDirectory(data), source -> Files.walk(source).map(path -> {
+            if (path.endsWith("assets")) throw new java.io.UncheckedIOException(failure);
+            return path;
+        }));
+    }
+
+    @Test void anExportOfASourceThatIsGoneIsNotFound() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var files = files("custom", null);
+        catalog.install(zip(files), null);
+        try (var paths = Files.walk(source("custom", files))) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
+        }
+        assertThatThrownBy(() -> catalog.export("custom")).isInstanceOf(ThemeException.class)
+                .satisfies(e -> assertThat(((ThemeException) e).status()).isEqualTo(404));
+    }
 }

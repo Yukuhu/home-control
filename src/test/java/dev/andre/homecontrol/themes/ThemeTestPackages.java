@@ -25,6 +25,19 @@ public final class ThemeTestPackages {
         return files;
     }
 
+    /** A real WOFF2 font: Cyberpunk's Rajdhani. */
+    static byte[] font() { return ThemeTokens.resource("/themes/cyberpunk/assets/rajdhani-500.woff2"); }
+
+    /** The files with {@code assets/font.woff2} added, and a {@code theme.css} that uses it. */
+    static Map<String, byte[]> withFont(Map<String, byte[]> files) {
+        Map<String, byte[]> result = new LinkedHashMap<>(files);
+        String css = new String(files.getOrDefault("theme.css", new byte[0]), StandardCharsets.UTF_8);
+        result.put("theme.css", (css + "\n@font-face { font-family: theme-test; src: url(assets/font.woff2); }")
+                .getBytes(StandardCharsets.UTF_8));
+        result.put("assets/font.woff2", font());
+        return result;
+    }
+
     public static byte[] zip(Map<String, byte[]> files) {
         try {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -46,7 +59,7 @@ public final class ThemeTestPackages {
         } catch (IOException e) { throw new AssertionError(e); }
     }
 
-    static Map<String, byte[]> unzip(byte[] bytes) {
+    public static Map<String, byte[]> unzip(byte[] bytes) {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             Map<String, byte[]> result = new LinkedHashMap<>();
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) result.put(entry.getName(), zip.readAllBytes());

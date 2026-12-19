@@ -3,6 +3,7 @@ package dev.andre.homecontrol.web;
 import dev.andre.homecontrol.config.Json;
 import dev.andre.homecontrol.testsupport.FullAppReset;
 import dev.andre.homecontrol.testsupport.FullAppTest;
+import dev.andre.homecontrol.themes.ThemeTestPackages;
 import jakarta.servlet.MultipartConfigElement;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -12,10 +13,18 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -27,6 +36,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -148,6 +158,84 @@ class ThemePageTest extends FullAppTest {
                 .andExpect(content().string(containsString("data-theme-reset")));
         mvc.perform(get("/setup/appearance")).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("name=\"theme-recovery\""))));
+    }
+
+    @Test
+    void anImportedThemesFontsAreServedFromTheDataDirectory() throws Exception {
+        byte[] zip = derivative(export("cyberpunk"), "stored-fonts", "1", "Stored fonts");
+        Map<String, byte[]> uploaded = ThemeTestPackages.unzip(zip);
+        install(zip);
+        List<String> fonts = fonts("stored-fonts");
+        assertThat(fonts).hasSize(2);
+        for (String font : fonts) {
+            byte[] file = uploaded.get(font.substring(font.indexOf("/assets/") + 1));
+            mvc.perform(get(font)).andExpect(status().isOk())
+                    .andExpect(header().longValue("Content-Length", file.length))
+                    .andExpect(content().bytes(file));
+            mvc.perform(get(font).header("Range", "bytes=0-3")).andExpect(status().isPartialContent())
+                    .andExpect(header().string("Content-Range", "bytes 0-3/" + file.length))
+                    .andExpect(header().longValue("Content-Length", 4))
+                    .andExpect(content().bytes(Arrays.copyOf(file, 4)));
+        }
+    }
+
+    @Test
+    void aFontWhoseStoredFileIsGoneIsNotFound() throws Exception {
+        // As when an update removes the revision a page still names: the browser falls back to another font.
+        install(derivative(export("cyberpunk"), "lost-font", "1", "Lost font"));
+        String font = fonts("lost-font").getFirst();
+        Files.delete(storedFile("lost-font", font));
+        assertNotFoundAndNotKept(get(font));
+    }
+
+    @Test
+    void aRangeOfAFontWhoseStoredFileIsGoneIsNotFound() throws Exception {
+        install(derivative(export("cyberpunk"), "lost-range", "1", "Lost range"));
+        String font = fonts("lost-range").getFirst();
+        Files.delete(storedFile("lost-range", font));
+        assertNotFoundAndNotKept(get(font).header("Range", "bytes=0-3"));
+    }
+
+    @Test
+    void aFontWhoseStoredFileIsNoLongerTheCheckedFileIsNotFound() throws Exception {
+        // Here a directory in its place: it opens as a file does, and only its reads would fail, once the font's
+        // headers are on the response.
+        install(derivative(export("cyberpunk"), "changed-font", "1", "Changed font"));
+        String font = fonts("changed-font").getFirst();
+        Path file = storedFile("changed-font", font);
+        Files.delete(file);
+        Files.createDirectory(file);
+        assertNotFoundAndNotKept(get(font));
+    }
+
+    /**
+     * Spring has put the font's headers on the response before it reads the file. Its year of caching may not stay on
+     * the answer, which keeps the same URL, and neither may its length, nor the range a Range request would have had.
+     */
+    private void assertNotFoundAndNotKept(MockHttpServletRequestBuilder font) throws Exception {
+        mvc.perform(font).andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().longValue("Content-Length", 0))
+                .andExpect(header().doesNotExist("Content-Range"))
+                .andExpect(content().bytes(new byte[0]));
+    }
+
+    private Path storedFile(String id, String font) throws IOException {
+        Path name = Path.of("source", font.substring(font.indexOf("/assets/") + 1));
+        try (var files = Files.walk(dataDir().resolve("themes/packages/" + id))) {
+            return files.filter(path -> path.endsWith(name)).findFirst().orElseThrow();
+        }
+    }
+
+    private List<String> fonts(String id) throws Exception {
+        String catalog = mvc.perform(get("/themes/catalog.json")).andReturn().getResponse().getContentAsString();
+        for (var theme : Json.MAPPER.readTree(catalog).path("themes")) {
+            if (theme.path("id").asString().equals(id)) {
+                return theme.path("assets").valueStream().map(JsonNode::asString)
+                        .filter(path -> path.endsWith(".woff2")).toList();
+            }
+        }
+        throw new AssertionError(id + " is not installed");
     }
 
     private byte[] export(String id) throws Exception {
