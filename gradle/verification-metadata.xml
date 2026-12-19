@@ -5044,5 +5044,34 @@
             <sha256 value="95ebfb5e1cb4b48c4a0216bb0ed08d32c775aa4df154248281f1ec6991259a2d" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="com.microsoft.playwright" name="driver" version="1.66.0">
+         <artifact name="driver-1.66.0.jar">
+            <sha256 value="b9285625f1420a8a088d3800d0f16ec74303c69c23f6e3d33b69cf5843dc4a49" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="driver-1.66.0.pom">
+            <sha256 value="4f9bfc7f377f8855061e8939e6fb54fc5244eb06c35efc184fd2cb9564a862d7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="driver-bundle" version="1.66.0">
+         <artifact name="driver-bundle-1.66.0.jar">
+            <sha256 value="a378a085083160f24159ee094186b87ddba6763ca69714cb4ec947492354fd6e" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="driver-bundle-1.66.0.pom">
+            <sha256 value="27e0c4505956586d384d1dd2d3fb23e653ae4fb5662a7e41a9c3fb1362c59487" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="parent-pom" version="1.66.0">
+         <artifact name="parent-pom-1.66.0.pom">
+            <sha256 value="16ccf8c1ae6e37d8ed16102410efd5265e4f0f97fe0473c3e4f79d67cc867523" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="playwright" version="1.66.0">
+         <artifact name="playwright-1.66.0.jar">
+            <sha256 value="764263583bff4e3475eb2505ab9669bcb856984958b47d95f23c9b7bfefea3f4" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="playwright-1.66.0.pom">
+            <sha256 value="cc60befcb5aa5f73556a44a11ae0fabad6505402fd93569eb920b4a13450cb60" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
