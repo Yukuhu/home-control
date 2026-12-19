@@ -72,8 +72,9 @@ public class BluetoothSpeakerAdapter implements DeviceAdapter, AdapterDiscovery 
         return sessions.get(deviceId);
     }
 
+    /** Unpairs the speaker on the host, outside the registry lock: BlueZ may take up to its reply timeout. */
     @Override
-    public void forget(Device device) {
+    public void afterForget(Device device) {
         try {
             BluetoothSettings settings = BluetoothSettings.of(device);
             bluez.remove(settings.adapter(), settings.address());

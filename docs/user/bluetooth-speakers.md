@@ -76,7 +76,8 @@ CasaOS: import `casaos/docker-compose.bluetooth.yml` **instead of** `casaos/dock
 2. Open **Setup → Bluetooth speakers**, press **Scan for speakers** (about 10 seconds).
 3. Press **Pair and add** next to the speaker. Home Control pairs, trusts and connects it and
    opens its chip. The speaker is paired with the **host**; `bluetoothctl devices Paired` lists it.
-4. **Forget** on the setup page removes it from Home Control and unpairs it on the host.
+4. **Forget** on the setup page removes it from Home Control and unpairs it on the host. The page
+   waits up to 45 seconds for BlueZ to unpair it; nothing else in Home Control waits with it.
 
 ## Other audio setups
 
