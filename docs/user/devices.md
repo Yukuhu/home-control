@@ -330,3 +330,13 @@ See [Bluetooth speakers](bluetooth-speakers.md) for the full host checklist and 
 
 mDNS is multicast and does not cross a Docker bridge network. Either run with
 `network_mode: host` as the bundled compose file does, or add the device by address.
+
+The start log says where mDNS discovery listens, for example
+`mDNS discovery on 192.168.1.20 (eth0, the interface the host routes multicast through)`.
+Unless told otherwise, discovery listens on the interface the host sends multicast through, never
+on a loopback, link-local or VPN tunnel address, even where the host's name resolves to `127.0.1.1`
+as on Debian, Ubuntu and Raspberry Pi OS. A host with no route for multicast (a network without a
+gateway, or a VPN holding the route) listens on its name's address, or else on another of its
+interfaces: a private network first, and a bridge kept for containers or virtual machines, such as
+`docker0`, only when there is nothing else. When it cannot start, the log says
+`Could not start mDNS discovery (…); use manual entry`, with the reason in the brackets.
