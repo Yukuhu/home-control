@@ -396,10 +396,10 @@ final class Enrollment implements DeviceEnrollment {
                 }
                 merged = merged.withAdapter(adapterId, entry.getValue());
             }
-            // Credentials move with the settings, so the source is removed WITHOUT adapter.forget().
-            registry.delete(sourceId);
-            registry.save(merged);
-            // After the writes, so a merge that cannot be saved leaves the source connected.
+            // One write, so a merge that cannot be saved leaves both devices as they were. Credentials move with the
+            // settings, so the source is removed WITHOUT adapter.forget().
+            registry.replace(List.of(merged), List.of(sourceId));
+            // After the write, so a merge that cannot be saved leaves the source connected.
             after.remove(sourceId);
             after.connect(merged);
         }
@@ -439,8 +439,8 @@ final class Enrollment implements DeviceEnrollment {
                     device.name() + " (" + adapterId + ")",
                     adapter.kind(), host,
                     Map.of(adapterId, device.adapterSettings(adapterId)), device.lastSeen());
-            registry.save(rest);
-            registry.save(split);
+            // One write, so a split that cannot be saved leaves the device whole and connected.
+            registry.replace(List.of(rest, split), List.of());
             after.connect(rest);
             after.connect(split);
         }
