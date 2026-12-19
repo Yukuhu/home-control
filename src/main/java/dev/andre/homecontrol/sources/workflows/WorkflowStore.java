@@ -1,6 +1,5 @@
 package dev.andre.homecontrol.sources.workflows;
 
-import dev.andre.homecontrol.core.content.ContentChangedEvent;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.SecretStore;
@@ -275,12 +274,12 @@ public final class WorkflowStore {
     }
 
     private void changed() {
-        events.publishEvent(new ContentChangedEvent("workflows"));
+        events.publishEvent(new WorkflowChangedEvent());
     }
 
-    /** Only {@code workflowId}'s rail is refetched: the other workflows keep their last good tiles. */
+    /** Only {@code workflowId}'s rail is loaded again: the other workflows keep their last good tiles. */
     private void changed(String workflowId) {
-        events.publishEvent(new ContentChangedEvent("workflows", workflowId));
+        events.publishEvent(new WorkflowChangedEvent(workflowId));
     }
 
     private record Snapshot(Map<String, WorkflowDefinition> definitions, Map<String, String> problems,

@@ -95,9 +95,10 @@ call that runs once fails, the refresh fails and the Dashboard keeps the last go
 #### Saving, testing and playing
 
 **Save** validates and encrypts the definition and never starts playback. Saving an enabled
-generated workflow can trigger its Dashboard catalog refresh, which requests the source; a
-single-tile Dashboard refresh stays local. Saving, switching off or removing one workflow
-refreshes only that workflow's tiles; the others keep theirs. The first Save creates the
+generated workflow refreshes its Dashboard catalog at once, and loads it once however many
+Dashboards and Macs show it; a single-tile Dashboard refresh stays local. Saving,
+switching off or removing one workflow refreshes only that workflow's tiles; the others keep
+theirs. The first Save creates the
 household login password, even for a public feed; later edits and Tests require login. Saved source URLs, header values,
 and media templates are hidden on the edit page. Choose **Keep saved URL**, **Keep saved
 headers** or **Keep saved template** to retain them, or **Replace URL**, **Replace headers** or
