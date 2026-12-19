@@ -327,4 +327,136 @@ class ThemeCatalogTest {
         assertThatThrownBy(() -> catalog.export("custom")).isInstanceOf(ThemeException.class)
                 .satisfies(e -> assertThat(((ThemeException) e).status()).isEqualTo(404));
     }
+
+    @Test void aRestartRemovesStagingLeftByACrashedInstall() throws Exception {
+        var installed = catalog().install(zip(files("custom", null)), null);
+        Path staging = Files.createDirectories(data.resolve("themes/packages/custom/.staging-123/source"));
+        Files.writeString(staging.resolve("LICENSE"), "MIT license");
+        Path other = Files.createDirectories(data.resolve("themes/packages/other/.staging-9"));
+        ThemeCatalog restarted = catalog();
+        assertThat(staging.getParent()).doesNotExist();
+        assertThat(other).doesNotExist();
+        assertThat(restarted.asset(installed.stylesheet())).isPresent();
+    }
+
+    @Test void aRestartRemovesRevisionsTheCatalogNoLongerNames() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var original = files("custom", ":root { color: #123; }");
+        var first = catalog.install(zip(original), null);
+        catalog.install(zip(files("custom", ":root { color: #234; }")), first.revision());
+        Path copy = data.resolve("themes/packages/custom/" + "b".repeat(64));
+        copyTree(source("custom", original).getParent(), copy);
+        Path ghost = Files.createDirectories(data.resolve("themes/packages/ghost/" + REVISION + "/source"));
+        ThemeCatalog restarted = catalog();
+        assertThat(copy).doesNotExist();
+        assertThat(ghost.getParent().getParent()).doesNotExist();
+        assertThat(source("custom", original)).isDirectory();
+        assertThat(restarted.problems()).isEmpty();
+    }
+
+    @Test void aRestartKeepsBothRevisionsTheCatalogNames() {
+        ThemeCatalog catalog = catalog();
+        var original = files("custom", ":root { color: #123; }");
+        var update = files("custom", ":root { color: #234; }");
+        var first = catalog.install(zip(original), null);
+        var second = catalog.install(zip(update), first.revision());
+        ThemeCatalog restarted = catalog();
+        assertThat(source("custom", original)).isDirectory();
+        assertThat(source("custom", update)).isDirectory();
+        assertThat(restarted.asset(first.stylesheet())).isPresent();
+        assertThat(restarted.asset(second.stylesheet())).isPresent();
+    }
+
+    @Test void aRestartRemovesATemporaryCatalogLeftByACrashedWrite() throws Exception {
+        catalog().install(zip(files("custom", null)), null);
+        Path temporary = Files.writeString(data.resolve("themes/.catalog.json-42.tmp"), "{\"version\":1,\"themes\":{}}");
+        ThemeCatalog restarted = catalog();
+        assertThat(temporary).doesNotExist();
+        assertThat(data.resolve("themes/catalog.json")).isRegularFile();
+        assertThat(restarted.themes()).extracting(ThemeDescriptor::id).contains("custom");
+    }
+
+    @Test void aRestartWithoutACatalogKeepsEveryRevision() throws Exception {
+        var files = files("custom", null);
+        catalog().install(zip(files), null);
+        Files.delete(data.resolve("themes/catalog.json"));
+        Path staging = Files.createDirectories(data.resolve("themes/packages/custom/.staging-5"));
+        catalog();
+        assertThat(source("custom", files)).isDirectory();
+        assertThat(staging).doesNotExist();
+    }
+
+    @Test void aRestartWithADamagedCatalogRemovesOnlyStaging() throws Exception {
+        var files = files("custom", null);
+        catalog().install(zip(files), null);
+        Path registry = data.resolve("themes/catalog.json");
+        Files.writeString(registry, "broken original");
+        Path staging = Files.createDirectories(data.resolve("themes/packages/custom/.staging-5"));
+        Path unnamed = Files.createDirectories(data.resolve("themes/packages/custom/" + REVISION));
+        catalog();
+        assertThat(staging).doesNotExist();
+        assertThat(unnamed).isDirectory();
+        assertThat(source("custom", files)).isDirectory();
+        assertThat(registry).hasContent("broken original");
+    }
+
+    @Test void aRestartLeavesNamesItDoesNotKnow() throws Exception {
+        catalog().install(zip(files("custom", null)), null);
+        Path notes = Files.writeString(data.resolve("themes/packages/custom/notes.txt"), "mine");
+        Path badId = Files.createDirectories(data.resolve("themes/packages/Bad Id/" + REVISION));
+        Path reserved = Files.createDirectories(data.resolve("themes/packages/default/" + REVISION));
+        Path uncommitted = Files.writeString(data.resolve("themes/uncommitted.bin"), "mine");
+        Path stagingFile = Files.writeString(data.resolve("themes/packages/custom/.staging-file"), "mine");
+        catalog();
+        assertThat(notes).exists();
+        assertThat(badId).isDirectory();
+        assertThat(reserved).isDirectory();
+        assertThat(uncommitted).exists();
+        assertThat(stagingFile).exists();
+    }
+
+    @Test void aRestartDoesNotFollowALinkLeftInThemeStorage() throws Exception {
+        catalog().install(zip(files("custom", null)), null);
+        Path outside = Files.createDirectories(data.resolve("outside"));
+        Path kept = Files.writeString(outside.resolve("kept.txt"), "mine");
+        Path staging = Files.createSymbolicLink(data.resolve("themes/packages/custom/.staging-7"), outside);
+        Path theme = Files.createSymbolicLink(data.resolve("themes/packages/linked"), outside);
+        catalog();
+        assertThat(kept).hasContent("mine");
+        assertThat(staging).isSymbolicLink();
+        assertThat(theme).isSymbolicLink();
+    }
+
+    @Test void anUpdateAtTheQuotaCountsTheRevisionItReplaces() throws Exception {
+        ThemeCatalog catalog = catalog();
+        var original = files("custom", ":root { color: #123; }");
+        var first = catalog.install(zip(original), null);
+        var second = catalog.install(zip(files("custom", ":root { color: #234; }")), first.revision());
+        byte[] third = zip(files("custom", ":root { color: #345; }"));
+        long replaced = bytesUnder(source("custom", original).getParent());
+        Path filler = data.resolve("themes/filler.bin");
+        try (var file = new java.io.RandomAccessFile(filler.toFile(), "rw")) {
+            file.setLength(256L * 1024 * 1024 - catalog.inspect(third).storedSize() + replaced - bytesUnder(data.resolve("themes")));
+        }
+        catalog.install(third, second.revision());
+        assertThat(source("custom", original).getParent()).doesNotExist();
+    }
+
+    private static long bytesUnder(Path root) throws java.io.IOException {
+        try (var paths = Files.walk(root)) {
+            long total = 0;
+            for (Path path : paths.filter(Files::isRegularFile).toList()) total += Files.size(path);
+            return total;
+        }
+    }
+
+    private static void copyTree(Path from, Path to) throws java.io.IOException {
+        try (var paths = Files.walk(from)) {
+            for (Path path : paths.toList()) {
+                Path target = to.resolve(from.relativize(path).toString());
+                if (Files.isDirectory(path)) Files.createDirectories(target);
+                else Files.copy(path, target);
+            }
+        }
+    }
 }

@@ -39,7 +39,8 @@ the page structure and device actions; theme packages contain appearance and ass
 
 Imported themes are kept in `/data/themes`, each with the version its last update replaced: up to 32 themes and
 256 MiB. Their images and fonts are read from there when a page shows them, so a large theme takes disk space, not
-the app's memory. Back them up with the rest of `/data`, and change nothing there while the app runs.
+the app's memory. Back them up with the rest of `/data`, and change nothing there while the app runs. If the app
+stops in the middle of an install, the next start removes what that install left unfinished.
 
 ## Remove or recover
 
