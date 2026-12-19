@@ -2,16 +2,21 @@ package dev.andre.homecontrol.themes;
 
 import dev.andre.homecontrol.storage.DataDirectory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static dev.andre.homecontrol.themes.ThemeTestPackages.*;
 
+@ExtendWith(OutputCaptureExtension.class)
 class ThemeCatalogTest {
     /** A well-formed revision that no stored package has. */
     private static final String REVISION = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -458,5 +463,100 @@ class ThemeCatalogTest {
                 else Files.copy(path, target);
             }
         }
+    }
+
+    @Test void aDamagedThemeIsLoggedWithItsCause(CapturedOutput output) throws Exception {
+        catalog().install(zip(files("custom", null)), null);
+        try (var paths = Files.walk(data.resolve("themes/packages/custom"))) {
+            Files.writeString(paths.filter(path -> path.getFileName().toString().equals("theme.json")).findFirst().orElseThrow(), "bad");
+        }
+        catalog();
+        assertThat(warnings(output)).singleElement().asString()
+                .contains("Imported theme custom is excluded", "Theme JSON is malformed.");
+    }
+
+    @Test void aRetainedRevisionThatCannotBeReadIsLoggedWithItsCause(CapturedOutput output) throws Exception {
+        ThemeCatalog catalog = catalog();
+        var original = files("custom", ":root { color: #123; }");
+        var first = catalog.install(zip(original), null);
+        catalog.install(zip(files("custom", ":root { color: #234; }")), first.revision());
+        Files.delete(source("custom", original).resolve("LICENSE"));
+        catalog();
+        assertThat(warnings(output)).singleElement().asString()
+                .contains("Revision " + ThemeArchive.sourceRevision(original) + " of theme custom is unavailable",
+                        "Incomplete stored theme.");
+    }
+
+    @Test void anUnreadableCatalogIsLoggedWithItsCause(CapturedOutput output) throws Exception {
+        Files.createDirectories(data.resolve("themes"));
+        Files.writeString(data.resolve("themes/catalog.json"), "broken original");
+        catalog();
+        assertThat(warnings(output)).singleElement().asString()
+                .contains("Could not read the theme catalog " + data.resolve("themes/catalog.json"), "StorageException");
+    }
+
+    @Test void aRevisionThatCannotBeReclaimedIsLoggedWithItsCause(CapturedOutput output) throws Exception {
+        ThemeCatalog catalog = catalog();
+        catalog.install(zip(files("custom", null)), null);
+        Path packageDirectory = data.resolve("themes/packages/custom");
+        Path outside = data.resolve("unrelated");
+        Files.move(packageDirectory, outside);
+        Files.createSymbolicLink(packageDirectory, outside);
+        catalog.remove("custom");
+        assertThat(warnings(output)).singleElement().asString()
+                .contains("Could not remove unused revision", "of theme custom", "symbolic link");
+    }
+
+    @Test void aCatalogThatCannotBeWrittenIsLoggedWithItsCause(CapturedOutput output) throws Exception {
+        ThemeCatalog catalog = catalog();
+        var original = catalog.install(zip(files("custom", ":root { color: #123; }")), null);
+        Path registry = data.resolve("themes/catalog.json");
+        Files.delete(registry);
+        Files.createDirectory(registry);
+        byte[] candidate = zip(files("custom", ":root { color: #234; }"));
+        String revision = original.revision();
+        assertThatThrownBy(() -> catalog.install(candidate, revision)).isInstanceOf(ThemeException.class);
+        assertThatThrownBy(() -> catalog.remove("custom")).isInstanceOf(ThemeException.class);
+        assertThat(warnings(output)).hasSize(2)
+                .anySatisfy(line -> assertThat(line).contains("Could not save theme custom", "catalog.json"))
+                .anySatisfy(line -> assertThat(line).contains("Could not remove theme custom from the catalog"));
+    }
+
+    @Test void aRejectedUploadIsNotLogged(CapturedOutput output) {
+        ThemeCatalog catalog = catalog();
+        byte[] broken = zip(files("custom", ":root { color: red !important; }"));
+        assertThatThrownBy(() -> catalog.install(broken, null)).isInstanceOf(ThemeException.class);
+        assertThat(warnings(output)).isEmpty();
+    }
+
+    @Test void aCauseIsLoggedOnOneLine(CapturedOutput output) throws Exception {
+        // A token's name reaches the cause's message as the package spells it, line breaks included.
+        var damaged = files("custom", null);
+        damaged.put("tokens.json", "{\"bad\\nINJECTED line\": \"red\"}".getBytes(StandardCharsets.UTF_8));
+        String sourceRevision = ThemeArchive.sourceRevision(damaged);
+        for (var file : damaged.entrySet()) {
+            Path path = source("custom", damaged).resolve(file.getKey());
+            Files.createDirectories(path.getParent());
+            Files.write(path, file.getValue());
+        }
+        Files.writeString(data.resolve("themes/catalog.json"), "{\"version\":1,\"themes\":{\"custom\":{\"current\":\"" + sourceRevision + "\"}}}");
+        catalog();
+        assertThat(output.getAll().lines()).noneMatch(line -> line.startsWith("INJECTED"));
+        assertThat(warnings(output)).singleElement().asString().contains("Imported theme custom is excluded", "bad INJECTED line");
+    }
+
+    @Test void aRestartSaysHowManyLeftoversItRemoved(CapturedOutput output) throws Exception {
+        catalog().install(zip(files("custom", null)), null);
+        Files.createDirectories(data.resolve("themes/packages/custom/.staging-1"));
+        Files.createDirectories(data.resolve("themes/packages/custom/" + REVISION));
+        catalog();
+        assertThat(output.getAll().lines().filter(line -> line.contains("INFO") && line.contains("ThemeCatalog")).toList())
+                .singleElement().asString().contains("Removed unfinished theme installs and unused revisions: 2");
+        catalog();
+        assertThat(output.getAll()).containsOnlyOnce("unfinished theme installs");
+    }
+
+    private static List<String> warnings(CapturedOutput output) {
+        return output.getAll().lines().filter(line -> line.contains("WARN") && line.contains("ThemeCatalog")).toList();
     }
 }
