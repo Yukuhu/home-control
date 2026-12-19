@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.adapters.webos;
 
 import dev.andre.homecontrol.adapters.net.WakeOnLan;
+import dev.andre.homecontrol.adapters.support.PairingKeys;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.device.Devices;
@@ -45,6 +46,11 @@ class WebOsKeyMigrationTest {
 
     private static Device lg(Map<String, String> settings) {
         return new Device("lg-1", "LG", DeviceKind.WEBOS, "192.168.1.30", Map.of("webos", settings), Instant.now());
+    }
+
+    @Test
+    void theKeyFamilyIsThisAdapters() {
+        assertThat(PairingKeys.Family.WEBOS.adapterId()).isEqualTo(WebOsSettings.ADAPTER_ID);
     }
 
     @Test

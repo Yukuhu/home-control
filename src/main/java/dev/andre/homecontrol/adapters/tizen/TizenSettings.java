@@ -17,7 +17,6 @@ public record TizenSettings(String keyRef, String token, boolean paired, String 
 
     public static final String ADAPTER_ID = "tizen";
     static final String KEY_REF = PairingKeys.KEY_REF;
-    static final String LEGACY_TOKEN = "token";
     static final String PAIRED_KEY = "paired";
 
     public static TizenSettings of(Device device, DeviceSecrets secrets) {
@@ -29,11 +28,11 @@ public record TizenSettings(String keyRef, String token, boolean paired, String 
     }
 
     static PairingKeys keys(DeviceSecrets secrets) {
-        return new PairingKeys(ADAPTER_ID, TizenSettings::secretName, secrets);
+        return new PairingKeys(PairingKeys.Family.TIZEN, secrets);
     }
 
     static String secretName(String keyRef) {
-        return DeviceSecrets.PREFIX + ADAPTER_ID + "." + keyRef + ".token";
+        return PairingKeys.Family.TIZEN.secretName(keyRef);
     }
 
     @Override

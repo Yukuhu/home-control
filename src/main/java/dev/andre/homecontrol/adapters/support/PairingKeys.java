@@ -8,42 +8,75 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.UnaryOperator;
+import java.util.Optional;
 
 /**
- * A TV's pairing key, kept as a device secret named by a reference in the adapter's settings. The reference is not
- * secret: it lives in devices.json, so a merge or split carries it along with the entry. Before 2B the key itself
- * sat in the settings; {@link #migrate} moves it. webOS and Tizen share this.
+ * A device's pairing key, kept as a device secret named by a reference in the adapter's settings. The reference is not
+ * secret: it lives in devices.json, so a merge or split carries it along with the entry. Before 2B a TV's key itself
+ * sat in the settings; {@link #migrate} moves it. webOS, Tizen and the Mac share this, one {@link Family} each.
  */
 public final class PairingKeys {
 
     public static final String KEY_REF = "keyRef";
 
-    private final String adapterId;
-    private final UnaryOperator<String> secretName;
+    /**
+     * The adapters whose pairing keys are device secrets named by {@link #KEY_REF}, with the names installs already
+     * hold in secrets.json and devices.json: they never change. A new adapter with such a key adds itself here.
+     */
+    public enum Family {
+        WEBOS("webos", "client-key", "clientKey"),
+        TIZEN("tizen", "token", "token"),
+        /** Paired only since its keys are device secrets, so no version kept one in devices.json. */
+        MAC("mac", "client-key", null);
+
+        private final String adapterId;
+        private final String suffix;
+        private final String legacyField;
+
+        Family(String adapterId, String suffix, String legacyField) {
+            this.adapterId = adapterId;
+            this.suffix = suffix;
+            this.legacyField = legacyField;
+        }
+
+        /** The adapter's id, under which a device entry holds its settings. */
+        public String adapterId() {
+            return adapterId;
+        }
+
+        /** The field of the adapter's settings in which versions before 2B kept the key itself, if any did. */
+        public Optional<String> legacyField() {
+            return Optional.ofNullable(legacyField);
+        }
+
+        /** The device secret's name for {@code keyRef}: {@code device.<adapter id>.<keyRef>.<suffix>}. */
+        public String secretName(String keyRef) {
+            return DeviceSecrets.PREFIX + adapterId + "." + keyRef + "." + suffix;
+        }
+    }
+
+    private final Family family;
     private final DeviceSecrets secrets;
 
-    /** {@code secretName} turns a reference into the device secret's name. */
-    public PairingKeys(String adapterId, UnaryOperator<String> secretName, DeviceSecrets secrets) {
-        this.adapterId = adapterId;
-        this.secretName = secretName;
+    public PairingKeys(Family family, DeviceSecrets secrets) {
+        this.family = family;
         this.secrets = secrets;
     }
 
-    /** The reference in the device's entry for this adapter, or null. */
+    /** The reference in the device's entry for this family's adapter, or null. */
     public String referenceOf(Device device) {
-        String keyRef = device.adapterSettings(adapterId).get(KEY_REF);
+        String keyRef = device.adapterSettings(family.adapterId()).get(KEY_REF);
         return keyRef == null || keyRef.isBlank() ? null : keyRef;
     }
 
     /** The key the device's entry names, or null when none is stored. */
     public String keyOf(Device device) {
         String keyRef = referenceOf(device);
-        return keyRef == null ? null : secrets.deviceSecret(secretName.apply(keyRef)).orElse(null);
+        return keyRef == null ? null : secrets.deviceSecret(family.secretName(keyRef)).orElse(null);
     }
 
     public void store(String keyRef, String key) {
-        secrets.putDeviceSecret(secretName.apply(keyRef), key);
+        secrets.putDeviceSecret(family.secretName(keyRef), key);
     }
 
     /**
@@ -62,19 +95,24 @@ public final class PairingKeys {
     }
 
     /**
-     * Moves a key still stored under {@code legacyKey} in the entry into a device secret under a new reference, or
-     * under the entry's own reference if a hand edit left one next to the legacy key. Idempotent: an entry without the
-     * legacy key comes back unchanged. The secret is stored before the caller saves the entry, so a crash in between
-     * leaves that secret unused; the next start moves the key again under a new reference, and the pairing survives.
+     * Moves a key still stored under the family's {@link Family#legacyField legacy field} in the entry into a device
+     * secret under a new reference, or under the entry's own reference if a hand edit left one next to the legacy key.
+     * Idempotent: an entry without the legacy key comes back unchanged. The secret is stored before the caller saves
+     * the entry, so a crash in between leaves that secret unused; the next start moves the key again under a new
+     * reference, and the pairing survives.
      */
-    public Device migrate(Device device, String legacyKey) {
-        Map<String, String> settings = device.adapterSettings(adapterId);
-        String legacy = settings.get(legacyKey);
+    public Device migrate(Device device) {
+        return family.legacyField().map(field -> migrate(device, field)).orElse(device);
+    }
+
+    private Device migrate(Device device, String legacyField) {
+        Map<String, String> settings = device.adapterSettings(family.adapterId());
+        String legacy = settings.get(legacyField);
         if (legacy == null) {
             return device;
         }
         Map<String, String> next = new LinkedHashMap<>(settings);
-        next.remove(legacyKey);
+        next.remove(legacyField);
         if (!legacy.isBlank()) {
             String keyRef = referenceOf(device);
             if (keyRef == null) {
@@ -83,7 +121,7 @@ public final class PairingKeys {
             }
             store(keyRef, legacy);
         }
-        return device.withAdapter(adapterId, next);
+        return device.withAdapter(family.adapterId(), next);
     }
 
     /**
@@ -92,7 +130,7 @@ public final class PairingKeys {
      */
     public void discardUnused(String keyRef, List<Device> registered) {
         if (registered.stream().noneMatch(device -> keyRef.equals(referenceOf(device)))) {
-            secrets.removeDeviceSecrets(List.of(secretName.apply(keyRef)));
+            secrets.removeDeviceSecrets(List.of(family.secretName(keyRef)));
         }
     }
 
@@ -109,7 +147,7 @@ public final class PairingKeys {
         boolean stillUsed = registered.stream()
                 .anyMatch(other -> !other.id().equals(device.id()) && keyRef.equals(referenceOf(other)));
         if (!stillUsed) {
-            secrets.removeDeviceSecrets(List.of(secretName.apply(keyRef)));
+            secrets.removeDeviceSecrets(List.of(family.secretName(keyRef)));
         }
     }
 }
