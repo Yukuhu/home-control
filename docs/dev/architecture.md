@@ -134,12 +134,12 @@ The roadmap's measures, updated by each workstream that moves them.
 | Measure | Baseline (2026-09-27) | Now |
 | --- | --- | --- |
 | Frozen ArchUnit violations | 89 | 0 (every rule strict) |
-| Largest class | 813 lines (`DeviceManager`) | 468 lines (`MacSession`); in `device/`, 245 lines (`DeviceConnections`) |
+| Largest class | 813 lines (`DeviceManager`) | 572 lines (`ThemeCatalog`); in `device/`, 245 lines (`DeviceConnections`) |
 | HTTP request loops in content sources | 6 | 1 (`GuardedHttpClient`) |
 | `JsonMapper` builders | 20 | 5 (`config.Json` and four adapter mappers) |
 | Summed test-class time | 495 s (one JVM) | 320 s (one JVM), 569 s (four JVMs) |
 | `test` task wall time | not measured | 3 min 27 s (four JVMs, 4 CPUs) |
-| Spring context starts per test run | 67 (one JVM) | 27 (four JVMs: 9, 7, 6, 5) |
+| Spring context starts per test run | 67 (one JVM) | 29 (four JVMs: 10, 9, 7, 3) |
 | CI "Build and test" job time | about 9 min | 3 min 45 s |
 | Wall-clock upper-bound assertions | 9 | 1 |
 | Copies of `MutableClock` | 5, one of them nested in `SsdpDiscoveryTest` | 1 |
