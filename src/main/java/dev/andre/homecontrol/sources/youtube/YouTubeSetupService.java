@@ -243,11 +243,22 @@ public class YouTubeSetupService {
             }
             chosen.put(id, loaded.get().title());
         }
-        update(current -> current.withPlaylists(chosen));
+        choose(YouTubeAuthorizationService.Choice.PLAYLISTS, current -> current.withPlaylists(chosen));
     }
 
     public void setWatchLater(boolean enabled) {
-        update(current -> current.withWatchLater(enabled));
+        choose(YouTubeAuthorizationService.Choice.WATCH_LATER, current -> current.withWatchLater(enabled));
+    }
+
+    /**
+     * Saves a choice of rails and tells the authorization, both under the lock of {@link #update}, so that a grant
+     * that brings back the same channel's earlier choices keeps this one, also when it changes nothing stored.
+     */
+    private void choose(YouTubeAuthorizationService.Choice choice, UnaryOperator<YouTubeSettings> change) {
+        synchronized (sourceSettings) {
+            update(change);
+            authorization.chosen(choice);
+        }
     }
 
     /**

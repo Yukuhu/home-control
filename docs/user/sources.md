@@ -353,7 +353,9 @@ your quota and consent screen are yours alone. On the setup page, under **YouTub
 6. Choose the household Google account and allow read-only YouTube access. Google returns you
    to Setup, which shows the connected channel. This connects one account for the whole household;
    sign in again to replace it. Choosing a new account clears the previous account's selected
-   playlists and cached library. **Sign in with saved Web client** reuses the stored credentials.
+   playlists and cached library. Signing in to the same channel again brings back its Watch Later
+   and playlist choices, and their rails at once; a choice saved on Setup while the sign-in
+   completes is kept instead. **Sign in with saved Web client** reuses the stored credentials.
 7. Usage against your project's quota is shown on the setup page from then on.
 
 **LAN-only alternative:** Google does not accept a plain HTTP LAN address such as

@@ -142,11 +142,25 @@ public class RailCache implements SmartLifecycle {
         replace(descriptor -> descriptor.sourceId().equals(sourceId) && descriptor.id().equals(railId));
     }
 
-    /** Drops the rails {@code changed} picks, lists the rails offered now, and starts those it picks. */
+    /**
+     * The rails a source offers changed, but not the rows of those it offered before, as when a choice of rails is
+     * restored: the rails offered now are listed at once and each new one is loaded, while the others keep their rows
+     * and their schedule.
+     */
+    public void offeringChanged(String sourceId) {
+        list(descriptor -> descriptor.sourceId().equals(sourceId));
+    }
+
+    /** Drops the rails {@code changed} picks, then lists the rails offered now and starts those it picks. */
     private void replace(Predicate<RailDescriptor> changed) {
         invalidate(changed);
+        list(changed);
+    }
+
+    /** Lists the rails offered now and starts each that {@code wanted} picks and that has not loaded yet. */
+    private void list(Predicate<RailDescriptor> wanted) {
         reconcile();
-        startNeverLoaded(changed);
+        startNeverLoaded(wanted);
     }
 
     private void invalidate(Predicate<RailDescriptor> dropped) {

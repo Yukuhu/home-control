@@ -17,6 +17,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -316,6 +318,109 @@ class YouTubeAuthorizationServiceTest {
 
         assertThat(setup.settings().playlists()).containsOnlyKeys("PLa");
         assertThat(setup.settings().loungeDevices()).isEmpty();
+    }
+
+    /** A setup service on the test's settings, signed in before to chan-1 with Watch Later on and one playlist. */
+    @SuppressWarnings("unchecked")
+    private YouTubeSetupService signedInBefore(ObjectProvider<YouTubePlaylists> playlists) {
+        YouTubeSetupService setup = new YouTubeSetupService(secrets, mock(LoginService.class), sourceSettings,
+                mock(GoogleOAuthClient.class), tokens, authorization, mock(ObjectProvider.class),
+                mock(QuotaLedger.class), mock(ObjectProvider.class), playlists, mock(ObjectProvider.class));
+        setup.update(current -> current.withConnection(Instant.parse("2026-09-01T10:00:00Z"), "chan-1", "Andre")
+                .withWatchLater(true).withPlaylists(Map.of("PLa", "Music")));
+        return setup;
+    }
+
+    /** The channel's playlists, of which Setup can choose PLb, "Evening". */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<YouTubePlaylists> eveningPlaylist() {
+        YouTubePlaylists mine = mock(YouTubePlaylists.class);
+        given(mine.loaded("PLb")).willReturn(Optional.of(new YouTubePlaylists.PlaylistSummary("PLb", "Evening", 3)));
+        ObjectProvider<YouTubePlaylists> playlists = mock(ObjectProvider.class);
+        given(playlists.getIfAvailable()).willReturn(mine);
+        return playlists;
+    }
+
+    /** What the connect hook's channel lookup saves when Google names {@code channelId}. */
+    private static void lookedUp(YouTubeSetupService setup, String channelId) {
+        setup.update(current -> current.withConnection(current.connectedAt(), channelId, "Andre"));
+    }
+
+    private void grant() {
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
+        authorization.start();
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(authorization.pollOnce()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void watchLaterSwitchedOffDuringTheChannelLookupStaysOffAndThePlaylistsComeBack() {
+        YouTubeSetupService setup = signedInBefore(mock(ObjectProvider.class));
+        List<YouTubeSettings> restored = new ArrayList<>();
+        authorization.onConnected(() -> {
+            lookedUp(setup, "chan-1");
+            // Off is what the grant left stored, so this saves nothing new; it is the household's choice all the same.
+            setup.setWatchLater(false);
+        });
+        authorization.onChoicesRestored(() -> restored.add(setup.settings()));
+
+        grant();
+
+        YouTubeSettings connected = setup.settings();
+        assertThat(connected.watchLater()).isFalse();
+        assertThat(connected.playlists()).containsExactly(Map.entry("PLa", "Music"));
+        assertThat(restored).as("the restore hooks run once the choices are back").containsExactly(connected);
+    }
+
+    @Test
+    void playlistsChosenDuringTheChannelLookupStayAndWatchLaterComesBack() {
+        YouTubeSetupService setup = signedInBefore(eveningPlaylist());
+        authorization.onConnected(() -> {
+            lookedUp(setup, "chan-1");
+            setup.choosePlaylists(List.of("PLb"));
+        });
+
+        grant();
+
+        YouTubeSettings connected = setup.settings();
+        assertThat(connected.playlists()).containsExactly(Map.entry("PLb", "Evening"));
+        assertThat(connected.watchLater()).isTrue();
+    }
+
+    @Test
+    void theSameChannelWithBothChoicesSavedDuringTheLookupBringsNothingBackAndRunsNoRestoreHook() {
+        YouTubeSetupService setup = signedInBefore(eveningPlaylist());
+        AtomicInteger restores = new AtomicInteger();
+        authorization.onConnected(() -> {
+            lookedUp(setup, "chan-1");
+            setup.setWatchLater(false);
+            setup.choosePlaylists(List.of("PLb"));
+        });
+        authorization.onChoicesRestored(restores::incrementAndGet);
+
+        grant();
+
+        YouTubeSettings connected = setup.settings();
+        assertThat(connected.watchLater()).isFalse();
+        assertThat(connected.playlists()).containsExactly(Map.entry("PLb", "Evening"));
+        assertThat(restores).as("nothing came back, so no rails were added").hasValue(0);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anotherChannelBringsNoChoicesBackAndRunsNoRestoreHook() {
+        YouTubeSetupService setup = signedInBefore(mock(ObjectProvider.class));
+        AtomicInteger restores = new AtomicInteger();
+        authorization.onConnected(() -> lookedUp(setup, "chan-2"));
+        authorization.onChoicesRestored(restores::incrementAndGet);
+
+        grant();
+
+        YouTubeSettings connected = setup.settings();
+        assertThat(connected.watchLater()).isFalse();
+        assertThat(connected.playlists()).isEmpty();
+        assertThat(restores).hasValue(0);
     }
 
     @Test
