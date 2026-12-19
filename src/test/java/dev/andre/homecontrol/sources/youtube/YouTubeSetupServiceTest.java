@@ -52,6 +52,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -393,6 +394,7 @@ class YouTubeSetupServiceTest {
         service.choosePlaylists(List.of());
 
         assertThat(service.settings().playlists()).isEmpty();
+        verify(authorization, times(2)).chosen(YouTubeAuthorizationService.Choice.PLAYLISTS);
     }
 
     @Test
@@ -419,6 +421,7 @@ class YouTubeSetupServiceTest {
         assertThatThrownBy(() -> service.choosePlaylists(tooMany))
                 .isInstanceOf(YouTubeException.class)
                 .hasMessage("Choose at most 20 playlists");
+        verify(authorization, never()).chosen(any());
     }
 
     @Test
@@ -430,6 +433,7 @@ class YouTubeSetupServiceTest {
         service.setWatchLater(false);
 
         assertThat(service.settings().watchLater()).isFalse();
+        verify(authorization, times(2)).chosen(YouTubeAuthorizationService.Choice.WATCH_LATER);
     }
 
     @Test

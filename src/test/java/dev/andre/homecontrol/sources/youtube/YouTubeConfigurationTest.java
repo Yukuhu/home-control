@@ -16,6 +16,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class YouTubeConfigurationTest {
 
@@ -42,6 +43,22 @@ class YouTubeConfigurationTest {
         order.verify(source).forgetAccount();
         order.verify(rails).accountChanged(YouTubeSettings.SOURCE_ID);
         order.verify(account).refreshChannel();
+    }
+
+    /** The rails that the same channel's choices bring back are listed and loaded at once, the others left alone. */
+    @Test
+    void aRestoreOfTheSameChannelsChoicesHasTheRailCacheListTheRailsTheyAdd() throws Exception {
+        YouTubeAuthorizationService authorization = mock(YouTubeAuthorizationService.class);
+        RailCache rails = mock(RailCache.class);
+        new YouTubeConfiguration().youTubeConnectHook(authorization, mock(YouTubeAccount.class),
+                mock(YouTubeContentSource.class), rails).run(new DefaultApplicationArguments());
+        ArgumentCaptor<Runnable> hook = ArgumentCaptor.forClass(Runnable.class);
+        verify(authorization).onChoicesRestored(hook.capture());
+
+        hook.getValue().run();
+
+        verify(rails).offeringChanged(YouTubeSettings.SOURCE_ID);
+        verifyNoMoreInteractions(rails);
     }
 
     @Test
