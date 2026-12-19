@@ -151,6 +151,18 @@ class SecretStoreTest {
     }
 
     @Test
+    void deviceSecretNamesLeaveOutAccountCredentials() {
+        SecretStore store = store(null);
+        store.putFirstSecrets(Map.of("jellyfin.token", "t"), new LoginCredential("h", "v1"));
+        store.putDeviceSecret("device.androidtv.keystore-password", "p");
+        store.putDeviceSecret("device.webos.0123456789abcdef.client-key", "k");
+
+        assertThat(store(null).deviceSecretNames())
+                .containsExactlyInAnyOrder("device.androidtv.keystore-password",
+                        "device.webos.0123456789abcdef.client-key");
+    }
+
+    @Test
     void deviceSecretMethodsRefuseOtherNames() {
         SecretStore store = store(null);
         List<String> names = List.of("jellyfin.token");

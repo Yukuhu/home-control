@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,13 +18,15 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
 /**
  * Whatever adapter module is on, a pairing key never stays in plain text in devices.json, and it leaves secrets.json
- * with its device. Here every module that keeps one is off: the devices are assembled without an adapter.
+ * with its device, or at the next start when no device names it. Here every module that keeps one is off: the devices
+ * are assembled without an adapter.
  */
 class PromptPairingKeysTest {
 
@@ -71,6 +74,75 @@ class PromptPairingKeysTest {
         assertThat(secrets.all()).containsOnly(
                 entry(Family.WEBOS.secretName(lg.get("keyRef")), "lg-client-key"),
                 entry(Family.TIZEN.secretName(samsung.get("keyRef")), "sam-token"));
+    }
+
+    @Test
+    void aKeyNoDeviceNamesIsRemovedAtStartup() {
+        JsonFileDeviceRegistry registry = registry();
+        registry.save(device("lg-1", Family.WEBOS, Map.of("keyRef", "r1")));
+        registry.save(device("mac", Family.MAC, Map.of("keyRef", "m1")));
+        Stream.of(Family.WEBOS.secretName("r1"), Family.WEBOS.secretName("r2"), Family.TIZEN.secretName("r3"),
+                Family.TIZEN.secretName("r1"), Family.MAC.secretName("m1"), Family.MAC.secretName("m2"))
+                .forEach(name -> secrets.putDeviceSecret(name, "a-key"));
+
+        try (Devices devices = withEveryModuleOff(registry)) {
+            devices.start();
+        }
+
+        assertThat(secrets.all()).containsOnlyKeys(Family.WEBOS.secretName("r1"), Family.MAC.secretName("m1"));
+        assertThat(secrets.removals()).as("one write of secrets.json").isOne();
+    }
+
+    @Test
+    void theKeystorePasswordAndOtherNamesAreKept() {
+        JsonFileDeviceRegistry registry = registry();
+        registry.save(device("lg-1", Family.WEBOS, Map.of("keyRef", "r1")));
+        List<String> others = List.of("device.androidtv.keystore-password", "device.webos.r4.other",
+                "device.webos.a.b.client-key", "device.tizen.r4.client-key", "device.mac.r4.token");
+        others.forEach(name -> secrets.putDeviceSecret(name, "a-value"));
+
+        try (Devices devices = withEveryModuleOff(registry)) {
+            devices.start();
+        }
+
+        assertThat(secrets.all()).containsOnlyKeys(others);
+    }
+
+    /** A missing or emptied devices.json is likelier a mistake than keys of devices that are all gone. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void nothingIsRemovedWhileNoDeviceIsRegistered(boolean everSaved) {
+        JsonFileDeviceRegistry registry = registry();
+        if (everSaved) {
+            registry.save(device("lg-1", Family.WEBOS, Map.of("keyRef", "r1")));
+            registry.delete("lg-1");
+        }
+        secrets.putDeviceSecret(Family.WEBOS.secretName(REF), "a-key");
+
+        try (Devices devices = withEveryModuleOff(registry)) {
+            devices.start();
+        }
+
+        assertThat(secrets.all()).containsOnlyKeys(Family.WEBOS.secretName(REF));
+    }
+
+    /** The sweep runs after the migration, so the key it has just moved is named. */
+    @Test
+    void aKeyLeftByAMigrationThatCrashedIsRemovedOnTheNextStart() throws IOException {
+        Path file = dir.resolve("devices.json");
+        Files.copy(Path.of("src/test/resources/fixtures/devices/devices-v2-tv-keys.json"), file);
+        secrets.putDeviceSecret(Family.WEBOS.secretName(REF), "lg-client-key");
+
+        try (Devices devices = withEveryModuleOff(new JsonFileDeviceRegistry(file))) {
+            devices.start();
+        }
+
+        JsonFileDeviceRegistry reopened = new JsonFileDeviceRegistry(file);
+        String lg = reopened.findById("lg-1").orElseThrow().adapterSettings("webos").get("keyRef");
+        String samsung = reopened.findById("sam-1").orElseThrow().adapterSettings("tizen").get("keyRef");
+        assertThat(secrets.all()).containsOnly(
+                entry(Family.WEBOS.secretName(lg), "lg-client-key"),
+                entry(Family.TIZEN.secretName(samsung), "sam-token"));
     }
 
     @ParameterizedTest

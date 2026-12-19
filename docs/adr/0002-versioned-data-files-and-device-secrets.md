@@ -44,7 +44,11 @@ and `secret.key` were forced to disk before the rename. The other problems:
 - **Pairing keys are looked after whatever module is on.** `adapters.support.PromptPairingKeys`, which the device
   package calls through `core.StoredPairingKeys`, moves a webOS `clientKey` or Tizen `token` still in `devices.json`
   into a device secret when the device manager starts, and removes a device's webOS, Tizen or Mac key when the device
-  is forgotten, even while that adapter's module is off. It holds no protocol code and makes no bean of a module. It
+  is forgotten, even while that adapter's module is off. At startup, after every entry is migrated and before anything
+  connects, it also removes any such key that no registered device names, as a pairing, merge or migration that
+  stopped half-way can leave one. It never does so while no device is registered, and it touches only names of the
+  form `device.webos.<ref>.client-key`, `device.tizen.<ref>.token` and `device.mac.<ref>.client-key`, so the Android
+  TV keystore's password stays. It holds no protocol code and makes no bean of a module. It
   and `JsonFileDeviceRegistry.withoutTvKeys` are the named exceptions to "the registry knows no adapter", and it is
   the one code that runs for a switched-off module's data. A new adapter whose pairing key is a device secret named
   by `keyRef` adds itself to `PairingKeys.Family`, and to `withoutTvKeys` too if a version kept its key in
