@@ -41,6 +41,9 @@ home-control:
   data-dir: ./data
   discovery:
     enabled: true
+    # Blank: the interface the host routes multicast through. Otherwise an interface name such as eth0, or one of this
+    # host's addresses, for a host on several networks. The start log names the choice.
+    interface: ""
   androidtv:
     enabled: true
     # Empty: generated with the keystore and kept encrypted in secrets.json. SHIELD_KEYSTORE_PASSWORD, the old

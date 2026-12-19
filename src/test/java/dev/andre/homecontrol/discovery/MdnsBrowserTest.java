@@ -1,8 +1,11 @@
 package dev.andre.homecontrol.discovery;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.net.InetAddress;
 import java.net.SocketException;
@@ -14,6 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@ExtendWith(OutputCaptureExtension.class)
 class MdnsBrowserTest {
 
     private static final MdnsBrowser.AddressLookup NO_ROUTE = () -> {
@@ -25,6 +29,10 @@ class MdnsBrowserTest {
     private static final MdnsBrowser.AddressLookup UNUSED = () -> {
         throw new AssertionError("this lookup must not run");
     };
+
+    /** eth1, the second network, has a link-local and an IPv6 address besides its private one. */
+    private static final List<MdnsBrowser.InterfaceAddress> ON_TWO_NETWORKS = List.of(
+            lan("eth0", "192.168.1.20"), lan("eth1", "fe80::1"), lan("eth1", "169.254.30.5"), lan("eth1", "10.0.30.5"));
 
     @ParameterizedTest
     @ValueSource(strings = {"127.0.1.1", "127.0.0.1", "::1"})
@@ -93,20 +101,20 @@ class MdnsBrowserTest {
 
     @Test
     void netMdnsInterfaceStillWinsOverTheAutomaticChoice() throws Exception {
-        assertThat(MdnsBrowser.chooseBinding("10.0.0.7", List.of(lan("eth0", "10.0.0.7")), UNUSED, UNUSED))
+        assertThat(MdnsBrowser.chooseBinding("", "10.0.0.7", List.of(lan("eth0", "10.0.0.7")), UNUSED, UNUSED))
                 .isEqualTo(binding("10.0.0.7", "eth0", MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING));
     }
 
     @Test
     void netMdnsInterfaceIsUsedAsGivenEvenOnNoInterfaceOfThisHost() throws Exception {
-        assertThat(MdnsBrowser.chooseBinding("10.0.0.7", List.of(lan("eth0", "192.168.1.20")), UNUSED, UNUSED))
+        assertThat(MdnsBrowser.chooseBinding("", "10.0.0.7", List.of(lan("eth0", "192.168.1.20")), UNUSED, UNUSED))
                 .isEqualTo(binding("10.0.0.7", "unknown interface", MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING));
     }
 
     /** An empty net.mdns.interface would otherwise be looked up as a host name, which gives loopback. */
     @Test
     void aBlankNetMdnsInterfaceLeavesTheChoiceToTheHost() throws Exception {
-        assertThat(MdnsBrowser.chooseBinding(" ", List.of(lan("eth0", "192.168.1.20")), at("192.168.1.20"), UNUSED))
+        assertThat(MdnsBrowser.chooseBinding("", " ", List.of(lan("eth0", "192.168.1.20")), at("192.168.1.20"), UNUSED))
                 .isEqualTo(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.ROUTE));
     }
 
@@ -126,6 +134,91 @@ class MdnsBrowserTest {
                 MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING);
 
         assertThat(binding.jmdnsAddress()).isSameAs(binding.address());
+    }
+
+    @Test
+    void theSettingNamesAnInterface() throws Exception {
+        assertThat(configured("eth1", ON_TWO_NETWORKS))
+                .isEqualTo(binding("10.0.30.5", "eth1", MdnsBrowser.MdnsBinding.Chosen.SETTING));
+    }
+
+    /** Listed first, and the other address is on no private network: the link-local one still comes last. */
+    @Test
+    void aLinkLocalAddressOfTheNamedInterfaceComesLast() throws Exception {
+        assertThat(configured("eth1", List.of(lan("eth1", "169.254.30.5"), lan("eth1", "100.64.1.5"))))
+                .isEqualTo(binding("100.64.1.5", "eth1", MdnsBrowser.MdnsBinding.Chosen.SETTING));
+    }
+
+    @Test
+    void theSettingGivesAnAddressOfThisHost() throws Exception {
+        assertThat(configured("10.0.30.5", ON_TWO_NETWORKS))
+                .isEqualTo(binding("10.0.30.5", "eth1", MdnsBrowser.MdnsBinding.Chosen.SETTING));
+    }
+
+    @Test
+    void theSettingWinsOverNetMdnsInterface() throws Exception {
+        assertThat(MdnsBrowser.chooseBinding("eth1", "192.168.1.20", ON_TWO_NETWORKS, UNUSED, UNUSED))
+                .isEqualTo(binding("10.0.30.5", "eth1", MdnsBrowser.MdnsBinding.Chosen.SETTING));
+    }
+
+    /** Only the household's own choice may listen on a tunnel. */
+    @Test
+    void theSettingMayNameAPointToPointInterface() throws Exception {
+        assertThat(configured("wg0", List.of(lan("eth0", "192.168.1.20"), tunnel("wg0", "10.8.0.5"))))
+                .isEqualTo(binding("10.8.0.5", "wg0", MdnsBrowser.MdnsBinding.Chosen.SETTING));
+    }
+
+    @Test
+    void aBlankSettingLeavesTheChoiceToTheHost() throws Exception {
+        assertThat(MdnsBrowser.chooseBinding("  ", null, List.of(lan("eth0", "192.168.1.20")),
+                at("192.168.1.20"), UNUSED))
+                .isEqualTo(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.ROUTE));
+    }
+
+    @Test
+    void aSettingThatNamesNoInterfaceOrAddressIsRefused() {
+        assertThatThrownBy(() -> configured("eth9", ON_TWO_NETWORKS))
+                .isInstanceOf(UnknownHostException.class)
+                .hasMessage("home-control.discovery.interface=eth9 is neither an interface of this host nor an"
+                        + " address");
+    }
+
+    @Test
+    void aSettingWithAnotherHostsAddressIsRefused() {
+        assertThatThrownBy(() -> configured("192.168.1.99", ON_TWO_NETWORKS))
+                .isInstanceOf(UnknownHostException.class)
+                .hasMessage("home-control.discovery.interface=192.168.1.99 is not an address of this host");
+    }
+
+    @Test
+    void aSettingNamingAnInterfaceThatIsDownIsRefused() {
+        List<MdnsBrowser.InterfaceAddress> interfaces = List.of(lan("eth0", "192.168.1.20"), down("eth1", "10.0.30.5"));
+
+        assertThatThrownBy(() -> configured("eth1", interfaces))
+                .isInstanceOf(UnknownHostException.class)
+                .hasMessage("home-control.discovery.interface=eth1 names an interface that is down, cannot multicast or"
+                        + " has no IPv4 address");
+    }
+
+    @Test
+    void aSettingWithAnAddressOfAnInterfaceThatIsDownIsRefused() {
+        List<MdnsBrowser.InterfaceAddress> interfaces = List.of(lan("eth0", "192.168.1.20"), down("eth1", "10.0.30.5"));
+
+        assertThatThrownBy(() -> configured("10.0.30.5", interfaces))
+                .isInstanceOf(UnknownHostException.class)
+                .hasMessage("home-control.discovery.interface=10.0.30.5 is not an IPv4 address of an interface that is"
+                        + " up and can multicast");
+    }
+
+    /** Reads this machine's interfaces, but fails before it opens any socket. */
+    @Test
+    void startSaysWhyDiscoveryIsOffWhenTheSettingNamesNothing(CapturedOutput output) {
+        try (MdnsBrowser browser = new MdnsBrowser(true, "no-such-nic0")) {
+            browser.start();
+        }
+
+        assertThat(output).contains("Could not start mDNS discovery (home-control.discovery.interface=no-such-nic0 is"
+                + " neither an interface of this host nor an address); use manual entry");
     }
 
     @Test
@@ -158,10 +251,15 @@ class MdnsBrowserTest {
                 .hasMessage("No multicast-capable IPv4 interface is available");
     }
 
+    private static MdnsBrowser.MdnsBinding configured(String setting, List<MdnsBrowser.InterfaceAddress> interfaces)
+            throws Exception {
+        return MdnsBrowser.chooseBinding(setting, null, interfaces, UNUSED, UNUSED);
+    }
+
     private static MdnsBrowser.MdnsBinding automatic(MdnsBrowser.AddressLookup routed,
                                                      MdnsBrowser.AddressLookup localHost,
                                                      MdnsBrowser.InterfaceAddress... interfaces) throws Exception {
-        return MdnsBrowser.chooseBinding(null, List.of(interfaces), routed, localHost);
+        return MdnsBrowser.chooseBinding("", null, List.of(interfaces), routed, localHost);
     }
 
     private static MdnsBrowser.AddressLookup at(String address) {
