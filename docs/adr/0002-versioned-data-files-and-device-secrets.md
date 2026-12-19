@@ -1,6 +1,7 @@
 # ADR: Versioned data files and device secrets
 
 **Date:** 2026-09-29
+**Amended:** 2026-12-19 — pairing keys are looked after whatever module is on.
 **Status:** Accepted
 **Context:** Phase 2B (storage) of the architecture roadmap.
 **Spec:** `docs/superpowers/specs/2026-09-29-phase-2b-storage-design.md`.
@@ -40,6 +41,14 @@ and `secret.key` were forced to disk before the rename. The other problems:
   default is re-protected at startup.
 - **The adapters check and migrate their own settings.** `DeviceAdapter.validate` and `DeviceAdapter.migrate` run when
   the device manager starts, so the registry no longer knows any adapter.
+- **Pairing keys are looked after whatever module is on.** `adapters.support.PromptPairingKeys`, which the device
+  package calls through `core.StoredPairingKeys`, moves a webOS `clientKey` or Tizen `token` still in `devices.json`
+  into a device secret when the device manager starts, and removes a device's webOS, Tizen or Mac key when the device
+  is forgotten, even while that adapter's module is off. It holds no protocol code and makes no bean of a module. It
+  and `JsonFileDeviceRegistry.withoutTvKeys` are the named exceptions to "the registry knows no adapter", and it is
+  the one code that runs for a switched-off module's data. A new adapter whose pairing key is a device secret named
+  by `keyRef` adds itself to `PairingKeys.Family`, and to `withoutTvKeys` too if a version kept its key in
+  `devices.json`.
 
 ## Consequences
 
@@ -53,3 +62,5 @@ and `secret.key` were forced to disk before the rename. The other problems:
   forgotten login password is reset with `HOME_CONTROL_RESET_LOGIN=true` instead. The reset runs once and is
   remembered in `/data` until a start without the setting, so a setting left in place never removes a new password.
 - Installs that pair a TV get `secrets.json` and `secret.key` even without a login.
+- Switching a module off no longer leaves a TV's key in plain text in `devices.json`, nor a device's key in
+  `secrets.json` once the device is forgotten meanwhile.

@@ -1,6 +1,7 @@
 package dev.andre.homecontrol;
 
 import dev.andre.homecontrol.core.DeviceRegistry;
+import dev.andre.homecontrol.core.StoredPairingKeys;
 import dev.andre.homecontrol.device.Devices;
 import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,7 @@ class HomeControlConfigurationTest {
     void theFourDeviceBeansArePartsOfOneDevices() {
         HomeControlConfiguration configuration = new HomeControlConfiguration();
         try (Devices devices = configuration.devices(new JsonFileDeviceRegistry(dir.resolve("devices.json")),
-                List.of(), event -> { })) {
+                List.of(), StoredPairingKeys.NONE, event -> { })) {
             assertThat(configuration.deviceQueries(devices)).isSameAs(devices.queries());
             assertThat(configuration.deviceCommands(devices)).isSameAs(devices.commands());
             assertThat(configuration.deviceEnrollment(devices)).isSameAs(devices.enrollment());
@@ -34,7 +35,7 @@ class HomeControlConfigurationTest {
     @Test
     void devicesStartWithTheContextAndCloseWithIt() throws Exception {
         Bean bean = HomeControlConfiguration.class.getMethod("devices", DeviceRegistry.class, List.class,
-                ApplicationEventPublisher.class).getAnnotation(Bean.class);
+                StoredPairingKeys.class, ApplicationEventPublisher.class).getAnnotation(Bean.class);
 
         assertThat(bean.initMethod()).isEqualTo("start");
         assertThat(bean.destroyMethod()).isEqualTo("close");

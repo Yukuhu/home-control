@@ -78,7 +78,8 @@ class SharedContextRulesTest {
             "BluetoothSpeakerEndToEndTest", "BluetoothJellyfinEndToEndTest",  // a @Primary fake BlueZ and mpv
             "WorkflowEndToEndTest",           // a recording device adapter
             "MacEndToEndTest",                // Mac module on
-            "TheSportsDbOff", "WorkflowOnlySetupTest");                       // mixed module combinations
+            "TheSportsDbOff", "WorkflowOnlySetupTest",                        // mixed module combinations
+            "PairingKeysModulesOffTest");     // every module off, but it stores keys in secrets.json
 
     private static final DescribedPredicate<JavaClass> A_SPRING_BOOT_TEST = DescribedPredicate.describe(
             "a @SpringBootTest, directly, through a composed annotation or by inheritance",

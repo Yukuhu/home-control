@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSettings;
+import dev.andre.homecontrol.core.StoredPairingKeys;
 import dev.andre.homecontrol.core.content.ContentSource;
 import dev.andre.homecontrol.core.content.ContentSources;
 import dev.andre.homecontrol.core.playback.PlaybackPlanner;
@@ -38,11 +39,13 @@ public class HomeControlConfiguration {
 
     /**
      * The device collaborators (spec 3A): started once the registry and every switched-on adapter exist, before
-     * discovery starts on application-ready, and closed with the context.
+     * discovery starts on application-ready, and closed with the context. The pairing keys are looked after whatever
+     * adapter is on.
      */
     @Bean(initMethod = "start", destroyMethod = "close")
-    public Devices devices(DeviceRegistry registry, List<DeviceAdapter> adapters, ApplicationEventPublisher events) {
-        return Devices.assemble(registry, adapters, events);
+    public Devices devices(DeviceRegistry registry, List<DeviceAdapter> adapters, StoredPairingKeys pairingKeys,
+                           ApplicationEventPublisher events) {
+        return Devices.assemble(registry, adapters, pairingKeys, events);
     }
 
     @Bean

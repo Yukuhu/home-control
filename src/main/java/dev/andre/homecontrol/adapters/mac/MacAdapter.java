@@ -1,6 +1,5 @@
 package dev.andre.homecontrol.adapters.mac;
 
-import dev.andre.homecontrol.adapters.support.PairingKeys;
 import dev.andre.homecontrol.adapters.support.SessionRegistry;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.Device;
@@ -33,7 +32,6 @@ public class MacAdapter implements DeviceAdapter {
     private final MacProperties properties;
     private final DeviceRegistry registry;
     private final DeviceSecrets secrets;
-    private final PairingKeys keys;
     private final SessionRegistry<MacSession> sessions = new SessionRegistry<>();
     private final MacContent content;
 
@@ -46,7 +44,6 @@ public class MacAdapter implements DeviceAdapter {
         this.properties = properties;
         this.registry = registry;
         this.secrets = secrets;
-        this.keys = MacSettings.keys(secrets);
         this.content = content;
     }
 
@@ -83,10 +80,5 @@ public class MacAdapter implements DeviceAdapter {
     @Override
     public DeviceHandle connect(Device device, Consumer<DeviceState> onChange, LearnedSettings learned) {
         return connect(device, onChange);
-    }
-
-    @Override
-    public void forget(Device device) {
-        keys.forget(device, registry.findAll());
     }
 }

@@ -86,13 +86,4 @@ class MacAdapterTest {
             handle.close();
         }
     }
-
-    @Test
-    void forgettingRemovesTheClientKey() {
-        Device device = paired();
-
-        adapter().forget(device);
-
-        assertThat(secrets.deviceSecret(MacSettings.secretName(KEY_REF))).isEmpty();
-    }
 }

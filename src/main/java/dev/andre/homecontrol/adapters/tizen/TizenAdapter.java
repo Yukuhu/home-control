@@ -2,7 +2,6 @@ package dev.andre.homecontrol.adapters.tizen;
 
 import dev.andre.homecontrol.adapters.net.InsecureTls;
 import dev.andre.homecontrol.adapters.net.WakeOnLan;
-import dev.andre.homecontrol.adapters.support.PairingKeys;
 import dev.andre.homecontrol.adapters.support.SessionRegistry;
 import dev.andre.homecontrol.core.AdapterDiscovery;
 import dev.andre.homecontrol.core.Capability;
@@ -38,7 +37,6 @@ public class TizenAdapter implements DeviceAdapter, AdapterDiscovery {
     private final DeviceRegistry registry;
     private final WakeOnLan wakeOnLan;
     private final DeviceSecrets secrets;
-    private final PairingKeys keys;
     private final HttpClient http;
     private final SessionRegistry<TizenSession> sessions = new SessionRegistry<>();
 
@@ -49,7 +47,6 @@ public class TizenAdapter implements DeviceAdapter, AdapterDiscovery {
         this.registry = registry;
         this.wakeOnLan = wakeOnLan;
         this.secrets = secrets;
-        this.keys = TizenSettings.keys(secrets);
         this.http = InsecureTls.httpClient(properties.connectTimeout());
         // A TV that just woke announces itself: poll now instead of at the next interval.
         // Plain string comparison: SSDP listeners must not block on DNS.
@@ -91,17 +88,6 @@ public class TizenAdapter implements DeviceAdapter, AdapterDiscovery {
                 TizenTimings.from(properties), http, registry, learned, secrets, wakeOnLan, onChange, onClose));
         session.start();
         return session;
-    }
-
-    /** Moves a token still in devices.json into a device secret. Idempotent, and safe to rerun after a crash. */
-    @Override
-    public Device migrate(Device device) {
-        return keys.migrate(device);
-    }
-
-    @Override
-    public void forget(Device device) {
-        keys.forget(device, registry.findAll());
     }
 
     @Override

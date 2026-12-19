@@ -12,6 +12,7 @@ import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStateChangedEvent;
 import dev.andre.homecontrol.core.DiscoveredDevice;
+import dev.andre.homecontrol.core.StoredPairingKeys;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.StorageException;
 import org.slf4j.Logger;
@@ -35,7 +36,8 @@ import java.util.stream.Stream;
  * <ol>
  *   <li>before the {@link RegistryLock}, whatever may wait on the network or on other code: the adapters' discovered
  *       lists and, for {@link #attach}, resolving hosts;</li>
- *   <li>under it, the decision and the registry writes, the adapters' local {@code forget}/{@code migrate}, and
+ *   <li>under it, the decision and the registry writes, the adapters' local {@code forget}/{@code migrate}, the
+ *       pairing keys' ({@link StoredPairingKeys}, whatever module is on), and
  *       {@link DeviceConnections#begin}/{@link DeviceConnections#end}, so connects follow the registry's order;</li>
  *   <li>after it, closing handles, completing connects, publishing events and, last, the adapters' work outside the
  *       process for a forgotten device ({@link DeviceAdapter#afterForget}).</li>
@@ -51,6 +53,7 @@ final class Enrollment implements DeviceEnrollment {
 
     private final DeviceRegistry registry;
     private final Map<String, DeviceAdapter> adapters;
+    private final StoredPairingKeys pairingKeys;
     /** The adapters that take part in discovery and merging, by id; an adapter that is not one sees nothing. */
     private final Map<String, AdapterDiscovery> discoveries = new LinkedHashMap<>();
     private final DeviceConnections connections;
@@ -58,10 +61,12 @@ final class Enrollment implements DeviceEnrollment {
     private final ApplicationEventPublisher events;
     private final Function<String, Optional<InetAddress>> resolver;
 
-    Enrollment(DeviceRegistry registry, Map<String, DeviceAdapter> adapters, DeviceConnections connections,
-               RegistryLock lock, ApplicationEventPublisher events, Function<String, Optional<InetAddress>> resolver) {
+    Enrollment(DeviceRegistry registry, Map<String, DeviceAdapter> adapters, StoredPairingKeys pairingKeys,
+               DeviceConnections connections, RegistryLock lock, ApplicationEventPublisher events,
+               Function<String, Optional<InetAddress>> resolver) {
         this.registry = registry;
         this.adapters = adapters;
+        this.pairingKeys = pairingKeys;
         this.connections = connections;
         this.lock = lock;
         this.events = events;
@@ -130,8 +135,9 @@ final class Enrollment implements DeviceEnrollment {
     /**
      * Checks every entry of a running adapter before anything connects, so a bad one stops startup. Then brings each
      * device's settings up to date and connects it, and lets each adapter remove the credentials no entry holds. An
-     * entry of a switched-off module is left as it is until its module is on. A registry that was never saved, or
-     * whose file is gone, says nothing about which credentials are in use: then none is removed.
+     * entry of a switched-off module is left as it is until its module is on, but for its pairing key, which moves
+     * out of the registry whatever module is on. A registry that was never saved, or whose file is gone, says nothing
+     * about which credentials are in use: then none is removed.
      */
     void start() {
         List<Device> registered = registry.findAll();
@@ -176,7 +182,8 @@ final class Enrollment implements DeviceEnrollment {
 
     /** Under the registry lock. */
     private Device migrate(Device device) {
-        Device migrated = device;
+        // Whatever module is on: a key a switched-off TV still holds in devices.json moves into secrets.json too.
+        Device migrated = pairingKeys.migrate(device);
         for (String adapterId : device.adapters().keySet()) {
             DeviceAdapter adapter = adapters.get(adapterId);
             if (adapter != null) {
@@ -224,6 +231,9 @@ final class Enrollment implements DeviceEnrollment {
                 return;
             }
             Device device = registered.get();
+            // Whatever module is on: a switched-off device's key leaves with it. Before the delete, so a key that
+            // cannot be removed leaves the device registered.
+            pairingKeys.forget(device, registry.findAll());
             device.adapters().keySet().forEach(adapterId -> {
                 DeviceAdapter adapter = adapters.get(adapterId);
                 if (adapter != null) {

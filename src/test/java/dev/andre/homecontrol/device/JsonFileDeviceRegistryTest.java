@@ -359,7 +359,8 @@ class JsonFileDeviceRegistryTest {
         String backup = Files.readString(dir.resolve("devices.v2.json"));
         assertThat(backup).doesNotContain("lg-client-key").doesNotContain("sam-token")
                 .contains("lg-1").contains("aa:bb:cc:dd:ee:ff").contains("\"paired\"");
-        assertThat(Files.readString(file)).contains("lg-client-key"); // moved to secrets by the adapter at startup
+        // PromptPairingKeys moves it to the secrets at startup
+        assertThat(Files.readString(file)).contains("lg-client-key");
     }
 
     @Test

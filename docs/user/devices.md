@@ -158,6 +158,8 @@ encrypted to a TV that answers there; only when that fails, as on older firmware
 port, is it reached on the plain port 3000.
 
 Switch a module off with `HOME_CONTROL_WEBOS_ENABLED=false` or `HOME_CONTROL_TIZEN_ENABLED=false`.
+Its TVs stay registered, with their pairing keys encrypted in `data/secrets.json`; **Forget** on one
+of them removes its key too.
 An LG TV that forgot this server (factory reset, stored key rejected) shows **UNPAIRED**; pair it
 again from **Setup**. A Samsung TV cannot tell "forgot this server" apart from "still booting":
 it simply does not answer, so the device shows **DISCONNECTED**, keeps its pairing and is retried
@@ -185,7 +187,8 @@ pressing OK on the Mac's remote. The module is **off by default**; switch it on 
 - The Mac listens on port 47800 and is reached over TLS only; a firewall between Home Control
   and the Mac must allow that port. At pairing Home Control remembers the Mac's certificate and
   from then on talks only to a Mac that presents the same one. The Mac's pairing key is kept in
-  `data/secrets.json`, like the TVs' keys.
+  `data/secrets.json`, like the TVs' keys, also while the module is switched off; **Forget** on
+  **Setup** removes it.
 
 What Home Control supports: remote keys (d-pad, OK, Back, Home, media keys), links (the Mac
 decides which app opens each one), and the app in front and what is playing (title, position,
