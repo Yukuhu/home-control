@@ -83,7 +83,9 @@ and the shared web-API fakes (`SharedFakes`: TMDB, Google, TheSportsDB) reset.
   protocols/build/test-results/test/*.xml`.
 - The real multicast round trip in `MdnsDiscoveryTest` is off by default, since Docker bridge networks and most CI
   runners drop mDNS. `scripts/gradle.sh test --tests '*MdnsDiscoveryTest' -Dmdns.tests=true` runs it: the build
-  hands `mdns.tests` on to the test JVMs, and `scripts/gradle.sh` runs the container on the host's network.
+  hands `mdns.tests` on to the test JVMs, and `scripts/gradle.sh` runs the container on the host's network. Its
+  advertiser listens on the address the host routes multicast from, as discovery does, so the machine needs a route
+  to a network.
 - The unit tests run in up to four JVMs at once, and Gradle reuses the results of tasks whose inputs did not change,
   so a test that passed and was not touched is not run again.
 - Every test and lifecycle method has a 60 s timeout (`junit-platform.properties` in the `src/test/resources` of the
