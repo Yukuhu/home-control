@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * API keys, tokens, device credentials and the login hash, encrypted with AES-256-GCM in {@code secrets.json}
@@ -184,6 +185,12 @@ public class SecretStore implements DeviceSecrets {
     public synchronized void removeDeviceSecrets(Collection<String> names) {
         names.forEach(SecretStore::requireDeviceName);
         removeSecrets(names);
+    }
+
+    @Override
+    public synchronized Set<String> deviceSecretNames() {
+        return secrets.keySet().stream().filter(name -> !isAccountCredential(name))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static boolean isAccountCredential(String name) {

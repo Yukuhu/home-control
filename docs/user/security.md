@@ -25,7 +25,9 @@ and local images/fonts; they cannot add scripts, replace pages or access device 
 Secrets live in `/data/secrets.json`, encrypted at rest: the login password hash, the content
 sources' tokens and keys, and the devices' own credentials (the pairing keys of LG and Samsung
 TVs and of Macs, and the Android TV keystore's password). A device's pairing key leaves the file
-when the device is forgotten on **Setup**, also while its module is switched off. The key is either:
+when the device is forgotten on **Setup**, also while its module is switched off, and at the next
+start once no registered device names it; a start with no device registered removes none. The key
+is either:
 
 - a random `/data/secret.key` created next to it the first time a secret is stored (the
   default), or

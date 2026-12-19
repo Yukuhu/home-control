@@ -136,8 +136,9 @@ final class Enrollment implements DeviceEnrollment {
      * Checks every entry of a running adapter before anything connects, so a bad one stops startup. Then brings each
      * device's settings up to date and connects it, and lets each adapter remove the credentials no entry holds. An
      * entry of a switched-off module is left as it is until its module is on, but for its pairing key, which moves
-     * out of the registry whatever module is on. A registry that was never saved, or whose file is gone, says nothing
-     * about which credentials are in use: then none is removed.
+     * out of the registry whatever module is on; before anything connects, the pairing keys no entry names are
+     * removed. A registry that was never saved, or whose file is gone, says nothing about which credentials are in
+     * use: then none is removed.
      */
     void start() {
         List<Device> registered = registry.findAll();
@@ -146,6 +147,7 @@ final class Enrollment implements DeviceEnrollment {
         List<Device> current;
         synchronized (lock) {
             current = registered.stream().map(this::migrate).toList();
+            removeUnnamedPairingKeys(current);
             current.forEach(after::connect);
         }
         after.run();
@@ -153,6 +155,18 @@ final class Enrollment implements DeviceEnrollment {
             adapters.values().forEach(adapter -> retainCredentials(adapter, current));
         } else {
             log.info("No device registry has been saved, so every adapter keeps the credentials it stored");
+        }
+    }
+
+    /**
+     * Housekeeping: a failure is logged, and startup goes on. Under the lock, once every key is under the reference its
+     * entry names, and before anything connects: a Tizen TV stores a new token before its entry names it.
+     */
+    private void removeUnnamedPairingKeys(List<Device> registered) {
+        try {
+            pairingKeys.removeUnnamed(registered);
+        } catch (RuntimeException e) {
+            log.warn("Could not remove the pairing keys that no registered device names", e);
         }
     }
 
