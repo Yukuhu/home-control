@@ -5,6 +5,7 @@ import dev.andre.homecontrol.core.DeviceSecrets;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,6 +29,11 @@ public final class InMemoryDeviceSecrets implements DeviceSecrets {
     public void removeDeviceSecrets(Collection<String> names) {
         removals.incrementAndGet();
         names.forEach(name -> values.remove(require(name)));
+    }
+
+    @Override
+    public Set<String> deviceSecretNames() {
+        return Set.copyOf(values.keySet());
     }
 
     /** Everything stored, by name. */

@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * A device's pairing key, kept as a device secret named by a reference in the adapter's settings. The reference is not
@@ -51,7 +53,27 @@ public final class PairingKeys {
 
         /** The device secret's name for {@code keyRef}: {@code device.<adapter id>.<keyRef>.<suffix>}. */
         public String secretName(String keyRef) {
-            return DeviceSecrets.PREFIX + adapterId + "." + keyRef + "." + suffix;
+            return head() + keyRef + tail();
+        }
+
+        /** The reference in a name {@link #secretName} gave, or empty for a name of any other form. */
+        public Optional<String> referenceIn(String secretName) {
+            String head = head();
+            String tail = tail();
+            if (!secretName.startsWith(head) || !secretName.endsWith(tail)
+                    || secretName.length() <= head.length() + tail.length()) {
+                return Optional.empty();
+            }
+            String keyRef = secretName.substring(head.length(), secretName.length() - tail.length());
+            return keyRef.contains(".") ? Optional.empty() : Optional.of(keyRef);
+        }
+
+        private String head() {
+            return DeviceSecrets.PREFIX + adapterId + ".";
+        }
+
+        private String tail() {
+            return "." + suffix;
         }
     }
 
@@ -147,5 +169,21 @@ public final class PairingKeys {
         boolean stillUsed = registered.stream()
                 .anyMatch(other -> !other.id().equals(device.id()) && keyRef.equals(referenceOf(other)));
         return stillUsed ? Optional.empty() : Optional.of(family.secretName(keyRef));
+    }
+
+    /**
+     * The names of this family's keys that none of the {@code registered} devices names, sorted: left by a pairing,
+     * merge or migration that stopped half-way, or by a device that an older version forgot while its module was off.
+     * Other names, such as a module's keystore password, are never listed.
+     */
+    public List<String> unnamed(List<Device> registered) {
+        Set<String> named = registered.stream()
+                .map(this::referenceOf)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return secrets.deviceSecretNames().stream()
+                .filter(name -> family.referenceIn(name).filter(keyRef -> !named.contains(keyRef)).isPresent())
+                .sorted()
+                .toList();
     }
 }

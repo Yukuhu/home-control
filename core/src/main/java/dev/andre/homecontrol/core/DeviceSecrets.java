@@ -2,6 +2,7 @@ package dev.andre.homecontrol.core;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Credentials a device adapter keeps for a device: a TV's client key, the Android TV keystore's password. They are
@@ -17,6 +18,9 @@ public interface DeviceSecrets {
     void putDeviceSecret(String name, String value);
 
     void removeDeviceSecrets(Collection<String> names);
+
+    /** The names of the stored device secrets, never their values. */
+    Set<String> deviceSecretNames();
 
     /**
      * A new reference naming one device's secrets: 16 random hex characters, not itself secret. It lives in the

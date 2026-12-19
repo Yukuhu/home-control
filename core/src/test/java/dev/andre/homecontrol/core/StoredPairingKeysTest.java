@@ -18,5 +18,6 @@ class StoredPairingKeysTest {
 
         assertThat(StoredPairingKeys.NONE.migrate(tv)).isSameAs(tv);
         assertThatCode(() -> StoredPairingKeys.NONE.forget(tv, List.of(tv))).doesNotThrowAnyException();
+        assertThatCode(() -> StoredPairingKeys.NONE.removeUnnamed(List.of(tv))).doesNotThrowAnyException();
     }
 }

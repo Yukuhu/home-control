@@ -14,6 +14,7 @@ import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.core.LearnedSettings;
 import dev.andre.homecontrol.core.StoredPairingKeys;
+import dev.andre.homecontrol.storage.StorageException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -568,6 +570,52 @@ class EnrollmentTest {
 
         assertThat(new JsonFileDeviceRegistry(dir.resolve("devices.json")).findById("tv").orElseThrow()
                 .adapterSettings("webos")).containsEntry("keyRef", "moved");
+    }
+
+    @Test
+    void theKeysNoEntryNamesAreRemovedAtStartupUnderTheLockBeforeAnythingConnects() {
+        record Sweep(List<Device> registered, boolean underTheLock, boolean beforeAnyConnect) {
+        }
+        StubAdapter tv = new StubAdapter("webos", DeviceKind.WEBOS, false, false);
+        AtomicReference<RegistryLock> lock = new AtomicReference<>();
+        List<Sweep> sweeps = new CopyOnWriteArrayList<>();
+        StoredPairingKeys sweeping = new StoredPairingKeys() {
+            @Override
+            public Device migrate(Device device) {
+                return device.withAdapter("webos", Map.of("keyRef", "moved"));
+            }
+
+            @Override
+            public void removeUnnamed(List<Device> registered) {
+                sweeps.add(new Sweep(registered, Thread.holdsLock(lock.get()), tv.handles.isEmpty()));
+            }
+        };
+        Wiring wiring = wire(sweeping, HostAddresses::lookup, tv);
+        lock.set(wiring.lock());
+        wiring.registry().save(device("tv", "webos", "10.0.0.5"));
+
+        wiring.enrollment().start();
+
+        Device migrated = device("tv", "webos", "10.0.0.5").withAdapter("webos", Map.of("keyRef", "moved"));
+        assertThat(sweeps).containsExactly(new Sweep(List.of(migrated), true, true));
+        assertThat(tv.handles).containsKey("tv");
+    }
+
+    @Test
+    void aStartupThatCannotRemoveUnnamedKeysStillConnectsTheDevices() {
+        StubAdapter tv = new StubAdapter("webos", DeviceKind.WEBOS, false, false);
+        StoredPairingKeys readOnly = new StoredPairingKeys() {
+            @Override
+            public void removeUnnamed(List<Device> registered) {
+                throw new StorageException("No space left on device");
+            }
+        };
+        Wiring wiring = wire(readOnly, HostAddresses::lookup, tv);
+        wiring.registry().save(device("tv", "webos", "10.0.0.5"));
+
+        wiring.enrollment().start();
+
+        assertThat(tv.handles).containsKey("tv");
     }
 
     @Test
