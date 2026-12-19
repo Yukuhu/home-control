@@ -4,7 +4,6 @@ import dev.andre.homecontrol.adapters.net.WakeOnLan;
 import dev.andre.homecontrol.config.ConditionalOnModule;
 import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.core.DeviceEnrollment;
-import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.discovery.ssdp.SsdpDiscovery;
@@ -25,8 +24,8 @@ public class WebOsConfiguration {
     }
 
     @Bean
-    public WebOsPairing webOsPairing(WebOsProperties properties, SsdpDiscovery ssdp, DeviceQueries devices,
-                                     DeviceEnrollment enrollment, DeviceSecrets secrets) {
-        return new WebOsPairing(properties, ssdp, devices, enrollment, secrets);
+    public WebOsPairing webOsPairing(WebOsProperties properties, SsdpDiscovery ssdp, DeviceEnrollment enrollment,
+                                     DeviceSecrets secrets) {
+        return new WebOsPairing(properties, ssdp, enrollment, secrets);
     }
 }

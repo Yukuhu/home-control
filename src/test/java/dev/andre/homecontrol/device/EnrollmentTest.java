@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -182,7 +183,7 @@ class EnrollmentTest {
         Wiring wiring = wire(heldResolver(resolving, answer), webos);
         wiring.registry().save(device("other", "webos", "10.0.0.9"));
         Future<Device> attaching = background.submit(() ->
-                wiring.enrollment().attach("tv.lan", "TV", DeviceKind.WEBOS, "webos", Map.of("keyRef", "r")));
+                wiring.enrollment().attach("tv.lan", "TV", DeviceKind.WEBOS, "webos", _ -> Map.of("keyRef", "r")));
         assertThat(resolving.await(5, TimeUnit.SECONDS)).isTrue();
 
         wiring.enrollment().forget("other");
@@ -200,7 +201,7 @@ class EnrollmentTest {
         StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, false);
         Wiring wiring = wire(heldResolver(resolving, answer), webos, androidtv);
         Future<Device> attaching = background.submit(() ->
-                wiring.enrollment().attach("10.0.0.7", "TV", DeviceKind.WEBOS, "webos", Map.of()));
+                wiring.enrollment().attach("10.0.0.7", "TV", DeviceKind.WEBOS, "webos", _ -> Map.of()));
         assertThat(resolving.await(5, TimeUnit.SECONDS)).isTrue();
         wiring.enrollment().adopt(device("shield", "androidtv", "10.0.0.7"));
 
@@ -208,6 +209,29 @@ class EnrollmentTest {
 
         assertThat(attaching.get(5, TimeUnit.SECONDS).id()).isEqualTo("shield");
         assertThat(wiring.registry().findAll()).hasSize(1);
+    }
+
+    @Test
+    void attachMakesTheSettingsUnderTheLockFromThoseTheDeviceAtTheHostHas() {
+        StubAdapter webos = new StubAdapter("webos", DeviceKind.WEBOS, false, false);
+        Wiring wiring = wire(HostAddresses::lookup, webos);
+        wiring.registry().save(new Device("tv", "Living Room", DeviceKind.WEBOS, "10.0.0.7",
+                Map.of("webos", Map.of("keyRef", "r", "mac", "aa:bb:cc:dd:ee:ff")), Instant.EPOCH));
+        AtomicBoolean underTheLock = new AtomicBoolean();
+        List<Map<String, String>> seen = new CopyOnWriteArrayList<>();
+        UnaryOperator<Map<String, String>> pairing = current -> {
+            underTheLock.set(Thread.holdsLock(wiring.lock()));
+            seen.add(current);
+            return Map.of("keyRef", current.getOrDefault("keyRef", "new"));
+        };
+
+        Device again = wiring.enrollment().attach("10.0.0.7", "LG", DeviceKind.WEBOS, "webos", pairing);
+        Device added = wiring.enrollment().attach("10.0.0.8", "LG", DeviceKind.WEBOS, "webos", pairing);
+
+        assertThat(underTheLock).isTrue();
+        assertThat(seen).containsExactly(Map.of("keyRef", "r", "mac", "aa:bb:cc:dd:ee:ff"), Map.of());
+        assertThat(again.adapterSettings("webos")).isEqualTo(Map.of("keyRef", "r", "mac", "aa:bb:cc:dd:ee:ff"));
+        assertThat(added.adapterSettings("webos")).isEqualTo(Map.of("keyRef", "new"));
     }
 
     @Test
@@ -514,7 +538,7 @@ class EnrollmentTest {
         assertThat(wiring.enrollment().discovered()).containsExactly(receiver);
         assertThat(wiring.enrollment().addable()).containsExactly(receiver);
         assertThat(wiring.enrollment().pairable()).isEmpty();
-        assertThat(wiring.enrollment().attach("10.0.0.20", "Bedroom TV", DeviceKind.WEBOS, "webos", Map.of()).host())
+        assertThat(wiring.enrollment().attach("10.0.0.20", "Bedroom TV", DeviceKind.WEBOS, "webos", _ -> Map.of()).host())
                 .isEqualTo("10.0.0.20");
     }
 

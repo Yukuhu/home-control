@@ -3,6 +3,7 @@ package dev.andre.homecontrol.core;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * The only way devices are added, merged, split or forgotten. Each change is saved to the registry and the devices it
@@ -27,11 +28,15 @@ public interface DeviceEnrollment {
     Device adoptPaired(Function<List<Device>, Device> pairing);
 
     /**
-     * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} with {@code settings} to the registered
-     * device at {@code host}, or registers a new device there, and (re)connects it. Like {@link #adopt}, it merges in
-     * the pairing-free receivers at that address as well.
+     * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} to the registered device at {@code host},
+     * or registers a new device there, and (re)connects it. Like {@link #adopt}, it merges in the pairing-free
+     * receivers at that address as well. The adapter's settings are what {@code pairing} makes, under the registry
+     * lock as {@link #adoptPaired} does, of those the device there has for it (none for a new device), and they
+     * overlay them. A key {@code pairing} stores there under the reference they name is saved with the device: a
+     * forget comes before both, and the pairing then makes a new device, or after both, and takes the key along.
      */
-    Device attach(String host, String name, DeviceKind kind, String adapterId, Map<String, String> settings);
+    Device attach(String host, String name, DeviceKind kind, String adapterId,
+                  UnaryOperator<Map<String, String>> pairing);
 
     /** The setup page's "Add": merge into the matching device, or register a new one. */
     Device addDiscovered(String adapterId, String host, int port);

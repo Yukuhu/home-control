@@ -357,7 +357,7 @@ class DevicesMergeTest {
             StubAdapter.StubHandle firstAlpha = alpha.handles.get("tv");
 
             Device result = attachDevices.enrollment().attach("10.0.0.60", "[LG] webOS TV", DeviceKind.WEBOS, "beta",
-                    Map.of("clientKey", "k"));
+                    _ -> Map.of("clientKey", "k"));
 
             assertThat(result.id()).isEqualTo("tv");
             assertThat(attachRegistry.findAll()).hasSize(1);
@@ -380,7 +380,7 @@ class DevicesMergeTest {
         DeviceRegistry attachRegistry = new JsonFileDeviceRegistry(dir.resolve("attach-devices-2.json"));
 
         try (Devices attachDevices = Devices.assemble(attachRegistry, List.of(alpha, beta), published::add)) {
-            Device result = attachDevices.enrollment().attach("10.0.0.61", "Samsung", DeviceKind.TIZEN, "beta", Map.of());
+            Device result = attachDevices.enrollment().attach("10.0.0.61", "Samsung", DeviceKind.TIZEN, "beta", _ -> Map.of());
 
             assertThat(result.id()).isEqualTo("beta-10-0-0-61");
             assertThat(result.kind()).isEqualTo(DeviceKind.TIZEN);
