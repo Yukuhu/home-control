@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -205,6 +206,30 @@ class EnrollmentTest {
 
         assertThat(attaching.get(5, TimeUnit.SECONDS).id()).isEqualTo("shield");
         assertThat(wiring.registry().findAll()).hasSize(1);
+    }
+
+    @Test
+    void aPairingPicksItsDeviceUnderTheLockAndLandsOnItKeepingItsOtherAdapters() {
+        StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, true);
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, androidtv, cast);
+        wiring.registry().save(new Device("shield", "Living Room", DeviceKind.ANDROID_TV, "10.0.0.20",
+                Map.of("androidtv", Map.of("certificateFingerprint", "AA"),
+                        "cast", Map.of("host", "10.0.0.20", "port", "8009")), Instant.EPOCH));
+        AtomicBoolean underTheLock = new AtomicBoolean();
+
+        Device landed = wiring.enrollment().adoptPaired(registered -> {
+            underTheLock.set(Thread.holdsLock(wiring.lock()));
+            Device known = registered.getFirst();
+            return new Device(known.id(), known.name(), known.kind(), "10.0.0.30",
+                    Map.of("androidtv", Map.of("certificateFingerprint", "AA")), Instant.EPOCH);
+        });
+
+        assertThat(underTheLock).isTrue();
+        assertThat(wiring.registry().findAll()).containsExactly(landed);
+        assertThat(landed).extracting(Device::name, Device::host, device -> device.adapters().keySet())
+                .containsExactly("Living Room", "10.0.0.30", Set.of("androidtv", "cast"));
+        assertThat(androidtv.handles).containsOnlyKeys("shield");
     }
 
     @Test

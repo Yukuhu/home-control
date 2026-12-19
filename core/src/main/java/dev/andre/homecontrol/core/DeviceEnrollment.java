@@ -2,6 +2,7 @@ package dev.andre.homecontrol.core;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * The only way devices are added, merged, split or forgotten. Each change is saved to the registry and the devices it
@@ -15,6 +16,15 @@ public interface DeviceEnrollment {
      * merged in.
      */
     void adopt(Device device);
+
+    /**
+     * Registers a device a pairing has just proved, as {@link #adopt} does, but lets {@code pairing} make it from the
+     * registered devices under the registry lock, so no device is registered, moved or forgotten between what it sees
+     * and the save. A pairing that proves which device it reached (an Android TV's server certificate) lands on that
+     * device wherever it was registered. {@code pairing} may store a credential under the id it picks before it
+     * returns. Returns the device as saved.
+     */
+    Device adoptPaired(Function<List<Device>, Device> pairing);
 
     /**
      * For prompt-paired adapters (webOS, Tizen, Mac): adds {@code adapterId} with {@code settings} to the registered

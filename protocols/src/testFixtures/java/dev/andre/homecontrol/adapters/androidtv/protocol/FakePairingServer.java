@@ -29,16 +29,23 @@ public class FakePairingServer implements AutoCloseable {
     /** Fixed so the displayed code is reproducible across runs. */
     private static final String NONCE = "B2C3";
 
-    private final ClientCertificate identity = ClientCertificate.generate("fake-shield");
+    private final ClientCertificate identity;
     private final SSLServerSocket serverSocket;
     private final CountDownLatch codeDisplayed = new CountDownLatch(1);
     private final AtomicInteger connections = new AtomicInteger();
 
     private volatile String displayedCode;
+    private volatile X509Certificate pairedClient;
     private volatile byte[] expectedSecret;
     private volatile byte[] receivedSecret;
 
     public FakePairingServer() throws Exception {
+        this(ClientCertificate.generate("fake-shield"));
+    }
+
+    /** A device that presents {@code identity}: two fakes with the same one are one device at two addresses. */
+    public FakePairingServer(ClientCertificate identity) throws Exception {
+        this.identity = identity;
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(TlsSockets.keyManagers(identity),
                 new TrustManager[]{TlsSockets.PAIRING_TRUST}, new SecureRandom());
@@ -69,6 +76,11 @@ public class FakePairingServer implements AutoCloseable {
 
     public byte[] receivedSecret() {
         return receivedSecret;
+    }
+
+    /** The certificate of the client the code was shown to, or null before that. */
+    public X509Certificate pairedClient() {
+        return pairedClient;
     }
 
     private void serve() {
@@ -121,6 +133,7 @@ public class FakePairingServer implements AutoCloseable {
                 PairingDigest.unsignedBytes(serverKey.getPublicExponent()),
                 "00" + NONCE);
 
+        pairedClient = clientCertificate;
         displayedCode = HexFormat.of().withUpperCase()
                 .formatHex(new byte[]{expectedSecret[0]}) + NONCE;
         codeDisplayed.countDown();
