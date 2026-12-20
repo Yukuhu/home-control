@@ -4,7 +4,7 @@
 # - From a jar CI built once, natively: `--build-context jar=<a directory holding only that jar>` replaces the jar
 #   stage, so the build stage never runs. Java bytecode is architecture-independent, so only the JRE layer differs
 #   between linux/amd64 and linux/arm64, and the multi-arch build takes seconds instead of a Gradle build under QEMU.
-FROM gradle:jdk25@sha256:eac075c62b05b8129307dace8bdfd5da4e7c9c87ef0fc896324ef1608bab8742 AS build
+FROM gradle:jdk25@sha256:252142bf1c383d09281569bafad41e4cd4e5bb1e08f275fe3e735adb761e20e4 AS build
 # Gradle and the dependencies it downloads stay in a cache mount, so a rebuild from a changed checkout reuses them.
 ENV GRADLE_USER_HOME=/gradle-home
 WORKDIR /src

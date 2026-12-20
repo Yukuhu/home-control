@@ -5044,5 +5044,118 @@
             <sha256 value="95ebfb5e1cb4b48c4a0216bb0ed08d32c775aa4df154248281f1ec6991259a2d" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="tools.jackson" name="jackson-base" version="3.3.1">
+         <artifact name="jackson-base-3.3.1.pom">
+            <sha256 value="b42c25773637b60b513f6357267fadc8ed830b950c026f3e47f708d43b05a701" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson" name="jackson-bom" version="3.3.1">
+         <artifact name="jackson-bom-3.3.1.pom">
+            <sha256 value="ea7f79be26f6e1a519509fac16eeb3398c830f415f61dd6ea2132d3c7c34ac7e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson.core" name="jackson-core" version="3.3.1">
+         <artifact name="jackson-core-3.3.1.jar">
+            <sha256 value="8a5fb3771f8ead7123bde52b5cf8d704e2e528547f0a67a1cf12b459971226eb" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-core-3.3.1.module">
+            <sha256 value="c709216614a33dc66e3a95c7ce4af10febd7bc185cfd54c514b821c7896c119c" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="tools.jackson.core" name="jackson-databind" version="3.3.1">
+         <artifact name="jackson-databind-3.3.1.jar">
+            <sha256 value="da2c7a89502cec02cbfaa725a27ea7fe7b3668f01040f1fd8be0de739b7994a0" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-databind-3.3.1.module">
+            <sha256 value="8f2c542cacc68ece6b6349a5193006c1839f20b75f3873a138b4016e73f1ad55" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_annotation" version="2.54.0">
+         <artifact name="error_prone_annotation-2.54.0.jar">
+            <sha256 value="15a80abb359a7f331e0795efcb7c18eaf0c4054287bae34468c6e5784ce0ef0b" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="error_prone_annotation-2.54.0.pom">
+            <sha256 value="0f5f7124e984f2a3ec573fff74fe76a27b0453515d404972dc889f2de8541de7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_annotations" version="2.54.0">
+         <artifact name="error_prone_annotations-2.54.0.jar">
+            <sha256 value="9f3877ad183ae1bd881f5fa609e3a912652e93b7b60029aa3b416c28adfa2829" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="error_prone_annotations-2.54.0.pom">
+            <sha256 value="1f5309371f9ffbb16280e4cbce68578408b8c8eb3a344b527a23aa8483948e23" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_check_api" version="2.54.0">
+         <artifact name="error_prone_check_api-2.54.0.jar">
+            <sha256 value="1019b21fc08e7c28011f1870171ae46590b93028fd1e299de2ab310b69491de2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="error_prone_check_api-2.54.0.pom">
+            <sha256 value="42ec23269b535781b538545bf9a7572ff8d1dec5bc18391511609068de69e1e6" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_core" version="2.54.0">
+         <artifact name="error_prone_core-2.54.0.jar">
+            <sha256 value="a705da376a52c871eb6421f62071be09dd0fa661aa23f87ff67a8f70a37df7cc" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="error_prone_core-2.54.0.pom">
+            <sha256 value="49f6f4a8f8a63ec171998a9dc40397488988875de3de1c7d30f1558b195efd9c" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_parent" version="2.54.0">
+         <artifact name="error_prone_parent-2.54.0.pom">
+            <sha256 value="2d02127b0c5c51d83f3581908a5fed90ce90306fa0a5c2eac4fe0dec83c46ecf" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.commonmark" name="commonmark" version="0.33.0">
+         <artifact name="commonmark-0.33.0.jar">
+            <sha256 value="9f92ba931b9318d091f3491291858eb61b518b0b554cb79520cf645d55c3b533" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="commonmark-0.33.0.pom">
+            <sha256 value="17694d03c8e6c168527ba915c55dc0d649b93fc7322077d30b3bb5eeb94a2e7e" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.commonmark" name="commonmark-ext-gfm-tables" version="0.33.0">
+         <artifact name="commonmark-ext-gfm-tables-0.33.0.jar">
+            <sha256 value="0c7d4dd4a65e76526f5ab6f8a5ad5c6148f8bd4d9b48b021ea4529088070cb19" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="commonmark-ext-gfm-tables-0.33.0.pom">
+            <sha256 value="7236f386fbfd1539c941c630e94b8e12df72c07d237dfad2ea1fab1c9d416c3a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.commonmark" name="commonmark-parent" version="0.33.0">
+         <artifact name="commonmark-parent-0.33.0.pom">
+            <sha256 value="8b1d5e5967a8d309c3e2a81d742c45ecea4f521d8ec041c9a0f1c91534f75483" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="driver" version="1.66.0">
+         <artifact name="driver-1.66.0.jar">
+            <sha256 value="b9285625f1420a8a088d3800d0f16ec74303c69c23f6e3d33b69cf5843dc4a49" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="driver-1.66.0.pom">
+            <sha256 value="4f9bfc7f377f8855061e8939e6fb54fc5244eb06c35efc184fd2cb9564a862d7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="driver-bundle" version="1.66.0">
+         <artifact name="driver-bundle-1.66.0.jar">
+            <sha256 value="a378a085083160f24159ee094186b87ddba6763ca69714cb4ec947492354fd6e" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="driver-bundle-1.66.0.pom">
+            <sha256 value="27e0c4505956586d384d1dd2d3fb23e653ae4fb5662a7e41a9c3fb1362c59487" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="parent-pom" version="1.66.0">
+         <artifact name="parent-pom-1.66.0.pom">
+            <sha256 value="16ccf8c1ae6e37d8ed16102410efd5265e4f0f97fe0473c3e4f79d67cc867523" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.microsoft.playwright" name="playwright" version="1.66.0">
+         <artifact name="playwright-1.66.0.jar">
+            <sha256 value="764263583bff4e3475eb2505ab9669bcb856984958b47d95f23c9b7bfefea3f4" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="playwright-1.66.0.pom">
+            <sha256 value="cc60befcb5aa5f73556a44a11ae0fabad6505402fd93569eb920b4a13450cb60" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
