@@ -35,6 +35,12 @@ only strict verification of committed metadata unblocks builds and `CI passed`. 
 the branch or its current PR summary. See [Dependabot updates](testing.md#dependabot-updates) for setup and
 troubleshooting, and [ADR 0008](../adr/0008-automatic-dependency-checksums.md) for the trust policy.
 
+Every Gradle job downloads from Maven Central and the Gradle plugin portal, which answer a burst of
+requests from shared runners with 429 (Too Many Requests). Gradle retries such an answer, doubling its
+wait, and after its last try disables the repository for the rest of the build. `gradle.properties`
+gives it six tries from two seconds, about a minute in all, instead of three tries within three
+seconds.
+
 ## CI quality gate
 
 The `SonarCloud quality gate` job scans the results of `Build and test`,
