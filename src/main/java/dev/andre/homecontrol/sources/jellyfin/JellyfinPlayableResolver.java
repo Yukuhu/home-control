@@ -17,7 +17,8 @@ import java.util.Set;
 /**
  * Jellyfin item → native Android TV app, Jellyfin's web client on a device that declares
  * {@link Capability#JELLYFIN_WEB} (a reference that asks Jellyfin nothing: the executor finds out whether its
- * session is open), open session, or receiver message/direct stream.
+ * session is open), open session, or receiver message/direct stream. A TV series takes the same routes as the episode
+ * it plays now ({@link JellyfinEpisodes}).
  */
 public class JellyfinPlayableResolver implements PlayableResolver {
 
@@ -25,6 +26,7 @@ public class JellyfinPlayableResolver implements PlayableResolver {
     private final JellyfinSessions sessions;
     private final JellyfinClient client;
     private final JellyfinStreams streams;
+    private final JellyfinEpisodes episodes;
 
     public JellyfinPlayableResolver(JellyfinSetupService setup, JellyfinSessions sessions, JellyfinClient client,
                                     JellyfinStreams streams) {
@@ -32,16 +34,17 @@ public class JellyfinPlayableResolver implements PlayableResolver {
         this.sessions = sessions;
         this.client = client;
         this.streams = streams;
+        this.episodes = new JellyfinEpisodes(client);
     }
 
     @Override
     public boolean resolves(PlayableRef ref) {
-        return ref instanceof JellyfinPlayable.Item;
+        return ref instanceof JellyfinPlayable.InLibrary;
     }
 
     @Override
     public Resolution resolve(PlayableRef ref, ContentItem item, Device device, Set<Capability> capabilities) {
-        JellyfinPlayable.Item wanted = (JellyfinPlayable.Item) ref;
+        JellyfinPlayable.InLibrary wanted = (JellyfinPlayable.InLibrary) ref;
         Optional<JellyfinSettings> settings = setup.settings();
         Optional<JellyfinConnection> connection = setup.connection();
         if (settings.isEmpty() || connection.isEmpty()) {
@@ -51,15 +54,44 @@ public class JellyfinPlayableResolver implements PlayableResolver {
                 && !wanted.serverId().equalsIgnoreCase(settings.get().serverId())) {
             return Resolution.note("this item is from a different Jellyfin server");
         }
+        return switch (wanted) {
+            case JellyfinPlayable.Item single ->
+                    resolveItem(single, settings.get(), connection.get(), device, capabilities);
+            case JellyfinPlayable.Series series ->
+                    resolveSeries(series, settings.get(), connection.get(), device, capabilities);
+        };
+    }
+
+    /** The series' episode, resolved as if it had been asked for itself. */
+    private Resolution resolveSeries(JellyfinPlayable.Series series, JellyfinSettings settings,
+                                     JellyfinConnection connection, Device device, Set<Capability> capabilities) {
+        Optional<JsonNode> episode;
+        try {
+            episode = episodes.next(connection, series.seriesId());
+        } catch (JellyfinException | IllegalArgumentException e) {
+            return Resolution.note("could not ask Jellyfin for the next episode (" + e.getMessage() + ")");
+        }
+        if (episode.isEmpty()) {
+            return Resolution.note("Jellyfin has no episode of this series to play");
+        }
+        JellyfinPlayable.Item resuming = JellyfinItemMapper.reference(episode.get());
+        Resolution resolution = resolveItem(series.resumes() ? resuming : resuming.fromStart(), settings, connection,
+                device, capabilities);
+        return new Resolution(resolution.playables(), resolution.liveCapabilities(), resolution.notes(),
+                JellyfinItemMapper.toItem(episode.get()).orElse(null));
+    }
+
+    private Resolution resolveItem(JellyfinPlayable.Item wanted, JellyfinSettings settings, JellyfinConnection connection,
+                                   Device device, Set<Capability> capabilities) {
         boolean nativeApp = capabilities.containsAll(Set.of(Capability.ANDROID_APPS, Capability.APP_LINK,
                 Capability.REMOTE_KEYS));
         boolean web = !nativeApp && capabilities.containsAll(Set.of(Capability.JELLYFIN_WEB, Capability.APP_LINK,
-                Capability.REMOTE_KEYS)) && JellyfinDeviceAccess.tellsDevices(settings.get());
+                Capability.REMOTE_KEYS)) && JellyfinDeviceAccess.tellsDevices(settings);
         List<PlayableRef> playables = new ArrayList<>();
         Set<Capability> liveCapabilities = nativeApp || web ? Set.of(Capability.JELLYFIN_CLIENT) : Set.of();
         List<String> notes = new ArrayList<>();
         if (nativeApp) {
-            playables.add(nativeStart(wanted, settings.get(), device));
+            playables.add(nativeStart(wanted, settings, device));
         } else if (web) {
             playables.add(new JellyfinPlayable.Web(wanted.itemId(), wanted.resumeTicks()));
         } else {
@@ -68,7 +100,7 @@ public class JellyfinPlayableResolver implements PlayableResolver {
                 return session.get();
             }
         }
-        addReceiverPlayable(wanted, settings.get(), connection.get(), device, capabilities, playables, notes);
+        addReceiverPlayable(wanted, settings, connection, device, capabilities, playables, notes);
         return new Resolution(playables, liveCapabilities, notes);
     }
 

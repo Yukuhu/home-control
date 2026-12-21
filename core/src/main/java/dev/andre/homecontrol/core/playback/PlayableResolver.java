@@ -19,13 +19,19 @@ public interface PlayableResolver {
 
     /**
      * {@code liveCapabilities} are true for this request only (an app is open right now);
-     * {@code notes} explain missing routes and are shown only when nothing routes.
+     * {@code notes} explain missing routes and are shown only when nothing routes. {@code plays} is what the references
+     * play when that is not the item itself but one it stands for, such as the next episode of a TV series; else null.
      */
-    record Resolution(List<PlayableRef> playables, Set<Capability> liveCapabilities, List<String> notes) {
+    record Resolution(List<PlayableRef> playables, Set<Capability> liveCapabilities, List<String> notes,
+                      ContentItem plays) {
         public Resolution {
             playables = List.copyOf(playables);
             liveCapabilities = Set.copyOf(liveCapabilities);
             notes = List.copyOf(notes);
+        }
+
+        public Resolution(List<PlayableRef> playables, Set<Capability> liveCapabilities, List<String> notes) {
+            this(playables, liveCapabilities, notes, null);
         }
 
         public static Resolution note(String note) {

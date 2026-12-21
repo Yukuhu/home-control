@@ -91,6 +91,27 @@ class PlaySheetE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** A TV series plays one of its episodes; the sheet says which before anything runs. */
+    @BrowserTest
+    void namesTheEpisodeATvSeriesPlays(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.route("**/route-preview?*", route -> route.fulfill(new Route.FulfillOptions()
+                    .setContentType("application/json").setBody("""
+                            {"deviceId":"living","deviceName":"Living Room","playable":true,"alternatives":[],
+                             "route":{"key":"jellyfin-session","description":"Play in the open Jellyfin app",
+                                      "optimistic":false},
+                             "plays":"S2:E5 · <b>The Long Night</b>"}""")));
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").click();
+
+            assertThat(page.locator("#sheet-route")).hasText(
+                    "Play S2:E5 · <b>The Long Night</b> on Living Room · Play in the open Jellyfin app");
+            assertThat(page.locator("#sheet-play")).hasText("Play on Living Room");
+            assertThat(page.locator("#sheet-play")).isEnabled();
+        }
+    }
+
     @BrowserTest
     void hintsThatTheAppMayNotBeInstalledWhenNothingChanges(String browser) {
         try (BrowserSession session = open(browser)) {

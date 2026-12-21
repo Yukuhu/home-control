@@ -146,6 +146,34 @@ class PlaybackServiceTest {
         verify(commands, never()).execute(any(), any());
     }
 
+    /** An item may stand for another, as a series stands for its next episode: that one's title goes to the device. */
+    @Test
+    void whatPlaysInTheItemsPlaceIsNamedAndSentToTheDevice() {
+        given(devices.device("shield")).willReturn(Optional.of(shield));
+        given(devices.capabilities("shield")).willReturn(EnumSet.of(Capability.MEDIA_RENDERER));
+        URI stream = URI.create("http://nas/x.mp4");
+        ContentItem series = new ContentItem("series-1", "jellyfin", ContentKind.VIDEO, "Northern Lights", "TV series",
+                null, List.of(WANTED));
+        ContentItem episode = new ContentItem("item-1", "jellyfin", ContentKind.EPISODE, "Northern Lights",
+                "S2:E5 · The Long Night", null, List.of(WANTED));
+
+        assertThat(playing(stream, episode).preview(series, "shield").plays()).isEqualTo("S2:E5 · The Long Night");
+        assertThat(playing(stream, episode).play(series, "shield"))
+                .isEqualTo(new Route.Render(stream, "video/mp4", "Northern Lights", "S2:E5 · The Long Night"));
+        assertThat(playing(stream, null).preview(series, "shield").plays()).as("the item itself").isNull();
+        assertThat(playing(stream, JELLYFIN_ITEM).preview(series, "shield").plays())
+                .as("an episode without a number or a name").isEqualTo("Northern Lights");
+        ContentItem film = new ContentItem("film-1", "jellyfin", ContentKind.MOVIE, "Sintel", "2010", null, List.of(WANTED));
+        assertThat(playing(stream, film).preview(series, "shield").plays()).isEqualTo("Sintel");
+    }
+
+    private PlaybackService playing(URI stream, ContentItem plays) {
+        return new PlaybackService(devices, commands, Planners.production(),
+                List.of(resolverReturning(new PlayableResolver.Resolution(
+                        List.of(new PlayableRef.StreamUrl(stream, "video/mp4")), Set.of(), List.of(), plays))),
+                List.of());
+    }
+
     @Test
     void resolverNotesExplainWhyNothingRoutes() {
         given(devices.device("shield")).willReturn(Optional.of(shield));

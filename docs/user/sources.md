@@ -217,6 +217,15 @@ Playing a Jellyfin item on a device tries, in order:
 4. Otherwise there is no route: `/devices/<id>/route` and `/devices/<id>/play` answer 422 with
    the reason.
 
+A TV series found by [searching](#searching) plays one of its episodes in the same ways: the one
+Jellyfin lists as next up for that series, from where you stopped it (VLC always plays from the
+beginning). That can be a special (season 0): Jellyfin puts one that it knows to air before, during
+or after a season in its place there, unless you switch off **Display specials within seasons they
+aired in** in Jellyfin. Once Jellyfin has no next episode, because you watched the last one, it is
+the first one you have not watched, and with all of them watched the first episode; a special only
+when nothing else is left. The play sheet names the episode before anything plays, for example
+`Play S2:E5 · The Long Night on Shield`.
+
 Install Jellyfin for Android TV and sign in on the Shield once. If the app asks you to choose a
 user each time, configure its automatic login on the TV. Startup waits up to
 `home-control.jellyfin.startup-timeout` (`30s` by default); a failure explains whether the
@@ -483,3 +492,8 @@ own row, never the others. A source that cannot be reached, or has not answered 
 (`home-control.content.search.timeout`), says so in its row. "Nothing found" shows once every
 source has answered without a result. YouTube is searched only when you press **Search YouTube**
 (see [YouTube](#youtube)).
+
+In Jellyfin a search finds films, videos, TV series, episodes and music tracks by their own names.
+The series come first, each marked "TV series" with its year, and pressing Play plays the next
+episode; see [Play routes](#play-routes). Seasons, music albums and artists are not found: search
+for an episode or a track instead.

@@ -47,6 +47,7 @@ import static org.awaitility.Awaitility.await;
 class JellyfinEndToEndTest extends FullAppTest {
 
     static final String EPISODE = "3f2a9c1e7b6d4e5f8a9b0c1d2e3f4a5b";
+    static final String SERIES = "7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a29";
     static final String SHIELD_SESSION = "1d2c3b4a59687f6e5d4c3b2a19081726";
     static final String SHIELD_JELLYFIN_DEVICE = "b2c4d6e8f0a1c3e5";
     static final String LOGIN = "household password";
@@ -243,6 +244,24 @@ class JellyfinEndToEndTest extends FullAppTest {
                 assertThat(request.payload().path("serverAddress").asString("")).isEqualTo(jellyfin.url().toString());
                 assertThat(request.payload().path("options").path("items").path(0).path("Id").asString("")).isEqualTo(EPISODE);
                 assertThat(request.payload().path("options").path("startPositionTicks").asLong(0)).isEqualTo(6_120_000_000L);
+
+                // A TV series is found by its name, says which episode it would play, and plays that one where it stopped.
+                jellyfin.withSeries();
+                assertThat(send(browser, get("/search/results/jellyfin?q=northern%20lights")).body())
+                        .contains("data-item=\"" + SERIES + "\"").contains("TV series · 2019").doesNotContain(EPISODE);
+                HttpResponse<String> seriesPreview = send(browser,
+                        get("/devices/kitchen-e2e/route-preview?source=jellyfin&item=" + SERIES));
+                assertThat(seriesPreview.body()).contains("\"playable\":true", "\"plays\":\"S2:E5 · The Long Night\"");
+                int castRequests = kitchenCast.received("urn:x-cast:com.connectsdk", "").size();
+                HttpResponse<String> seriesOnKitchen = send(browser,
+                        post("/devices/kitchen-e2e/play-attempt", Map.of("source", "jellyfin", "item", SERIES)));
+                assertThat(seriesOnKitchen.body()).contains("\"played\":true", "Cast with the Jellyfin receiver");
+                assertThat(kitchenCast.received("urn:x-cast:com.connectsdk", "")).hasSize(castRequests + 1);
+                CastIncoming seriesRequest = kitchenCast.received("urn:x-cast:com.connectsdk", "").getLast();
+                assertThat(seriesRequest.payload().path("options").path("items").path(0).path("Id").asString(""))
+                        .isEqualTo(EPISODE);
+                assertThat(seriesRequest.payload().path("options").path("startPositionTicks").asLong(0))
+                        .isEqualTo(6_120_000_000L);
 
                 // Nothing the browser received, and nothing in sources.json, holds the token.
                 assertThat(browserBodies).noneMatch(body -> body.contains(ACCESS_TOKEN) || body.contains("ApiKey"));

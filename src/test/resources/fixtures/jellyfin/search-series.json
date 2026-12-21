@@ -1,0 +1,30 @@
+{
+  "Items": [
+    {
+      "Name": "Northern Lights",
+      "ServerId": "4e1a2b3c4d5e4f60718293a4b5c6d7e8",
+      "Id": "7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a29",
+      "PremiereDate": "2019-01-13T00:00:00.0000000Z",
+      "RunTimeTicks": 14400000000,
+      "ProductionYear": 2019,
+      "IsFolder": true,
+      "Type": "Series",
+      "UserData": {
+        "UnplayedItemCount": 3,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a29"
+      },
+      "Status": "Continuing",
+      "AirDays": [],
+      "ImageTags": { "Primary": "b8a7c6d5e4f3" },
+      "BackdropImageTags": ["9f8e7d6c5b4a"],
+      "LocationType": "FileSystem",
+      "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 1,
+  "StartIndex": 0
+}

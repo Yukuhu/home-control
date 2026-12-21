@@ -21,7 +21,10 @@ public interface DevicePlayback {
      */
     enum Playable { YES, START_PAGE, MAYBE, NO }
 
-    /** The verdict, and the first route's key and description; both null when nothing routes, with the reason. */
+    /**
+     * The verdict, and the first route's key and description; both null when nothing routes, with the reason. The
+     * description of an item that plays another, as a TV series plays its next episode, begins with that one's name.
+     */
     record Preview(Playable playable, String routeKey, String description, String reason) {
     }
 

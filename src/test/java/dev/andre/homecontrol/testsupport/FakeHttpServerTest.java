@@ -142,6 +142,16 @@ class FakeHttpServerTest {
     }
 
     @Test
+    void anAnswerIsMadeFromEachRequestItsRouteAccepts() throws Exception {
+        server.answer("GET", "/items", request -> request.query().containsKey("q"),
+                request -> Response.json(200, "\"" + request.query().get("q") + "\""));
+
+        assertThat(get("/items?q=one").body()).isEqualTo("\"one\"");
+        assertThat(get("/items?q=two").body()).isEqualTo("\"two\"");
+        assertThat(get("/items").statusCode()).isEqualTo(404);
+    }
+
+    @Test
     void aHandlerAnswersItsOwnRoute() throws Exception {
         server.handle("GET", "/custom", exchange -> {
             exchange.getResponseHeaders().set("X-Test", "yes");

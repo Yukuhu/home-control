@@ -79,6 +79,31 @@ class JellyfinItemMapperTest {
         assertThat(latest.get(1).progress()).isNull();
     }
 
+    /** A rail asks for playable items only; what a search finds may be a series, which plays an episode of its own. */
+    @Test
+    void aSeriesIsMappedOnlyWhereItIsAskedFor() {
+        JsonNode found = fixture("search-series.json").path("Items");
+
+        assertThat(JellyfinItemMapper.toItems(found)).isEmpty();
+        assertThat(JellyfinItemMapper.toSeriesItems(found)).singleElement().satisfies(series -> {
+            assertThat(series.title()).isEqualTo("Northern Lights");
+            assertThat(series.playables()).containsExactly(new JellyfinPlayable.Series(
+                    FakeJellyfinServer.SERVER_ID, "7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a29"));
+        });
+        assertThat(JellyfinItemMapper.toSeriesItems(fixture("latest.json"))).extracting(ContentItem::subtitle)
+                .containsExactly("TV series");
+    }
+
+    @Test
+    void otherFoldersAndASeriesWithoutAnIdAreLeftOut() {
+        for (String type : new String[] {"Season", "MusicAlbum", "MusicArtist", "BoxSet"}) {
+            assertThat(JellyfinItemMapper.toItemOrSeries(MAPPER.readTree(
+                    "{\"Id\":\"f1\",\"Name\":\"Folder\",\"IsFolder\":true,\"Type\":\"" + type + "\"}"))).as(type).isEmpty();
+        }
+        assertThat(JellyfinItemMapper.toItemOrSeries(MAPPER.readTree(
+                "{\"Name\":\"No id\",\"IsFolder\":true,\"Type\":\"Series\"}"))).isEmpty();
+    }
+
     @Test
     void aTrackShowsItsArtistsAndAlbumArt() {
         JsonNode track = MAPPER.readTree("""
