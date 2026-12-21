@@ -122,14 +122,15 @@ class YouTubeLoungeRouteExecutorTest {
 
     @Test
     void receiverProblemsAreExplicit() {
-        given(commands.query("kitchen", MDX_STATUS)).willThrow(
-                new ActionFailedException("Kitchen did not answer in time when asked to answer mdxSessionStatus"));
+        var silence = new ActionFailedException("Kitchen did not answer in time when asked to answer mdxSessionStatus");
+        given(commands.query("kitchen", MDX_STATUS)).willThrow(silence);
 
         assertThatThrownBy(() -> executor.execute(ROUTE, kitchen))
                 .isInstanceOf(ActionFailedException.class)
                 .hasMessageStartingWith("Kitchen: YouTube Cast (best effort, unofficial API) failed: the YouTube receiver did not answer (")
                 .hasMessageContaining("did not answer in time when asked to answer mdxSessionStatus")
-                .hasMessageEndingWith("switch YouTube Cast off for this device in Setup.");
+                .hasMessageEndingWith("switch YouTube Cast off for this device in Setup.")
+                .cause().isSameAs(silence);
 
         willReturn(Map.of("type", "mdxSessionStatus", "data", Map.of())).given(commands).query("kitchen", MDX_STATUS);
 
@@ -161,7 +162,8 @@ class YouTubeLoungeRouteExecutorTest {
         assertThatThrownBy(() -> executor.execute(ROUTE, kitchen))
                 .isInstanceOf(ActionFailedException.class)
                 .hasMessageContaining("failed: bind: YouTube rejected the lounge token")
-                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("AGdO5p8FixtureLoungeToken"));
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("AGdO5p8FixtureLoungeToken"))
+                .hasCauseInstanceOf(LoungeException.class);
     }
 
     @Test

@@ -6,7 +6,7 @@ import dev.andre.homecontrol.core.ActionFailedException;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
+import java.net.ConnectException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,26 +16,36 @@ class DeviceCallsTest {
 
     @Test
     void aTimeoutIsAFailedAction() {
+        DeviceTimeoutException timeout = new DeviceTimeoutException("no answer within 1000 ms");
+
         assertThatThrownBy(() -> DeviceCalls.run("Kitchen TV", "set the volume", () -> {
-            throw new DeviceTimeoutException("no answer within 1000 ms");
+            throw timeout;
         })).isInstanceOf(ActionFailedException.class)
-                .hasMessage("Kitchen TV did not answer in time when asked to set the volume");
+                .hasMessage("Kitchen TV did not answer in time when asked to set the volume")
+                .cause().isSameAs(timeout);
     }
 
     @Test
     void aRefusalIsAFailedActionWithTheDevicesReason() {
+        DeviceRefusedException refusal = new DeviceRefusedException("returnValue false");
+
         assertThatThrownBy(() -> DeviceCalls.run("Kitchen TV", "set the volume", () -> {
-            throw new DeviceRefusedException("returnValue false");
+            throw refusal;
         })).isInstanceOf(ActionFailedException.class)
-                .hasMessage("Kitchen TV refused to set the volume: returnValue false");
+                .hasMessage("Kitchen TV refused to set the volume: returnValue false")
+                .cause().isSameAs(refusal);
     }
 
+    /** The message stays the user's; the cause says what the log needs to know, such as a refused connection. */
     @Test
     void anyOtherIoFailureMeansTheDeviceIsOffline() {
+        ConnectException refused = new ConnectException("Connection refused");
+
         assertThatThrownBy(() -> DeviceCalls.run("Kitchen TV", "set the volume", () -> {
-            throw new IOException("Connection reset");
+            throw refused;
         })).isInstanceOf(DeviceOfflineException.class)
-                .hasMessage("Kitchen TV could not be reached to set the volume");
+                .hasMessage("Kitchen TV could not be reached to set the volume")
+                .cause().isSameAs(refused);
     }
 
     @Test

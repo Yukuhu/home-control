@@ -1,10 +1,13 @@
 package dev.andre.homecontrol.adapters.bluetooth;
 
 import dev.andre.homecontrol.adapters.bluetooth.bluez.BluetoothDeviceInfo;
+import dev.andre.homecontrol.adapters.bluetooth.bluez.BluezException;
 import dev.andre.homecontrol.adapters.bluetooth.bluez.FakeBluezClient;
+import dev.andre.homecontrol.adapters.bluetooth.player.AudioDeviceNotFoundException;
 import dev.andre.homecontrol.adapters.bluetooth.player.AudioDeviceResolver;
 import dev.andre.homecontrol.adapters.bluetooth.player.FakeMpv;
 import dev.andre.homecontrol.adapters.bluetooth.player.InProcessMpvLauncher;
+import dev.andre.homecontrol.adapters.bluetooth.player.MpvException;
 import dev.andre.homecontrol.adapters.bluetooth.player.MpvNotInstalledException;
 import dev.andre.homecontrol.adapters.bluetooth.player.MpvPlayer;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
@@ -139,7 +142,8 @@ class BluetoothSpeakerSessionTest {
 
         assertThatThrownBy(() -> session.execute(PLAY))
                 .isInstanceOf(DeviceOfflineException.class)
-                .hasMessageStartingWith("JBL Flip 5 is not connected: The speaker did not answer");
+                .hasMessageStartingWith("JBL Flip 5 is not connected: The speaker did not answer")
+                .hasCauseInstanceOf(BluezException.class);
         assertThat(launcher.starts).isEmpty();
     }
 
@@ -255,7 +259,8 @@ class BluetoothSpeakerSessionTest {
                 URI.create("http://127.0.0.1:9/broken.mp3?ApiKey=secret-key"), "audio/mpeg", "X", null);
         assertThatThrownBy(() -> session.execute(brokenStream))
                 .isInstanceOf(ActionFailedException.class)
-                .hasMessage("JBL Flip 5 could not play the stream: the stream could not be loaded (loading failed)");
+                .hasMessage("JBL Flip 5 could not play the stream: the stream could not be loaded (loading failed)")
+                .hasCauseInstanceOf(MpvException.class);
         await().atMost(WAIT).untilAsserted(() -> assertThat(launcher.alive()).isZero());
     }
 
@@ -284,7 +289,8 @@ class BluetoothSpeakerSessionTest {
         assertThatThrownBy(() -> session.execute(PLAY))
                 .isInstanceOf(ActionFailedException.class)
                 .hasMessage(BluetoothSpeakerSession.MPV_MISSING)
-                .hasMessageContaining("latest-bluetooth").hasMessageContaining("WITH_MPV=true");
+                .hasMessageContaining("latest-bluetooth").hasMessageContaining("WITH_MPV=true")
+                .cause().isSameAs(launcher.startFailure);
     }
 
     @Test
@@ -297,7 +303,8 @@ class BluetoothSpeakerSessionTest {
 
         assertThatThrownBy(() -> session.execute(PLAY))
                 .isInstanceOf(ActionFailedException.class)
-                .hasMessageStartingWith("JBL Flip 5: No audio output for AA:BB:CC:DD:EE:FF was found");
+                .hasMessageStartingWith("JBL Flip 5: No audio output for AA:BB:CC:DD:EE:FF was found")
+                .hasCauseInstanceOf(AudioDeviceNotFoundException.class);
     }
 
     @Test
@@ -324,7 +331,8 @@ class BluetoothSpeakerSessionTest {
 
         assertThatThrownBy(() -> session.execute(PLAY))
                 .isInstanceOf(ActionFailedException.class)
-                .hasMessage("JBL Flip 5: the audio output id is not usable; fix it on the setup page");
+                .hasMessage("JBL Flip 5: the audio output id is not usable; fix it on the setup page")
+                .hasCauseInstanceOf(IllegalArgumentException.class);
         assertThat(launcher.starts).isEmpty();
     }
 

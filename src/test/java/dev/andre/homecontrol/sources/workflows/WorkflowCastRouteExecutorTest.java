@@ -249,7 +249,8 @@ class WorkflowCastRouteExecutorTest {
             when(preferences.sourceEnabled("workflows")).thenReturn(false);
             return media;
         });
-        assertThatThrownBy(() -> executor.execute(route, tv)).isInstanceOf(ActionFailedException.class);
+        assertThatThrownBy(() -> executor.execute(route, tv)).isInstanceOf(ActionFailedException.class)
+                .hasCauseInstanceOf(WorkflowException.class);
         verify(commands, never()).execute(any(), any());
     }
 
@@ -263,10 +264,12 @@ class WorkflowCastRouteExecutorTest {
     }
 
     @Test void receiverFailuresAreRedactedAndOfflineUnsupportedTypesArePreserved() {
-        doThrow(new ActionFailedException("Receiver refused https://media.example/?token=secret-marker"))
-                .when(commands).execute(any(), any());
+        var refusal = new ActionFailedException("Receiver refused https://media.example/?token=secret-marker");
+        doThrow(refusal).when(commands).execute(any(), any());
+        // The refusal stays the cause, so the log can name what kind it was; only the message is shown.
         assertThatThrownBy(() -> executor.execute(route, tv)).isInstanceOf(ActionFailedException.class)
-                .hasMessageNotContaining("secret-marker").hasMessageNotContaining("media.example");
+                .hasMessageNotContaining("secret-marker").hasMessageNotContaining("media.example")
+                .cause().isSameAs(refusal);
         doThrow(new DeviceOfflineException("offline")).when(commands).execute(any(), any());
         assertThatThrownBy(() -> executor.execute(route, tv)).isInstanceOf(DeviceOfflineException.class);
         doThrow(new UnsupportedActionException("unsupported")).when(commands).execute(any(), any());

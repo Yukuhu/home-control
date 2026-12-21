@@ -71,11 +71,13 @@ public class JellyfinVlcExecutor implements RouteExecutor {
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             throw new ActionFailedException("VLC startup was interrupted");
-        } catch (DeviceOfflineException _) {
+        } catch (DeviceOfflineException e) {
             // Adapter errors can contain the authenticated URI; never pass their text to the browser.
-            throw new DeviceOfflineException("The remote connection to " + device.name() + " was lost while starting VLC");
-        } catch (JellyfinException | IllegalArgumentException _) {
-            throw new ActionFailedException("Could not prepare the Jellyfin stream for VLC; check the Jellyfin connection and media availability");
+            throw new DeviceOfflineException("The remote connection to " + device.name()
+                    + " was lost while starting VLC", e);
+        } catch (JellyfinException | IllegalArgumentException e) {
+            throw new ActionFailedException("Could not prepare the Jellyfin stream for VLC;"
+                    + " check the Jellyfin connection and media availability", e);
         }
     }
 
@@ -92,7 +94,7 @@ public class JellyfinVlcExecutor implements RouteExecutor {
             throw new ActionFailedException("Jellyfin did not provide a VLC stream in time");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof RuntimeException cause) throw cause;
-            throw new ActionFailedException("Could not prepare the Jellyfin stream for VLC");
+            throw new ActionFailedException("Could not prepare the Jellyfin stream for VLC", e.getCause());
         } finally {
             // This worker only resolves the link; a late result cannot launch playback.
             lookup.cancel(true);

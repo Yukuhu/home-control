@@ -47,18 +47,18 @@ public class YouTubeLoungeRouteExecutor implements RouteExecutor {
         try {
             reply = commands.query(device.id(), SESSION_STATUS);
         } catch (ActionFailedException e) {
-            throw failed(device, "the YouTube receiver did not answer (" + e.getMessage() + ")");
+            throw failed(device, "the YouTube receiver did not answer (" + e.getMessage() + ")", e);
         }
         if (!(reply.get("data") instanceof Map<?, ?> data) || !(data.get("screenId") instanceof String screenId)
                 || screenId.isBlank()) {
-            throw failed(device, "the YouTube receiver did not report a screen id");
+            throw failed(device, "the YouTube receiver did not report a screen id", null);
         }
         try {
             String token = lounge.loungeToken(screenId);
             LoungeClient.LoungeSession session = lounge.bind(token, remoteId());
             lounge.setPlaylist(token, session, videoId);
         } catch (LoungeException e) {
-            throw failed(device, e.getMessage());
+            throw failed(device, e.getMessage(), e);
         }
     }
 
@@ -81,8 +81,9 @@ public class YouTubeLoungeRouteExecutor implements RouteExecutor {
         return settings.loungeRemoteId() != null && !settings.loungeRemoteId().isBlank();
     }
 
-    private static ActionFailedException failed(Device device, String reason) {
+    /** {@code cause} is null when the receiver's own answer is the reason. */
+    private static ActionFailedException failed(Device device, String reason, Throwable cause) {
         return new ActionFailedException(device.name() + ": YouTube Cast (best effort, unofficial API) failed: " + reason
-                + ". Use the YouTube app route, or switch YouTube Cast off for this device in Setup.");
+                + ". Use the YouTube app route, or switch YouTube Cast off for this device in Setup.", cause);
     }
 }

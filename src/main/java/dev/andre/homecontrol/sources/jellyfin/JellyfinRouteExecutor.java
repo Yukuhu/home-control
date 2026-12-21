@@ -90,7 +90,8 @@ public class JellyfinRouteExecutor implements RouteExecutor {
                 default -> throw new IllegalArgumentException("Not a Jellyfin route");
             }
         } catch (JellyfinException | IllegalArgumentException e) {
-            throw new ActionFailedException("Jellyfin could not start playback on " + device.name() + " (" + e.getMessage() + ")");
+            throw new ActionFailedException("Jellyfin could not start playback on " + device.name()
+                    + " (" + e.getMessage() + ")", e);
         }
     }
 

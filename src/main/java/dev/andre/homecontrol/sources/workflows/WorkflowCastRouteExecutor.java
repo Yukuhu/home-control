@@ -54,13 +54,13 @@ public final class WorkflowCastRouteExecutor implements RouteExecutor {
                 requireCast(device);
                 try {
                     commands.execute(device.id(), action);
-                } catch (ActionFailedException _) {
-                    // A receiver can echo the secret media URL in its error reason.
-                    throw new ActionFailedException("Workflow: Cast receiver could not start playback");
+                } catch (ActionFailedException refused) {
+                    // A receiver can echo the secret media URL in its error reason: only the cause keeps its words.
+                    throw new ActionFailedException("Workflow: Cast receiver could not start playback", refused);
                 }
             });
         } catch (WorkflowException failure) {
-            throw new ActionFailedException(failure.getMessage());
+            throw new ActionFailedException(failure.getMessage(), failure);
         }
     }
 
