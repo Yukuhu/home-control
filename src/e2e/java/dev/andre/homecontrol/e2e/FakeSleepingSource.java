@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * A searchable {@link ContentSource} that answers a search only once the test wakes it, as a library on a sleeping NAS
  * answers only once the NAS is up: the slow source of the search box. Awake, it finds "Bunny Archive"; made
- * unreachable, it fails the way a source whose server is off does. It has no rails, so it shows only in search.
+ * unreachable, it fails the way a source whose server is off does; made on demand, it is searched only by the press of
+ * a button, as YouTube is. It has no rails, so it shows only in search.
  */
 public class FakeSleepingSource implements ContentSource {
 
@@ -28,11 +29,13 @@ public class FakeSleepingSource implements ContentSource {
 
     private volatile CountDownLatch awake = new CountDownLatch(1);
     private volatile boolean unreachable;
+    private volatile boolean onDemand;
 
-    /** Asleep and reachable again: the next search waits for {@link #wake()}. */
+    /** Asleep, reachable and searched as the user types again: the next search waits for {@link #wake()}. */
     public void sleep() {
         awake = new CountDownLatch(1);
         unreachable = false;
+        onDemand = false;
     }
 
     public void wake() {
@@ -42,6 +45,11 @@ public class FakeSleepingSource implements ContentSource {
     /** From now on a search fails as an unreachable server's does. */
     public void unreachable() {
         unreachable = true;
+    }
+
+    /** From now on the search box offers a button for this source instead of asking it as the user types. */
+    public void onDemand() {
+        onDemand = true;
     }
 
     @Override
@@ -72,6 +80,11 @@ public class FakeSleepingSource implements ContentSource {
     @Override
     public boolean searchable() {
         return true;
+    }
+
+    @Override
+    public boolean searchOnDemand() {
+        return onDemand;
     }
 
     @Override

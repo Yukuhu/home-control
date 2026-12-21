@@ -52,13 +52,19 @@ public class SearchService {
      */
     public SearchOutcome searchAsYouType(String sourceId, String query, int limit) {
         ContentSource source = find(sourceId, candidate -> !candidate.searchOnDemand());
-        return search(source, query, limit);
+        return search(source, query, limit, properties.search().timeout());
     }
 
-    /** Runs one source's search on demand, e.g. after the user presses "Search YouTube". */
+    /**
+     * Runs one source's search on demand, e.g. after the user presses "Search YouTube", under the source's own
+     * {@linkplain ContentSource#searchDeadline() deadline} where that is longer than the search box's: giving up on a
+     * search that is already paid for would throw its answer away.
+     */
     public SearchOutcome searchOnDemand(String sourceId, String query, int limit) {
         ContentSource source = find(sourceId, candidate -> true);
-        return search(source, query, limit);
+        Duration timeout = properties.search().timeout();
+        Duration deadline = source.searchDeadline().filter(own -> own.compareTo(timeout) > 0).orElse(timeout);
+        return search(source, query, limit, deadline);
     }
 
     /** Searchable, available, enabled sources that are left out of the search box and offered on demand. */
@@ -76,8 +82,7 @@ public class SearchService {
                 .orElseThrow(() -> new IllegalArgumentException("No searchable source " + sourceId));
     }
 
-    private SearchOutcome search(ContentSource source, String query, int limit) {
-        Duration deadline = properties.search().timeout();
+    private SearchOutcome search(ContentSource source, String query, int limit, Duration deadline) {
         Future<List<ContentItem>> future = executor.submit(() -> source.search(query, limit));
         try {
             List<ContentItem> items = future.get(deadline.toNanos(), TimeUnit.NANOSECONDS);

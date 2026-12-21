@@ -32,6 +32,9 @@ public class YouTubeContentSource implements ContentSource {
     @SuppressWarnings("java:S1075")
     private static final String THUMBNAIL_PATH = "/sources/youtube/thumbnails/";
 
+    /** On top of the requests a search may need: for reading and mapping the answer, so that they never miss by a hair. */
+    private static final Duration SEARCH_MARGIN = Duration.ofSeconds(5);
+
     private final YouTubeSetupService setup;
     private final SubscriptionsFeed feed;
     private final YouTubeApiClient api;
@@ -182,6 +185,16 @@ public class YouTubeContentSource implements ContentSource {
     @Override
     public boolean searchOnDemand() {
         return true;
+    }
+
+    /**
+     * Two requests' time and a margin: a search is charged once it has its access token, and getting one may take a
+     * request of its own first. Given up any sooner, a search Google is still answering would cost its 100 units and
+     * show nothing, and nothing would be cached for the next try.
+     */
+    @Override
+    public Optional<Duration> searchDeadline() {
+        return Optional.of(properties.requestTimeout().multipliedBy(2).plus(SEARCH_MARGIN));
     }
 
     @Override

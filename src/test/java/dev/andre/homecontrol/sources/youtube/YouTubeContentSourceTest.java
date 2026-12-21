@@ -1,6 +1,11 @@
 package dev.andre.homecontrol.sources.youtube;
 
+import dev.andre.homecontrol.content.ContentProperties;
+import dev.andre.homecontrol.content.RailPreferences;
+import dev.andre.homecontrol.content.SearchOutcome;
+import dev.andre.homecontrol.content.SearchService;
 import dev.andre.homecontrol.core.content.ContentSourceException;
+import dev.andre.homecontrol.core.content.ContentSources;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
@@ -23,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -220,6 +226,36 @@ class YouTubeContentSourceTest {
             berlinLedger.charge(QuotaLedger.Call.SEARCH_LIST);
         }
         assertThat(berlinSource.searchNote()).contains("YouTube searches used up until 09:00");
+    }
+
+    @Test
+    void aSearchIsGivenTimeForATokenRefreshAndItsRequest() {
+        // The fake's request timeout is 5 s. A search is charged once its token is in hand, and the token may need a
+        // refresh first, under the same timeout: given up any sooner, a search already paid for would be lost.
+        assertThat(source.searchDeadline()).contains(Duration.ofSeconds(15));
+    }
+
+    @Test
+    void aSearchAlreadyPaidForIsShownAlthoughItTookLongerThanTheSearchBoxWaits() {
+        given(setup.connected()).willReturn(true);
+        fake.respond("GET", "/youtube/v3/search", FakeGoogleServer.Canned.fixture(200, "search-videos.json"));
+        RailPreferences preferences = mock(RailPreferences.class);
+        given(preferences.sourceEnabled("youtube")).willReturn(true);
+        // No request to Google is answered within the millisecond the search box waits here.
+        ContentProperties impatient = new ContentProperties(null, new ContentProperties.Search(Duration.ofMillis(1)),
+                "de-DE", "DE");
+        SearchService box = new SearchService(new ContentSources(List.of(source)), preferences, impatient,
+                Executors.newVirtualThreadPerTaskExecutor());
+        try {
+            SearchOutcome outcome = box.searchOnDemand("youtube", "bunny", 20);
+
+            assertThat(outcome.failures()).isEmpty();
+            assertThat(outcome.hits()).singleElement().satisfies(hits -> assertThat(hits.items())
+                    .extracting(ContentItem::id).containsExactly("aqz-KE-bpKQ", "Hh7Lq2Wv9sE"));
+            assertThat(ledger.usage().searches()).isEqualTo(1);
+        } finally {
+            box.close();
+        }
     }
 
     @Test

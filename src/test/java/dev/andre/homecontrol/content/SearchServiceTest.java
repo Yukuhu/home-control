@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 
@@ -39,6 +40,7 @@ class SearchServiceTest {
         private final String name;
         private final BiFunction<String, Integer, List<ContentItem>> behavior;
         private boolean onDemand;
+        private Duration deadline;
         private boolean available = true;
         private boolean searchable = true;
         final AtomicInteger calls = new AtomicInteger();
@@ -53,6 +55,11 @@ class SearchServiceTest {
 
         StubSource onDemand() {
             onDemand = true;
+            return this;
+        }
+
+        StubSource deadline(Duration ownDeadline) {
+            deadline = ownDeadline;
             return this;
         }
 
@@ -74,6 +81,7 @@ class SearchServiceTest {
         @Override public Optional<ContentItem> item(String itemId) { return Optional.empty(); }
         @Override public boolean searchable() { return searchable; }
         @Override public boolean searchOnDemand() { return onDemand; }
+        @Override public Optional<Duration> searchDeadline() { return Optional.ofNullable(deadline); }
 
         @Override
         public List<ContentItem> search(String query, int limit) {
@@ -264,6 +272,56 @@ class SearchServiceTest {
         assertThat(failedOutcome.hits()).isEmpty();
         assertThat(failedOutcome.failures()).hasSize(1);
         assertThat(failedOutcome.failures().getFirst().message()).isEqualTo("You have used today's 20 YouTube searches. …");
+    }
+
+    @Test
+    void anOnDemandSearchWaitsForTheSourcesOwnDeadline() {
+        AtomicBoolean interrupted = new AtomicBoolean();
+        StubSource youtube = new StubSource("youtube", "YouTube", (q, l) -> {
+            try {
+                sleep(400);
+            } catch (RuntimeException e) {
+                interrupted.set(true);
+                throw e;
+            }
+            return List.of(item("i1", "youtube", "One"));
+        }).onDemand().deadline(Duration.ofSeconds(5));
+        ContentSources sources = new ContentSources(List.of(youtube));
+        SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(50)), executor);
+
+        SearchOutcome outcome = service.searchOnDemand("youtube", "star", 20);
+
+        assertThat(outcome.failures()).isEmpty();
+        assertThat(outcome.hits()).singleElement().satisfies(hits -> assertThat(hits.items()).hasSize(1));
+        assertThat(interrupted).isFalse();
+    }
+
+    @Test
+    void anOnDemandSearchNeverGetsLessThanTheSearchBoxDeadline() {
+        StubSource youtube = new StubSource("youtube", "YouTube", sleepThenReturn(100, List.of(item("i1", "youtube", "One"))))
+                .onDemand().deadline(Duration.ofMillis(1));
+        ContentSources sources = new ContentSources(List.of(youtube));
+        SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofSeconds(5)), executor);
+
+        SearchOutcome outcome = service.searchOnDemand("youtube", "star", 20);
+
+        assertThat(outcome.failures()).isEmpty();
+        assertThat(outcome.hits()).hasSize(1);
+    }
+
+    @Test
+    void withoutADeadlineOfItsOwnASearchKeepsTheSearchBoxDeadline() {
+        StubSource jellyfin = new StubSource("jellyfin", "Jellyfin", sleepThenReturn(400, List.of()))
+                .deadline(Duration.ofSeconds(5));
+        StubSource youtube = new StubSource("youtube", "YouTube", sleepThenReturn(400, List.of())).onDemand();
+        ContentSources sources = new ContentSources(List.of(jellyfin, youtube));
+        SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(50)), executor);
+
+        // As the user types, a source's own deadline never applies: the search box waits only so long for anyone.
+        assertThat(service.searchAsYouType("jellyfin", "star", 20).failures()).singleElement()
+                .extracting(SearchOutcome.Failure::message).isEqualTo("Jellyfin did not answer in time");
+        assertThat(service.searchOnDemand("youtube", "star", 20).failures()).singleElement()
+                .extracting(SearchOutcome.Failure::message).isEqualTo("YouTube did not answer in time");
     }
 
     @Test

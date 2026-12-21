@@ -58,6 +58,11 @@ class ContentSourceTest {
     }
 
     @Test
+    void aSearchHasNoDeadlineOfItsOwnByDefault() {
+        assertThat(plain.searchDeadline()).isEmpty();
+    }
+
+    @Test
     void railsStayFreshForFifteenMinutesByDefault() {
         assertThat(plain.defaultRefreshInterval()).isEqualTo(Duration.ofMinutes(15));
     }

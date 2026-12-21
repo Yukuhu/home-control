@@ -216,6 +216,8 @@ class SearchControllerTest extends WebSliceTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Nothing found for")))
                 .andExpect(content().string(containsString("Search YouTube")))
+                // YouTube may take half a minute: "Searching…" shows meanwhile.
+                .andExpect(content().string(containsString("hx-indicator=\".search-pending\"")))
                 .andExpect(content().string(not(containsString("hx-get"))));
     }
 
