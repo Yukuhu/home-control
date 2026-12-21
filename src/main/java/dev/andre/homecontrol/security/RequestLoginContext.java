@@ -13,8 +13,8 @@ import java.util.function.BooleanSupplier;
 
 /**
  * The login of the browser behind one request, kept in its HTTP session as {@link LoginService} always kept it. A login
- * is also remembered (see {@link RememberedLogins}), so that a browser stays logged in when the server restarts and
- * its sessions are gone.
+ * is also remembered (see {@link RememberedLogins}), so that a browser stays logged in when its session is gone: the
+ * server restarted, or the browser was idle for longer than a session lasts.
  */
 public final class RequestLoginContext implements LoginContext {
 

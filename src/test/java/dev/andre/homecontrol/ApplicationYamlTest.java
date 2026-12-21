@@ -1,6 +1,7 @@
 package dev.andre.homecontrol;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.convert.DurationStyle;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -9,6 +10,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,6 +72,17 @@ class ApplicationYamlTest {
                 .load("application.yaml", new ClassPathResource("application.yaml"));
 
         assertThat(sources.getFirst().getProperty("spring.threads.virtual.enabled")).isEqualTo(true);
+    }
+
+    /**
+     * Sessions live in memory, and before a login exists any client on the LAN can start one with every request; the
+     * remembered login, not the session, keeps a browser signed in for 30 days.
+     */
+    @Test
+    void aSessionTimesOutAfterHoursInTheProductionFile() throws IOException {
+        String timeout = String.valueOf(productionFile().getProperty("server.servlet.session.timeout"));
+
+        assertThat(DurationStyle.detectAndParse(timeout)).isBetween(Duration.ofHours(1), Duration.ofHours(12));
     }
 
     @Test

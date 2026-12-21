@@ -9,7 +9,9 @@ server:
       use-relative-redirects: false
   servlet:
     session:
-      timeout: 30d
+      # Sessions live in memory, and while no login exists any client on the LAN can start one with every request, so
+      # an idle one goes after hours. The remembered login keeps a browser signed in for 30 days and starts a new one.
+      timeout: 8h
       tracking-modes: cookie
       cookie:
         name: HOME_CONTROL_SESSION
