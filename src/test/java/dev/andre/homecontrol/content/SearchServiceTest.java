@@ -99,24 +99,7 @@ class SearchServiceTest {
         };
     }
 
-    /** Answers only once the other source has started too, which it cannot if the sources are queried in turn. */
-    private static BiFunction<String, Integer, List<ContentItem>> waitForTheOtherThenReturn(CountDownLatch bothStarted,
-                                                                                         List<ContentItem> items) {
-        return (query, limit) -> {
-            bothStarted.countDown();
-            try {
-                if (!bothStarted.await(10, TimeUnit.SECONDS)) {
-                    throw new IllegalStateException("the other source was never queried at the same time");
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-            return items;
-        };
-    }
-
-    // Simulated source latency is the behaviour under test: parallel queries and the per-source timeout.
+    // Simulated source latency is the behaviour under test: each search's own deadline.
     @SuppressWarnings("java:S2925")
     private static void sleep(long millis) {
         try {
@@ -137,35 +120,67 @@ class SearchServiceTest {
                 new ContentProperties.Search(timeout), "de-DE", "DE");
     }
 
-    @Test
-    void queriesSourcesInParallelAndKeepsSourceOrder() {
-        CountDownLatch bothStarted = new CountDownLatch(2);
-        StubSource first = new StubSource("first", "First", waitForTheOtherThenReturn(bothStarted, List.of(item("i1", "first", "One"))));
-        StubSource second = new StubSource("second", "Second", waitForTheOtherThenReturn(bothStarted, List.of(item("i2", "second", "Two"))));
-        ContentSources sources = new ContentSources(List.of(first, second));
-        SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofSeconds(2)), executor);
-
-        SearchOutcome outcome = service.search("q", 10);
-
-        assertThat(outcome.failures()).isEmpty();
-        assertThat(outcome.hits()).hasSize(2);
-        assertThat(outcome.hits().get(0).source()).isEqualTo(first);
-        assertThat(outcome.hits().get(1).source()).isEqualTo(second);
+    /** Answers only once the test opens the gate, as a sleeping NAS answers only once it wakes. */
+    private static BiFunction<String, Integer, List<ContentItem>> waitFor(CountDownLatch gate, List<ContentItem> items) {
+        return (query, limit) -> {
+            try {
+                if (!gate.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("the gate was never opened");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            return items;
+        };
     }
 
     @Test
-    void aSlowSourceBecomesAFailureAndOthersStillAnswer() {
+    void theSearchBoxAsksTheEnabledSearchableSourcesInSourceOrder() {
+        StubSource first = new StubSource("first", "First", sleepThenReturn(0, List.of()));
+        StubSource disabled = new StubSource("disabled", "Disabled", sleepThenReturn(0, List.of()));
+        StubSource youtube = new StubSource("youtube", "YouTube", sleepThenReturn(0, List.of())).onDemand();
+        StubSource unavailable = new StubSource("unavailable", "Unavailable", sleepThenReturn(0, List.of())).unavailable();
+        StubSource plain = new StubSource("plain", "Plain", sleepThenReturn(0, List.of())).notSearchable();
+        StubSource second = new StubSource("second", "Second", sleepThenReturn(0, List.of()));
+        ContentSources sources = new ContentSources(List.of(first, disabled, youtube, unavailable, plain, second));
+        SearchService service = new SearchService(sources, new TestPreferences("disabled"), properties(Duration.ofMillis(300)), executor);
+
+        assertThat(service.asYouTypeSources()).containsExactly(first, second);
+        assertThat(first.calls.get() + second.calls.get() + youtube.calls.get()).isZero();
+    }
+
+    @Test
+    void searchingOneSourceWaitsForNoOther() {
+        CountDownLatch nasWakes = new CountDownLatch(1);
+        StubSource jellyfin = new StubSource("jellyfin", "Jellyfin", waitFor(nasWakes, List.of(item("j1", "jellyfin", "Dune"))));
+        StubSource tmdb = new StubSource("tmdb", "TMDB", sleepThenReturn(0, List.of(item("t1", "tmdb", "Dune"))));
+        ContentSources sources = new ContentSources(List.of(jellyfin, tmdb));
+        SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofSeconds(5)), executor);
+        try {
+            var asleep = executor.submit(() -> service.searchAsYouType("jellyfin", "dune", 20));
+
+            SearchOutcome outcome = service.searchAsYouType("tmdb", "dune", 20);
+
+            assertThat(outcome.hits()).singleElement().extracting(SearchOutcome.Hits::source).isEqualTo(tmdb);
+            assertThat(outcome.failures()).isEmpty();
+            assertThat(asleep).isNotDone();
+        } finally {
+            nasWakes.countDown();
+        }
+    }
+
+    @Test
+    void aSlowSourceBecomesAFailureOfItsOwn() {
         StubSource slow = new StubSource("slow", "Slow", sleepThenReturn(2000, List.of()));
-        StubSource fast = new StubSource("fast", "Fast", sleepThenReturn(0, List.of(item("i1", "fast", "One"))));
-        ContentSources sources = new ContentSources(List.of(slow, fast));
+        ContentSources sources = new ContentSources(List.of(slow));
         SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
 
-        SearchOutcome outcome = service.search("q", 10);
+        SearchOutcome outcome = service.searchAsYouType("slow", "q", 10);
 
-        assertThat(outcome.failures()).hasSize(1);
-        assertThat(outcome.failures().get(0).message()).isEqualTo("Slow did not answer in time");
-        assertThat(outcome.hits()).hasSize(1);
-        assertThat(outcome.hits().get(0).source()).isEqualTo(fast);
+        assertThat(outcome.hits()).isEmpty();
+        assertThat(outcome.failures()).singleElement()
+                .extracting(SearchOutcome.Failure::message).isEqualTo("Slow did not answer in time");
     }
 
     @Test
@@ -176,7 +191,7 @@ class SearchServiceTest {
         ContentSources sources = new ContentSources(List.of(broken));
         SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
 
-        SearchOutcome outcome = service.search("q", 10);
+        SearchOutcome outcome = service.searchAsYouType("broken", "q", 10);
 
         assertThat(outcome.failures()).hasSize(1);
         assertThat(outcome.failures().get(0).message()).isEqualTo("Broken is unreachable");
@@ -190,25 +205,10 @@ class SearchServiceTest {
         ContentSources sources = new ContentSources(List.of(broken));
         SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
 
-        SearchOutcome outcome = service.search("q", 10);
+        SearchOutcome outcome = service.searchAsYouType("broken", "q", 10);
 
         assertThat(outcome.failures()).hasSize(1);
-        assertThat(outcome.failures().get(0).message()).isEqualTo("Broken could not search");
-        assertThat(outcome.failures().get(0).message()).doesNotContain("kaboom");
-    }
-
-    @Test
-    void disabledSourcesAreNotQueried() {
-        StubSource tube = new StubSource("tube", "Tube", sleepThenReturn(0, List.of()));
-        StubSource jellyfin = new StubSource("jellyfin", "Jellyfin", sleepThenReturn(0, List.of(item("i1", "jellyfin", "One"))));
-        ContentSources sources = new ContentSources(List.of(tube, jellyfin));
-        SearchService service = new SearchService(sources, new TestPreferences("tube"), properties(Duration.ofMillis(300)), executor);
-
-        SearchOutcome outcome = service.search("q", 10);
-
-        assertThat(tube.calls.get()).isZero();
-        assertThat(outcome.hits()).hasSize(1);
-        assertThat(outcome.hits().get(0).source()).isEqualTo(jellyfin);
+        assertThat(outcome.failures().get(0).message()).isEqualTo("Broken could not search").doesNotContain("kaboom");
     }
 
     @Test
@@ -217,34 +217,37 @@ class SearchServiceTest {
         ContentSources sources = new ContentSources(List.of(source));
         SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
 
-        service.search("bunny", 42);
+        SearchOutcome outcome = service.searchAsYouType("jellyfin", "bunny", 42);
 
         assertThat(source.lastQuery).isEqualTo("bunny");
         assertThat(source.lastLimit).isEqualTo(42);
+        assertThat(outcome.hits()).singleElement().satisfies(hits -> assertThat(hits.items()).isEmpty());
     }
 
     @Test
-    void onDemandSourcesAreSkippedInTheUnifiedSearch() {
-        StubSource jellyfin = new StubSource("jellyfin", "Jellyfin", sleepThenReturn(0, List.of(item("i1", "jellyfin", "One"))));
+    void theSearchBoxNeverAsksAnOnDemandDisabledOrUnknownSource() {
         StubSource youtube = new StubSource("youtube", "YouTube", sleepThenReturn(0, List.of())).onDemand();
-        ContentSources sources = new ContentSources(List.of(jellyfin, youtube));
-        SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
+        StubSource tube = new StubSource("tube", "Tube", sleepThenReturn(0, List.of()));
+        StubSource unavailable = new StubSource("unavailable", "Unavailable", sleepThenReturn(0, List.of())).unavailable();
+        ContentSources sources = new ContentSources(List.of(youtube, tube, unavailable));
+        SearchService service = new SearchService(sources, new TestPreferences("tube"), properties(Duration.ofMillis(300)), executor);
 
-        SearchOutcome outcome = service.search("star", 20);
-
-        assertThat(outcome.hits()).hasSize(1);
-        assertThat(outcome.hits().getFirst().source()).isEqualTo(jellyfin);
-        assertThat(youtube.calls.get()).isZero();
+        for (String id : List.of("youtube", "tube", "unavailable", "nope")) {
+            assertThatThrownBy(() -> service.searchAsYouType(id, "star", 20))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("No searchable source " + id);
+        }
+        assertThat(youtube.calls.get() + tube.calls.get() + unavailable.calls.get()).isZero();
     }
 
     @Test
-    void searchSourceRunsOneOnDemandSource() {
+    void searchOnDemandRunsOneOnDemandSource() {
         StubSource youtube = new StubSource("youtube", "YouTube",
                 sleepThenReturn(0, List.of(item("i1", "youtube", "One")))).onDemand();
         ContentSources sources = new ContentSources(List.of(youtube));
         SearchService service = new SearchService(sources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
 
-        SearchOutcome outcome = service.searchSource("youtube", "star", 20);
+        SearchOutcome outcome = service.searchOnDemand("youtube", "star", 20);
 
         assertThat(outcome.hits()).hasSize(1);
         assertThat(outcome.hits().getFirst().source()).isEqualTo(youtube);
@@ -256,7 +259,7 @@ class SearchServiceTest {
         ContentSources brokenSources = new ContentSources(List.of(broken));
         SearchService brokenService = new SearchService(brokenSources, new TestPreferences(), properties(Duration.ofMillis(300)), executor);
 
-        SearchOutcome failedOutcome = brokenService.searchSource("youtube2", "star", 20);
+        SearchOutcome failedOutcome = brokenService.searchOnDemand("youtube2", "star", 20);
 
         assertThat(failedOutcome.hits()).isEmpty();
         assertThat(failedOutcome.failures()).hasSize(1);
@@ -264,23 +267,23 @@ class SearchServiceTest {
     }
 
     @Test
-    void searchSourceRefusesUnknownDisabledOrUnavailable() {
+    void searchOnDemandRefusesUnknownDisabledOrUnavailable() {
         StubSource disabled = new StubSource("disabled", "Disabled", sleepThenReturn(0, List.of())).onDemand();
         StubSource unavailable = new StubSource("unavailable", "Unavailable", sleepThenReturn(0, List.of())).unavailable();
         StubSource notSearchable = new StubSource("plain", "Plain", sleepThenReturn(0, List.of())).notSearchable();
         ContentSources sources = new ContentSources(List.of(disabled, unavailable, notSearchable));
         SearchService service = new SearchService(sources, new TestPreferences("disabled"), properties(Duration.ofMillis(300)), executor);
 
-        assertThatThrownBy(() -> service.searchSource("nope", "q", 10))
+        assertThatThrownBy(() -> service.searchOnDemand("nope", "q", 10))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("No searchable source nope");
-        assertThatThrownBy(() -> service.searchSource("disabled", "q", 10))
+        assertThatThrownBy(() -> service.searchOnDemand("disabled", "q", 10))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("No searchable source disabled");
-        assertThatThrownBy(() -> service.searchSource("unavailable", "q", 10))
+        assertThatThrownBy(() -> service.searchOnDemand("unavailable", "q", 10))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("No searchable source unavailable");
-        assertThatThrownBy(() -> service.searchSource("plain", "q", 10))
+        assertThatThrownBy(() -> service.searchOnDemand("plain", "q", 10))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("No searchable source plain");
     }

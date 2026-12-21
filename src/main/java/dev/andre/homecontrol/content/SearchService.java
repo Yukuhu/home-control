@@ -7,17 +7,19 @@ import dev.andre.homecontrol.core.playback.ContentItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 
-/** One query, every enabled searchable source, in parallel, with one deadline (spec §6.1 search). */
+/**
+ * The search box (spec §6.1 search), one source at a time: each source answers under a deadline of its own, so a
+ * slow one holds up only its own results, never another source's.
+ */
 public class SearchService {
 
     private static final String TIMEOUT_MESSAGE = " did not answer in time";
@@ -37,68 +39,67 @@ public class SearchService {
         this.executor = executor;
     }
 
-    public SearchOutcome search(String query, int limit) {
-        Map<ContentSource, Future<List<ContentItem>>> pending = new LinkedHashMap<>();
-        for (ContentSource source : sources.searchable()) {
-            if (preferences.sourceEnabled(source.id()) && !source.searchOnDemand()) {
-                pending.put(source, executor.submit(() -> source.search(query, limit)));
-            }
-        }
-        return collect(query, pending);
+    /** Searchable, available, enabled sources the search box asks as the user types, in source order. */
+    public List<ContentSource> asYouTypeSources() {
+        return sources.searchable().stream()
+                .filter(source -> !source.searchOnDemand() && preferences.sourceEnabled(source.id()))
+                .toList();
+    }
+
+    /**
+     * One of {@link #asYouTypeSources()}, under the search box's deadline. Any other source is refused: a source
+     * searched on demand spends a budget, which typing must never do.
+     */
+    public SearchOutcome searchAsYouType(String sourceId, String query, int limit) {
+        ContentSource source = find(sourceId, candidate -> !candidate.searchOnDemand());
+        return search(source, query, limit);
     }
 
     /** Runs one source's search on demand, e.g. after the user presses "Search YouTube". */
-    public SearchOutcome searchSource(String sourceId, String query, int limit) {
-        ContentSource source = sources.searchable().stream()
-                .filter(candidate -> candidate.id().equals(sourceId) && preferences.sourceEnabled(sourceId))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("No searchable source " + sourceId));
-        Map<ContentSource, Future<List<ContentItem>>> pending = new LinkedHashMap<>();
-        pending.put(source, executor.submit(() -> source.search(query, limit)));
-        return collect(query, pending);
+    public SearchOutcome searchOnDemand(String sourceId, String query, int limit) {
+        ContentSource source = find(sourceId, candidate -> true);
+        return search(source, query, limit);
     }
 
-    /** Searchable, available, enabled sources that are left out of the unified search and offered on demand. */
+    /** Searchable, available, enabled sources that are left out of the search box and offered on demand. */
     public List<ContentSource> onDemandSources() {
         return sources.searchable().stream()
                 .filter(source -> source.searchOnDemand() && preferences.sourceEnabled(source.id()))
                 .toList();
     }
 
-    private SearchOutcome collect(String query, Map<ContentSource, Future<List<ContentItem>>> pending) {
-        long deadline = System.nanoTime() + properties.search().timeout().toNanos();
-        List<SearchOutcome.Hits> hits = new ArrayList<>();
-        List<SearchOutcome.Failure> failures = new ArrayList<>();
-        boolean interrupted = false;
-        for (Map.Entry<ContentSource, Future<List<ContentItem>>> entry : pending.entrySet()) {
-            ContentSource source = entry.getKey();
-            Future<List<ContentItem>> future = entry.getValue();
-            if (interrupted) {
-                future.cancel(true);
-                failures.add(new SearchOutcome.Failure(source, source.displayName() + TIMEOUT_MESSAGE));
-                continue;
+    private ContentSource find(String sourceId, Predicate<ContentSource> eligible) {
+        return sources.searchable().stream()
+                .filter(candidate -> candidate.id().equals(sourceId) && preferences.sourceEnabled(sourceId)
+                        && eligible.test(candidate))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No searchable source " + sourceId));
+    }
+
+    private SearchOutcome search(ContentSource source, String query, int limit) {
+        Duration deadline = properties.search().timeout();
+        Future<List<ContentItem>> future = executor.submit(() -> source.search(query, limit));
+        try {
+            List<ContentItem> items = future.get(deadline.toNanos(), TimeUnit.NANOSECONDS);
+            return new SearchOutcome(query, List.of(new SearchOutcome.Hits(source, items)), List.of());
+        } catch (TimeoutException _) {
+            future.cancel(true);
+            return failed(query, source, source.displayName() + TIMEOUT_MESSAGE);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof ContentSourceException cause) {
+                return failed(query, source, cause.getMessage());
             }
-            try {
-                long remaining = Math.max(0, deadline - System.nanoTime());
-                hits.add(new SearchOutcome.Hits(source, future.get(remaining, TimeUnit.NANOSECONDS)));
-            } catch (TimeoutException _) {
-                future.cancel(true);
-                failures.add(new SearchOutcome.Failure(source, source.displayName() + TIMEOUT_MESSAGE));
-            } catch (ExecutionException e) {
-                if (e.getCause() instanceof ContentSourceException cause) {
-                    failures.add(new SearchOutcome.Failure(source, cause.getMessage()));
-                } else {
-                    log.warn("{} search failed", source.id(), e.getCause());
-                    failures.add(new SearchOutcome.Failure(source, source.displayName() + " could not search"));
-                }
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-                interrupted = true;
-                future.cancel(true);
-                failures.add(new SearchOutcome.Failure(source, source.displayName() + TIMEOUT_MESSAGE));
-            }
+            log.warn("{} search failed", source.id(), e.getCause());
+            return failed(query, source, source.displayName() + " could not search");
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            future.cancel(true);
+            return failed(query, source, source.displayName() + TIMEOUT_MESSAGE);
         }
-        return new SearchOutcome(query, hits, failures);
+    }
+
+    private static SearchOutcome failed(String query, ContentSource source, String message) {
+        return new SearchOutcome(query, List.of(), List.of(new SearchOutcome.Failure(source, message)));
     }
 
     /** Releases the executor backing this service. */

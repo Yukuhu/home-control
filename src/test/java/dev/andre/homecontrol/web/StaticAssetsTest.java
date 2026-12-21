@@ -42,6 +42,8 @@ class StaticAssetsTest extends FullAppTest {
         mockMvc.perform(get("/js/play-sheet.js")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("export function openPlaySheet")))
                 .andExpect(content().string(containsString("route-preview")));
+        mockMvc.perform(get("/js/search.js")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("export function initSearch")));
         mockMvc.perform(get("/js/toast.js")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("export function toast")));
         mockMvc.perform(get("/js/workflows.js")).andExpect(status().isOk())

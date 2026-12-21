@@ -155,7 +155,9 @@ class JellyfinEndToEndTest extends FullAppTest {
                 assertThat(rail.body()).contains("Northern Lights").contains("/sources/jellyfin/images/" + EPISODE + "/Primary?tag=1a2b3c4d5e6f");
                 assertThat(send(browser, get("/sources/jellyfin/images/" + EPISODE + "/Primary?tag=1a2b3c4d5e6f")).statusCode()).isEqualTo(200);
                 assertThat(jellyfin.last("GET", "/Items/" + EPISODE + "/Images/Primary").header("authorization")).isNull();
-                HttpResponse<String> search = send(browser, get("/search/results?q=bunny"));
+                assertThat(send(browser, get("/search/results?q=bunny")).body())
+                        .contains("hx-get=\"/search/results/jellyfin?q=bunny\"");
+                HttpResponse<String> search = send(browser, get("/search/results/jellyfin?q=bunny"));
                 assertThat(search.body()).contains("Big Buck Bunny").contains("Meadow Tales").contains("Bunny Song");
 
                 // Rung 1: the Shield's Jellyfin app is linked on the setup page, then commanded.

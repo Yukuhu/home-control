@@ -11,7 +11,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
-/** The dashboard's debounced search box (D5): renders {@link SearchService}'s outcome as a fragment. */
+/**
+ * The dashboard's debounced search box (D5). Its results answer at once with a section per source, and each section
+ * loads that source's results on its own, so a slow source holds up only its own section.
+ */
 @Controller
 public class SearchController {
 
@@ -21,6 +24,18 @@ public class SearchController {
     }
 
     public record SearchFailureView(String sourceId, String sourceName, String message) {
+    }
+
+    /** A source the search box asks as the user types: its section, until its results replace it. */
+    public record SourceView(String sourceId, String sourceName) {
+    }
+
+    /** One source's answer in the search box: what it found, or why it found nothing. */
+    public record SourceSectionView(String sourceId, String sourceName, List<ContentItemView> items, String message) {
+        /** Found nothing, and failed at nothing: its section stays, hidden, so the page can tell all have answered. */
+        public boolean empty() {
+            return items.isEmpty() && message == null;
+        }
     }
 
     /** A source left out of the unified search, offered as a button the user can press to search it too. */
@@ -40,15 +55,46 @@ public class SearchController {
 
         String state = stateFor(query);
         if (state.equals("done")) {
-            Filled filled = fillResults(search.search(query, LIMIT));
-            model.addAttribute("hits", filled.hits().stream().filter(hit -> !hit.items().isEmpty()).toList());
-            model.addAttribute("failures", filled.failures());
+            model.addAttribute("sources", search.asYouTypeSources().stream()
+                    .map(source -> new SourceView(source.id(), source.displayName()))
+                    .toList());
             model.addAttribute("onDemand", search.onDemandSources().stream()
                     .map(source -> new OnDemandView(source.id(), source.displayName(), source.searchNote().orElse(null)))
                     .toList());
         }
         model.addAttribute("state", state);
         return "fragments/search :: results";
+    }
+
+    /**
+     * One source's section of {@link #results}, which it replaces: its results, its failure, or hidden when it found
+     * nothing. Never an on-demand source: this is a GET, and an on-demand search spends that source's quota.
+     */
+    @GetMapping("/search/results/{sourceId}")
+    public String sourceSection(@PathVariable String sourceId, @RequestParam(required = false) String q, Model model) {
+        String query = q == null ? "" : q.strip();
+        model.addAttribute("section", stateFor(query).equals("done") ? section(sourceId, query)
+                : new SourceSectionView(sourceId, sourceId, List.of(), null));
+        return "fragments/search :: source-section";
+    }
+
+    private SourceSectionView section(String sourceId, String query) {
+        SearchOutcome outcome;
+        try {
+            outcome = search.searchAsYouType(sourceId, query, LIMIT);
+        } catch (IllegalArgumentException e) {
+            return new SourceSectionView(sourceId, sourceId, List.of(), e.getMessage());
+        }
+        if (!outcome.failures().isEmpty()) {
+            SearchOutcome.Failure failure = outcome.failures().getFirst();
+            return new SourceSectionView(sourceId, failure.source().displayName(), List.of(), failure.message());
+        }
+        String name = outcome.hits().stream().map(hit -> hit.source().displayName()).findFirst().orElse(sourceId);
+        List<ContentItemView> items = outcome.hits().stream()
+                .flatMap(hit -> hit.items().stream())
+                .map(ContentItemView::of)
+                .toList();
+        return new SourceSectionView(sourceId, name, items, null);
     }
 
     /**
@@ -64,7 +110,7 @@ public class SearchController {
         String state = stateFor(query);
         if (state.equals("done")) {
             try {
-                Filled filled = fillResults(search.searchSource(sourceId, query, LIMIT));
+                Filled filled = fillResults(search.searchOnDemand(sourceId, query, LIMIT));
                 model.addAttribute("hits", filled.hits());
                 model.addAttribute("failures", filled.failures());
             } catch (IllegalArgumentException e) {

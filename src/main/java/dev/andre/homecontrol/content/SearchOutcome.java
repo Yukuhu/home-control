@@ -5,7 +5,7 @@ import dev.andre.homecontrol.core.playback.ContentItem;
 
 import java.util.List;
 
-/** One query answered by every enabled searchable source: what each found, and who failed to answer. */
+/** One query answered by the source that was asked: what it found, or why it failed. */
 public record SearchOutcome(String query, List<Hits> hits, List<Failure> failures) {
 
     public SearchOutcome {
@@ -13,7 +13,7 @@ public record SearchOutcome(String query, List<Hits> hits, List<Failure> failure
         failures = List.copyOf(failures);
     }
 
-    /** A source's results, in content-source order; empty when it answered with nothing. */
+    /** A source's results; empty when it answered with nothing. */
     public record Hits(ContentSource source, List<ContentItem> items) {
         public Hits {
             items = List.copyOf(items);

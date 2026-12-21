@@ -230,8 +230,10 @@ class StreamingLaunchersEndToEndTest extends FullAppTest {
                 assertThat(adHoc.body()).isEqualTo("Open in the Prime Video app");
                 assertThat(shieldRemote.nextAppLink()).isEqualTo("https://www.amazon.de/gp/video/detail/B0B8TJ4WQS");
 
-                // 13. Unified search reaches TMDB with the configured language.
-                HttpResponse<String> search = send(browser, get("/search/results?q=matrix"));
+                // 13. The search box reaches TMDB, in its own section, with the configured language.
+                assertThat(send(browser, get("/search/results?q=matrix")).body())
+                        .contains("hx-get=\"/search/results/tmdb?q=matrix\"");
+                HttpResponse<String> search = send(browser, get("/search/results/tmdb?q=matrix"));
                 assertThat(search.body()).contains("Matrix").contains("tmdb");
                 assertThat(TMDB.last("GET", "/3/search/multi").query()).containsEntry("language", "de-DE");
 
