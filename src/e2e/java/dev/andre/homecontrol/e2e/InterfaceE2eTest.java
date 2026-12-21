@@ -65,6 +65,23 @@ class InterfaceE2eTest extends E2eApplicationTest {
     }
 
     @BrowserTest
+    void aPageThatDoesNotExistLeadsBackHome(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/no-such-page");
+            assertThat(page.locator("h1")).hasText("There is nothing here.");
+            assertThat(page.locator("html")).hasAttribute("data-theme", "default");
+            BoundingBox card = page.locator("main").boundingBox();
+            org.assertj.core.api.Assertions.assertThat(card.x).as("The card fits a phone").isNotNegative();
+            org.assertj.core.api.Assertions.assertThat(card.x + card.width).isLessThanOrEqualTo(390);
+
+            page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Back to Home")).click();
+
+            assertThat(page.locator("a.chip[data-device='living']")).isVisible();
+        }
+    }
+
+    @BrowserTest
     void enterOnAContentTileOpensItsPlaySheetWithoutSendingATvKey(String browser) {
         try (BrowserSession session = open(browser)) {
             Page page = session.page();

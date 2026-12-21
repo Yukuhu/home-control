@@ -283,6 +283,7 @@ main.setup { max-width: 1300px; padding: 3rem clamp(1.25rem, 4vw, 4rem) 5rem; ma
 .auth-card label { display: block; color: var(--muted); font-size: var(--font-size-secondary); margin-bottom: .5rem; }
 .auth-card form { display: grid; gap: 1rem; margin: 1.5rem 0; }
 .auth-card .button, .auth-card button { width: 100%; }
+.auth-card .button + .hint { margin-top: .8rem; }
 .auth-card details { color: var(--muted); font-size: var(--font-size-control); margin-top: 1.5rem; }
 .skip-link { position: fixed; z-index: 50; top: -100px; left: 1rem; padding: .7rem 1rem; background: var(--accent); color: var(--accent-ink); border-radius: var(--radius-skip); }
 .skip-link:focus { top: 1rem; }

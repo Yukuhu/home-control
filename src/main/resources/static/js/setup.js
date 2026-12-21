@@ -1,5 +1,6 @@
 // The setup page's own script: the app install card, forms that send once, and the deep-link test's failures under
 // its button.
+import { xhrFailureText } from "./failure-text.js";
 import { initPwa } from "./pwa.js";
 
 initPwa();
@@ -32,5 +33,5 @@ function showUnderTheButton(event, text) {
 }
 
 document.body.addEventListener("htmx:responseError", (event) =>
-    showUnderTheButton(event, event.detail.xhr.responseText || "The test could not run"));
+    showUnderTheButton(event, xhrFailureText(event.detail.xhr, "The test could not run")));
 document.body.addEventListener("htmx:sendError", (event) => showUnderTheButton(event, "Cannot reach the server"));

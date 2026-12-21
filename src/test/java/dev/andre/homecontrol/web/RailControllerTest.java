@@ -9,6 +9,7 @@ import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.net.URI;
@@ -203,8 +204,10 @@ class RailControllerTest extends WebSliceTest {
     void unknownRailIs404() throws Exception {
         given(rails.snapshot("jellyfin", "missing")).willReturn(Optional.empty());
 
-        mockMvc.perform(get("/rails/jellyfin/missing"))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/rails/jellyfin/missing").header("HX-Request", "true"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                .andExpect(content().string("No such rail"));
     }
 
     @Test

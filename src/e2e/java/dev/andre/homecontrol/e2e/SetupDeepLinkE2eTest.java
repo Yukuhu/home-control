@@ -27,6 +27,20 @@ class SetupDeepLinkE2eTest extends E2eApplicationTest {
     }
 
     @BrowserTest
+    void aTestThatEndsWithoutAReasonSaysOnlyThatItCouldNotRun(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/setup");
+            page.route("**/setup/devices/living/deep-link-test", route -> route.fulfill(new Route.FulfillOptions()
+                    .setStatus(500).setContentType("application/json").setBody("{\"status\":500}")));
+
+            page.locator(LIVING_ROOM_TEST).click();
+
+            assertThat(page.locator(LIVING_ROOM_TEST + " + .deep-link-output")).hasText("The test could not run");
+        }
+    }
+
+    @BrowserTest
     void aTestThatCannotReachTheServerSaysSoUnderItsButton(String browser) {
         try (BrowserSession session = open(browser)) {
             Page page = session.page();

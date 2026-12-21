@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.ConnectException;
 import java.time.Instant;
@@ -40,11 +42,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Every core exception becomes one status and a plain-text body a toast can show as it is. A device or source that
- * failed also leaves one line in the log, for the bug report.
+ * Every core exception, and a controller's own refusal, becomes one status and a plain-text body a toast can show. A
+ * device or source that failed also leaves one line in the log, for the bug report.
  */
 @ExtendWith(OutputCaptureExtension.class)
 class ErrorAdviceTest {
@@ -60,7 +63,8 @@ class ErrorAdviceTest {
             "failed", () -> new ActionFailedException("Shield refused the key"),
             "source", () -> new ContentSourceException(ContentSourceException.Kind.UNREACHABLE, "Jellyfin did not answer"),
             "login", LoginRequiredException::new,
-            "storage", () -> new StorageException("Cannot write /data/sources.json; check that /data is writable", null));
+            "storage", () -> new StorageException("Cannot write /data/sources.json; check that /data is writable", null),
+            "refused", () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such rail"));
 
     @RestController
     static class Throwing {
@@ -90,7 +94,8 @@ class ErrorAdviceTest {
                 Arguments.of("failed", 502, "Shield refused the key"),
                 Arguments.of("source", 502, "Jellyfin did not answer"),
                 Arguments.of("login", 401, "Log in first"),
-                Arguments.of("storage", 503, "Cannot write /data/sources.json; check that /data is writable"));
+                Arguments.of("storage", 503, "Cannot write /data/sources.json; check that /data is writable"),
+                Arguments.of("refused", 404, "No such rail"));
     }
 
     @ParameterizedTest
@@ -100,6 +105,25 @@ class ErrorAdviceTest {
                 .andExpect(status().is(status))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
                 .andExpect(content().string(body));
+    }
+
+    /** Of the scripts, some ask for JSON; the reason is what they show. */
+    @Test
+    void aRefusalIsPlainTextAlsoForAScriptThatAsksForJson() throws Exception {
+        mockMvc.perform(get("/throw/refused").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                .andExpect(content().string("No such rail"));
+    }
+
+    /** A link or a form a browser follows: the error page takes over, with the same status and reason. */
+    @ParameterizedTest
+    @MethodSource("mappings")
+    void aPageRequestGoesToTheErrorPageWithItsReason(String kind, int status, String reason) throws Exception {
+        mockMvc.perform(get("/throw/" + kind).header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8"))
+                .andExpect(status().is(status))
+                .andExpect(request().attribute(ErrorAdvice.REASON, reason))
+                .andExpect(content().string(""));
     }
 
     /** As the login gate does: htmx follows the header to the login page instead of showing the 401 in place. */
@@ -150,6 +174,19 @@ class ErrorAdviceTest {
                 .contains("GET /throw/{kind} failed: " + failure);
     }
 
+    /** A form or a link that fails on the error page is as worth a line as a button's script. */
+    @ParameterizedTest
+    @MethodSource("logged")
+    void aPageRequestThatFailedIsLoggedToo(String kind, String level, String failure, CapturedOutput output)
+            throws Exception {
+        mockMvc.perform(get("/throw/" + kind).accept(MediaType.TEXT_HTML));
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("ErrorAdvice")))
+                .singleElement().asString()
+                .contains(" " + level + " ")
+                .contains("GET /throw/{kind} failed: " + failure);
+    }
+
     static Stream<Arguments> logged() {
         return Stream.of(
                 Arguments.of("offline", "INFO", "DeviceOfflineException: Shield is offline"),
@@ -161,16 +198,17 @@ class ErrorAdviceTest {
                         "StorageException: Cannot write /data/sources.json; check that /data is writable"));
     }
 
-    /** An unknown device or a missing login is the browser's mistake, not a failure worth a line. */
+    /** An unknown device, a missing login or a refusal is the browser's mistake, not a failure worth a line. */
     @ParameterizedTest
     @MethodSource("notLogged")
     void theBrowsersOwnMistakesAreNotLogged(String kind, CapturedOutput output) throws Exception {
         mockMvc.perform(get("/throw/" + kind));
+        mockMvc.perform(get("/throw/" + kind).accept(MediaType.TEXT_HTML));
 
         assertThat(output.getOut()).doesNotContain("ErrorAdvice");
     }
 
     static Stream<String> notLogged() {
-        return Stream.of("not-found", "login");
+        return Stream.of("not-found", "login", "refused");
     }
 }

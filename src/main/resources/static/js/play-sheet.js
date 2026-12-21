@@ -1,6 +1,7 @@
 import { stateOf } from "./state-view.js";
 import { announceToastsIn, toast } from "./toast.js";
 import { bindChoiceKeys } from "./choice-keys.js";
+import { failureText } from "./failure-text.js";
 
 export const APP_LINK_HINT_MS = 5000;
 
@@ -74,7 +75,7 @@ function form(fields) {
 
 async function readJsonOrText(response) {
     const type = response.headers.get("Content-Type") || "";
-    return type.includes("application/json") ? response.json() : { message: await response.text() };
+    return type.includes("application/json") ? response.json() : { message: failureText(type, await response.text(), "") };
 }
 
 function selectDevice(deviceId) {

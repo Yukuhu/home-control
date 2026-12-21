@@ -2,6 +2,7 @@ import { applyState, subscribe } from "./state-view.js";
 import { sendKey } from "./remote-transport.js";
 import { watchRails } from "./rails.js";
 import { toast } from "./toast.js";
+import { xhrFailureText } from "./failure-text.js";
 import { initPlaySheet } from "./play-sheet.js";
 import { initTouchpad } from "./touchpad.js";
 import { initPwa } from "./pwa.js";
@@ -38,10 +39,8 @@ document.querySelector("[data-remote]")?.addEventListener("click", (event) => {
     sendKey(event.currentTarget.dataset.device, button.dataset.key).catch((error) => toast(error.message));
 });
 
-// htmx drives the other buttons and the open-link form; failures carry the server's reason.
-document.body.addEventListener("htmx:responseError", (event) => {
-    toast(event.detail.xhr.responseText || "The device is not connected");
-});
+// htmx drives the other buttons and the open-link form.
+document.body.addEventListener("htmx:responseError", (event) => toast(xhrFailureText(event.detail.xhr)));
 document.body.addEventListener("htmx:sendError", () => toast("Cannot reach the server"));
 
 // Keyboard control for desktop use, always aimed at the selected device.
