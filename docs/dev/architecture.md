@@ -134,7 +134,7 @@ The roadmap's measures, updated by each workstream that moves them.
 | Measure | Baseline (2026-09-27) | Now |
 | --- | --- | --- |
 | Frozen ArchUnit violations | 89 | 0 (every rule strict) |
-| Largest class | 813 lines (`DeviceManager`) | 572 lines (`ThemeCatalog`); in `device/`, 245 lines (`DeviceConnections`) |
+| Largest class | 813 lines (`DeviceManager`) | 584 lines (`ThemeCatalog`); in `device/`, 245 lines (`DeviceConnections`) |
 | HTTP request loops in content sources | 6 | 1 (`GuardedHttpClient`) |
 | `JsonMapper` builders | 20 | 5 (`config.Json` and four adapter mappers) |
 | Summed test-class time | 495 s (one JVM) | 320 s (one JVM), 569 s (four JVMs) |

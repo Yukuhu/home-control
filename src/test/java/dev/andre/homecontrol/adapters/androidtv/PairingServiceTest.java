@@ -431,17 +431,17 @@ class PairingServiceTest {
 
     @Test
     void aSubmitThatEndsAfterANewAttemptBeganLeavesTheNewAttemptInProgress() throws Exception {
-        CountDownLatch adopting = new CountDownLatch(1);
+        CountDownLatch adoptionStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         doAnswer(invocation -> {
-            adopting.countDown();
+            adoptionStarted.countDown();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             return adopt(invocation.getArgument(0));
         }).when(enrollment).adoptPaired(any());
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         String code = fakeDevice.awaitDisplayedCode();
         CompletableFuture<CodePairingOutcome> first = CompletableFuture.supplyAsync(() -> service.submit(code));
-        assertThat(adopting.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(adoptionStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
         try (FakePairingServer secondDevice = new FakePairingServer()) {
             service.begin("127.0.0.1", secondDevice.port(), "Bedroom Shield");
@@ -457,17 +457,17 @@ class PairingServiceTest {
 
     @Test
     void aCodeSubmittedTwiceAtOnceIsCheckedOnceAndBothGetItsAnswer() throws Exception {
-        CountDownLatch adopting = new CountDownLatch(1);
+        CountDownLatch adoptionStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         doAnswer(invocation -> {
-            adopting.countDown();
+            adoptionStarted.countDown();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             return adopt(invocation.getArgument(0));
         }).when(enrollment).adoptPaired(any());
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         String code = fakeDevice.awaitDisplayedCode();
         CompletableFuture<CodePairingOutcome> first = CompletableFuture.supplyAsync(() -> service.submit(code));
-        assertThat(adopting.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(adoptionStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
         // A double click: the same form again while the first is still being checked.
         CompletableFuture<CodePairingOutcome> second = CompletableFuture.supplyAsync(() -> service.submit(code));
@@ -508,17 +508,17 @@ class PairingServiceTest {
 
     @Test
     void anOldAttemptEndingLateLeavesTheNewAttemptsAnswer() throws Exception {
-        CountDownLatch adopting = new CountDownLatch(1);
+        CountDownLatch adoptionStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         doAnswer(invocation -> {
-            adopting.countDown();
+            adoptionStarted.countDown();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             return adopt(invocation.getArgument(0));
         }).doAnswer(invocation -> adopt(invocation.getArgument(0))).when(enrollment).adoptPaired(any());
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         String oldCode = fakeDevice.awaitDisplayedCode();
         CompletableFuture<CodePairingOutcome> old = CompletableFuture.supplyAsync(() -> service.submit(oldCode));
-        assertThat(adopting.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(adoptionStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
         try (FakePairingServer secondDevice = new FakePairingServer()) {
             // Another tab pairs the next device while the first one's code is still being checked.
@@ -534,17 +534,17 @@ class PairingServiceTest {
 
     @Test
     void anAttemptCancelledWhileItsCodeIsCheckedLeavesNoAnswer() throws Exception {
-        CountDownLatch adopting = new CountDownLatch(1);
+        CountDownLatch adoptionStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         doAnswer(invocation -> {
-            adopting.countDown();
+            adoptionStarted.countDown();
             assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
             return adopt(invocation.getArgument(0));
         }).when(enrollment).adoptPaired(any());
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         String code = fakeDevice.awaitDisplayedCode();
         CompletableFuture<CodePairingOutcome> checking = CompletableFuture.supplyAsync(() -> service.submit(code));
-        assertThat(adopting.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(adoptionStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
         service.cancel();
         release.countDown();

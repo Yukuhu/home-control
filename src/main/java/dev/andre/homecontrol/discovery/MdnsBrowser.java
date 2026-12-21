@@ -196,7 +196,9 @@ public class MdnsBrowser implements AutoCloseable {
                     interfaces(), MdnsBrowser::routedSource, InetAddress::getLocalHost);
             jmdns = JmDNS.create(binding.jmdnsAddress());
             listeners.keySet().forEach(type -> jmdns.addServiceListener(type, new JmdnsListener(type)));
-            log.info("{}; listening for {}", binding.describe(), listeners.keySet());
+            if (log.isInfoEnabled()) {
+                log.info("{}; listening for {}", binding.describe(), listeners.keySet());
+            }
         } catch (IOException e) {
             log.warn("Could not start mDNS discovery ({}); use manual entry", e.getMessage());
         }
