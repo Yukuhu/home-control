@@ -103,7 +103,8 @@ class LoginGatingTest extends FullAppTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/devices/nope/key/HOME").header("Sec-Fetch-Site", "same-origin"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(get("/setup").header("Sec-Fetch-Site", "cross-site").accept("text/html"))
+        mockMvc.perform(get("/setup").header("Sec-Fetch-Site", "cross-site").header("Sec-Fetch-Mode", "navigate")
+                        .header("Sec-Fetch-Dest", "document").accept("text/html"))
                 .andExpect(status().isOk());
     }
 

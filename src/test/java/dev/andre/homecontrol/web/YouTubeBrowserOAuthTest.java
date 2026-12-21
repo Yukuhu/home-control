@@ -64,6 +64,13 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    /** The callback as a browser opens it: a navigation Google's site started. */
+    HttpResponse<String> returnFromGoogle(HttpClient client, String path) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Sec-Fetch-Site", "cross-site").header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document").GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     HttpResponse<String> post(HttpClient client, String path, Map<String, String> values) throws Exception {
         return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Origin", "http://localhost:" + port)
@@ -107,13 +114,13 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         assertThat(GOOGLE.count("/oauth/device/code")).isZero();
 
         HttpClient other = browser();
-        assertThat(get(other, callback(auth, Map.of("code", "foreign-code"))).statusCode()).isEqualTo(401);
+        assertThat(returnFromGoogle(other, callback(auth, Map.of("code", "foreign-code"))).statusCode()).isEqualTo(401);
         post(other, "/login", Map.of("password", "correct-horse-1"));
-        get(other, callback(auth, Map.of("code", "foreign-code")));
-        get(browser, "/setup/sources/youtube/callback?state=wrong&code=foreign-code");
+        returnFromGoogle(other, callback(auth, Map.of("code", "foreign-code")));
+        returnFromGoogle(browser, "/setup/sources/youtube/callback?state=wrong&code=foreign-code");
         assertThat(GOOGLE.count("/oauth/token")).isZero();
 
-        var completed = get(browser, callback(auth, Map.of("code", "one-time-code")));
+        var completed = returnFromGoogle(browser, callback(auth, Map.of("code", "one-time-code")));
         assertThat(completed.statusCode()).isEqualTo(302);
         assertThat(completed.headers().firstValue("Location")).hasValue("http://localhost:" + port + "/setup#youtube");
         assertThat(completed.headers().firstValue("Cache-Control")).hasValue("no-store");
@@ -128,7 +135,7 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         assertThat(Files.readString(dataDir().resolve("secrets.json"))).doesNotContain("GOCSPX", "1//0g", "ya29.");
         assertThat(get(browser, "/setup").body()).contains("Connected as Andre at Home")
                 .doesNotContain("GOCSPX", "1//0g", "ya29.", "one-time-code");
-        get(browser, callback(auth, Map.of("code", "one-time-code")));
+        returnFromGoogle(browser, callback(auth, Map.of("code", "one-time-code")));
         assertThat(GOOGLE.count("/oauth/token")).isEqualTo(1);
 
         GOOGLE.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-refresh-granted.json"));
@@ -138,17 +145,17 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         int count = GOOGLE.count("/oauth/token");
 
         var denied = start();
-        get(browser, callback(denied, Map.of("error", "access_denied", "error_description", "do-not-echo")));
+        returnFromGoogle(browser, callback(denied, Map.of("error", "access_denied", "error_description", "do-not-echo")));
         assertThat(get(browser, "/setup").body()).contains("denied").doesNotContain("do-not-echo");
         var cancelled = start();
         post(browser, "/setup/sources/youtube/cancel", Map.of());
-        get(browser, callback(cancelled, Map.of("code", "cancelled-code")));
+        returnFromGoogle(browser, callback(cancelled, Map.of("code", "cancelled-code")));
         assertThat(GOOGLE.count("/oauth/token")).isEqualTo(count);
 
         // Reconnecting the same account retains rail choices; choosing another clears them and outer snapshots.
         setup.update(current -> current.withPlaylists(Map.of("PLold", "Keep my playlist")).withWatchLater(true));
         GOOGLE.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
-        get(browser, callback(start(), Map.of("code", "same-account-code")));
+        returnFromGoogle(browser, callback(start(), Map.of("code", "same-account-code")));
         assertThat(setup.settings().playlists()).containsEntry("PLold", "Keep my playlist");
         assertThat(setup.settings().watchLater()).isTrue();
         // The rails the restored choices add are listed by the sign-in itself, without a dashboard read.
@@ -158,7 +165,7 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
         GOOGLE.respond("GET", "/youtube/v3/channels", FakeGoogleServer.Canned.json(200,
                 FakeGoogleServer.fixture("channels-mine.json").replace("UC4fixtureHomeControl00a", "another-channel")
                         .replace("Andre at Home", "Another account")));
-        get(browser, callback(start(), Map.of("code", "different-account-code")));
+        returnFromGoogle(browser, callback(start(), Map.of("code", "different-account-code")));
         assertThat(setup.settings().channelTitle()).isEqualTo("Another account");
         assertThat(setup.settings().playlists()).isEmpty();
         assertThat(setup.settings().watchLater()).isFalse();
@@ -169,7 +176,7 @@ class YouTubeBrowserOAuthTest extends FullAppTest {
 
         var pending = start();
         post(browser, "/setup/sources/youtube/disconnect", Map.of());
-        get(browser, callback(pending, Map.of("code", "disconnected-code")));
+        returnFromGoogle(browser, callback(pending, Map.of("code", "disconnected-code")));
         assertThat(secrets.secret(YouTubeSettings.REFRESH_TOKEN)).isEmpty();
         assertThat(GOOGLE.count("/oauth/token")).isEqualTo(count);
         assertThat(GOOGLE.count("/oauth/revoke")).isEqualTo(1);

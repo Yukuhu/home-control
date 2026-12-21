@@ -2,6 +2,7 @@ package dev.andre.homecontrol.security;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -26,10 +27,38 @@ class CrossOriginGuardTest {
         return request;
     }
 
-    @Test
-    void safeMethodsAlwaysPass() {
-        assertThat(guard.allows(request("GET", "Origin", "http://evil.example"))).isTrue();
-        assertThat(guard.allows(request("HEAD", "Sec-Fetch-Site", "cross-site"))).isTrue();
+    /** Curl, the container's health check, a TV or a speaker, and a browser on a plain HTTP address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "OPTIONS"})
+    void aReadWithoutFetchMetadataPasses(String method) {
+        assertThat(guard.allows(request(method))).isTrue();
+        assertThat(guard.allows(request(method, "Origin", "http://evil.example"))).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"no-cors,script", "no-cors,image", "no-cors,style", "no-cors,empty", "cors,empty", "cors,font",
+            "navigate,iframe", "navigate,frame", "navigate,object", "navigate,embed"})
+    void anotherSitesPageMayNotLoadOrFrameAnything(String mode, String destination) {
+        for (String method : List.of("GET", "HEAD")) {
+            assertThat(guard.allows(request(method, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", mode,
+                    "Sec-Fetch-Dest", destination))).isFalse();
+            assertThat(guard.allows(request(method, "Sec-Fetch-Site", "same-origin", "Sec-Fetch-Mode", mode,
+                    "Sec-Fetch-Dest", destination))).isTrue();
+        }
+        assertThat(guard.allows(request("GET", "Sec-Fetch-Site", "cross-site"))).isFalse();
+    }
+
+    /**
+     * A link or bookmark on another site and the way back from Google's sign-in. Chromium calls the destination empty
+     * once the page's service worker has passed the navigation on; no page's script can send the mode navigate.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"document", "empty"})
+    void anotherSitesLinkMayOpenAPage(String destination) {
+        assertThat(guard.allows(request("GET", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "navigate",
+                "Sec-Fetch-Dest", destination))).isTrue();
+        assertThat(guard.allows(request("POST", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "navigate",
+                "Sec-Fetch-Dest", destination))).isFalse();
     }
 
     @Test
@@ -57,6 +86,7 @@ class CrossOriginGuardTest {
     void trustedOriginsPassEvenWhenAProxyRewroteHost() {
         assertThat(guard.allows(request("POST", "Origin", "https://home.example.org"))).isTrue();
         assertThat(guard.allows(request("POST", "Origin", "https://home.example.org", "Sec-Fetch-Site", "cross-site"))).isTrue();
+        assertThat(guard.allows(request("GET", "Origin", "https://home.example.org", "Sec-Fetch-Site", "cross-site"))).isTrue();
         assertThat(guard.allows(request("DELETE", "Origin", "https://other.example.org"))).isFalse();
     }
 
