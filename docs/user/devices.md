@@ -79,10 +79,14 @@ dashboard like a bookmark; offline support and the installed app's own icon need
 typically through a reverse proxy. With it, the app shows its offline page while the server
 cannot be reached, also while the proxy answers that the server is down.
 
-An open dashboard follows the devices and rails live. When the server restarts, the page
-reconnects by itself, waiting up to 30 seconds between tries, and stays logged in. If its login
-ended meanwhile (a new password set in another browser), it goes to the login page and back to
-the same page afterwards.
+An open dashboard follows the devices and rails live. A rail that refreshes in the background
+stays where you scrolled it, and the item you had focused stays focused, also after you close its
+play sheet. A rail whose items did not change is not redrawn at all. If you press **Retry** on a
+rail that could not load and it fails again, a message says why.
+
+When the server restarts, the page reconnects by itself, waiting up to 30 seconds between tries,
+and stays logged in. If its login ended meanwhile (a new password set in another browser), it goes
+to the login page and back to the same page afterwards.
 
 The **Setup** page groups devices, content connections, dashboard preferences, and app
 installation with section navigation. Forms stack on smaller screens and have visible labels.

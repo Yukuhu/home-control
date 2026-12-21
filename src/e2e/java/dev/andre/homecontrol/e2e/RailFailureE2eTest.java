@@ -2,6 +2,7 @@ package dev.andre.homecontrol.e2e;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.BoundingBox;
@@ -17,9 +18,10 @@ import static org.awaitility.Awaitility.await;
  * state (versions, failure counts) from one test to the next rather than each test's own setup —
  * a fresh Spring context per method was tried and rejected: it reliably works in isolation but
  * this sandbox measured it flaky (10s, then even 15s and 30s Awaitility timeouts) once several
- * e2e classes' context churn piles up in one JVM. Each test below now drives its own independent
- * flaky rail id ({@link FakeContentSource#FLAKY_RAIL_IDS}) instead, so no two tests' break/heal
- * cycles or RailCache backoff state can ever interfere, with no context-recreation cost at all.
+ * e2e classes' context churn piles up in one JVM. Each test below that heals a rail now drives its own
+ * independent flaky rail id ({@link FakeContentSource#FLAKY_RAIL_IDS}) instead, and "flaky" itself only
+ * ever fails, so no two tests' break/heal cycles or RailCache backoff state can ever interfere, with no
+ * context-recreation cost at all.
  */
 class RailFailureE2eTest extends E2eApplicationTest {
 
@@ -85,6 +87,86 @@ class RailFailureE2eTest extends E2eApplicationTest {
             assertThat(flaky.locator(".tile")).hasCount(1);
             assertThat(flaky.locator(".tile[data-item='clip-2']")).isVisible();
         }
+    }
+
+    /**
+     * The rail looks the same after a Retry that failed for the same reason again, so a message answers whoever pressed
+     * it. A refresh nobody asked for fails without one.
+     */
+    @BrowserTest
+    void aRetryThatFailsAgainSaysSo(String browser) {
+        refreshAndAwaitFlakyStatus("flaky", RailStatus.FAILED);
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.clock().install();
+            page.navigate("/");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator retry = page.locator(".rail[data-rail='e2e/flaky'] .retry");
+            Locator toast = page.locator("#toast");
+            failInTheBackgroundWithoutAMessage(page);
+
+            retry.focus();
+            page.keyboard().press("Enter");
+
+            assertThat(toast).isVisible();
+            assertThat(toast.locator(".toast-text")).hasText("Couldn't load Flaky rail: E2E source is down");
+            assertThat(retry).isFocused();
+            page.clock().fastForward(5_000);
+            failInTheBackgroundWithoutAMessage(page);
+        }
+    }
+
+    /** This rail does change, but it still says only "Couldn't refresh" next to the items it kept. */
+    @BrowserTest
+    void aRetryThatFailsForAnotherReasonSaysWhichOne(String browser) {
+        fakeContent.heal("flaky-6");
+        refreshAndAwaitFlakyStatus("flaky-6", RailStatus.READY);
+        fakeContent.breakFlaky("flaky-6");
+        refreshAndAwaitFlakyStatus("flaky-6", RailStatus.FAILED);
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator rail = page.locator(".rail[data-rail='e2e/flaky-6']");
+            assertThat(rail.locator(".rail-stale")).hasText("Couldn't refresh");
+            fakeContent.failBecause("E2E login expired");
+
+            rail.locator(".retry").click();
+
+            assertThat(page.locator("#toast .toast-text")).hasText("Couldn't load Flaky rail: E2E login expired");
+            assertThat(rail.locator(".tile")).hasCount(1);
+        }
+    }
+
+    @BrowserTest
+    void aRetryThatNeverReachedTheServerIsNotAnsweredByALaterRefresh(String browser) {
+        refreshAndAwaitFlakyStatus("flaky", RailStatus.FAILED);
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.clock().install();
+            page.navigate("/");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator toast = page.locator("#toast");
+            page.route("**/rails/e2e/flaky/refresh", Route::abort);
+
+            page.locator(".rail[data-rail='e2e/flaky'] .retry").click();
+
+            assertThat(toast.locator(".toast-text")).hasText("Cannot reach the server");
+            page.clock().fastForward(5_000);
+            failInTheBackgroundWithoutAMessage(page);
+        }
+    }
+
+    /** Refreshes the flaky rail as its schedule does, and waits until the page has heard that it failed again. */
+    private void failInTheBackgroundWithoutAMessage(Page page) {
+        refreshAndAwaitFlakyStatus("flaky", RailStatus.FAILED);
+        assertThat(page.locator(".rail[data-rail='e2e/flaky']")).hasAttribute("data-version",
+                String.valueOf(rails.snapshot("e2e", "flaky").map(RailSnapshot::version).orElseThrow()));
+        // Asked once: a message would be there by now, and an assertion that waits would see it go away again.
+        org.assertj.core.api.Assertions.assertThat(page.locator("#toast").isVisible()).isFalse();
     }
 
     @BrowserTest

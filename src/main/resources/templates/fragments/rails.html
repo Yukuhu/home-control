@@ -15,7 +15,7 @@
 <section th:fragment="rail" class="rail"
          th:id="${rail.domId()}"
          th:classappend="${rail.refreshing()} ? 'refreshing'"
-         th:attr="data-rail=${rail.key()},data-version=${rail.version()},data-status=${rail.status()},aria-busy=${rail.status() == 'LOADING'}"
+         th:attr="data-rail=${rail.key()},data-version=${rail.version()},data-content-version=${rail.contentVersion()},data-status=${rail.status()},aria-busy=${rail.status() == 'LOADING'}"
          th:with="failed=${rail.status() == 'FAILED'}, hasItems=${!#lists.isEmpty(rail.items())}"
          th:hidden="${rail.status() == 'READY' and !hasItems}">
     <!-- A rail with nothing in it is hidden rather than left out: rails.js finds a rail by its

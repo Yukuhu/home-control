@@ -259,7 +259,7 @@ class WorkflowE2eTest extends E2eApplicationTest {
             assertThat(tile).isVisible();
             List<String> flakyIds = page.locator(".rail[data-rail^='e2e/flaky']").all().stream()
                     .map(rail -> rail.getAttribute("data-rail")).toList();
-            org.assertj.core.api.Assertions.assertThat(flakyIds).hasSize(5).doesNotHaveDuplicates();
+            org.assertj.core.api.Assertions.assertThat(flakyIds).hasSameSizeAs(FakeContentSource.FLAKY_RAIL_IDS).doesNotHaveDuplicates();
             for (int width : new int[]{320, 390, 1440}) {
                 page.setViewportSize(width, width == 1440 ? 1000 : 844);
                 assertFits(page, width);

@@ -10,6 +10,7 @@ let target = null;    // device id
 let previewSeq = 0;
 let pinOffer = null;
 let sheetKind = null; // the open item's ContentKind, e.g. "LIVE_EVENT"
+let opener = null;    // the tile that opened the sheet, and the rail it was in: { tile, rail }
 
 function showPin(offer) {
     const form = document.getElementById("sheet-pin");
@@ -207,9 +208,24 @@ function playbackFailed() {
     toast("Cannot play this");
 }
 
+// Closing the sheet gives focus back to the tile that opened it. A rail that changed while the sheet was open has
+// replaced that tile, so the browser had nothing to give focus to: the same item's new tile, in the same rail, gets it.
+// Focus may still sit in the closed sheet then, until the browser moves it to the page at its next rendering. Like the
+// browser's own return of the focus, this scrolls nothing.
+function focusOpener() {
+    if (!opener || opener.tile.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !sheet().contains(active)) return;
+    const { source, item } = opener.tile.dataset;
+    const scope = opener.rail ? document.querySelector(`.rail[data-rail="${CSS.escape(opener.rail)}"]`) : document;
+    scope?.querySelector(`button.tile[data-source="${CSS.escape(source)}"][data-item="${CSS.escape(item)}"]`)
+        ?.focus({ preventScroll: true });
+}
+
 export function openPlaySheet(tile) {
     const d = tile.dataset;
     current = { source: d.source, item: d.item, title: d.title };
+    opener = { tile, rail: tile.closest(".rail")?.dataset.rail };
     sheetKind = d.kind || null;
     document.getElementById("sheet-title").textContent = d.title || "";
     document.getElementById("sheet-subtitle").textContent = d.subtitle || "";
@@ -239,5 +255,8 @@ export function initPlaySheet() {
     });
     document.getElementById("sheet-play").addEventListener("click", () => attempt(target, []).catch(playbackFailed));
     document.getElementById("sheet-pin")?.addEventListener("submit", submitPin);
-    sheet().addEventListener("close", () => { previewSeq++; });
+    sheet().addEventListener("close", () => {
+        previewSeq++;
+        focusOpener();
+    });
 }

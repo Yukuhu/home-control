@@ -290,7 +290,7 @@ the system property `org.gradle.test.worker`, which Gradle sets in every test JV
 
 `./gradlew build` (or `scripts/gradle.sh build` without a local JDK) never resolves Playwright or
 needs a browser installed — the Playwright-driven dashboard
-tests (play sheet, device switching, rail failure, login gating, touchpad) live in their own
+tests (play sheet, device switching, rail failure and refresh, login gating, touchpad) live in their own
 `e2e` source set and Gradle task, outside `check`/`build`.
 
 To run them:
