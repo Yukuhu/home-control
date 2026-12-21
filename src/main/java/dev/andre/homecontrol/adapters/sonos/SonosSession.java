@@ -12,6 +12,7 @@ import dev.andre.homecontrol.adapters.support.RendererCommands;
 import dev.andre.homecontrol.adapters.support.RendererFaultException;
 import dev.andre.homecontrol.adapters.support.RendererStatePoller;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.adapters.upnp.protocol.ServiceEndpoint;
 import dev.andre.homecontrol.adapters.upnp.protocol.SoapClient;
 import dev.andre.homecontrol.adapters.upnp.protocol.SoapFault;
@@ -58,6 +59,8 @@ public class SonosSession implements DeviceHandle, GroupListing {
     private static final int NOT_COORDINATOR = 800;
 
     private final Device device;
+    /** Why the player cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final SonosSettings settings;
     private final SonosTimings timings;
     private final SoapClient soap;
@@ -88,6 +91,7 @@ public class SonosSession implements DeviceHandle, GroupListing {
     SonosSession(Device device, SonosTimings timings, HttpClient http,
                  Consumer<DeviceState> onChange, Runnable onClosed, Clock clock) {
         this.device = device;
+        this.unreachable = new UnreachableLog(log, device);
         this.settings = SonosSettings.of(device);
         this.timings = timings;
         this.soap = new SoapClient(http, timings.commandTimeout());
@@ -295,6 +299,7 @@ public class SonosSession implements DeviceHandle, GroupListing {
                 throw new IOException(device.id() + " refused to report its state: " + fault.getMessage());
             }
             live = true;
+            unreachable.connected();
         }
 
         /** A speaker that will not say what it plays is still worth driving; it gets the default formats. */
@@ -330,7 +335,7 @@ public class SonosSession implements DeviceHandle, GroupListing {
         @Override
         public void disconnected(Exception cause) {
             live = false;
-            log.debug("Sonos player {} unreachable: {}", device.id(), cause.getMessage());
+            unreachable.failed(cause);
             renderer.lost();
         }
     }

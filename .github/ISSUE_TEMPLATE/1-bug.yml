@@ -94,7 +94,9 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The relevant part of `docker compose logs`, with secrets removed. No need for code fences.
+      description: >-
+        The relevant part of `docker compose logs`, with secrets removed. No need for code fences. Logs and log levels
+        in docs/user/configuration.md says how to see more and what is safe to paste.
       render: text
 
   - type: textarea

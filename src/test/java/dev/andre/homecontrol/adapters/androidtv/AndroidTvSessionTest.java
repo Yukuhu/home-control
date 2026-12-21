@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.androidtv;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.androidtv.protocol.remote.RemoteDirection;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.Device;
@@ -18,6 +19,7 @@ import dev.andre.homecontrol.adapters.androidtv.protocol.RemoteListener;
 import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -347,6 +349,21 @@ class AndroidTvSessionTest {
 
         await().until(() -> fakeDevice.connections() >= 2
                 && session.state().status() == DeviceStatus.CONNECTED);
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aTvThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() throws Exception {
+        try (var lines = new UnreachableLines(AndroidTvSession.class, "shield-1")) {
+            session.start();
+            await().until(() -> session.state().status() == DeviceStatus.CONNECTED);
+
+            fakeDevice.close();
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString()
+                    .startsWith("Cannot reach Test Shield (shield-1) since it was connected: ");
+        }
     }
 
     @Test

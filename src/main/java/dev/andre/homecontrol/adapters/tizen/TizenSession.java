@@ -8,6 +8,7 @@ import dev.andre.homecontrol.adapters.support.LearnedMac;
 import dev.andre.homecontrol.adapters.support.PlayPauseToggle;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.adapters.support.WakeOnLanPower;
 import dev.andre.homecontrol.adapters.tizen.protocol.DialClient;
 import dev.andre.homecontrol.adapters.tizen.protocol.TizenDeviceInfo;
@@ -28,6 +29,7 @@ import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 import java.io.IOException;
 import java.net.URI;
@@ -58,6 +60,8 @@ public class TizenSession implements DeviceHandle {
     private static final Logger log = LoggerFactory.getLogger(TizenSession.class);
 
     private final Device device;
+    /** Why the device cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final TizenProperties properties;
     private final TizenTimings timings;
     private final HttpClient http;
@@ -102,6 +106,7 @@ public class TizenSession implements DeviceHandle {
         this.power = new WakeOnLanPower(device.name(), this::current, TizenSettings.ADAPTER_ID, wakeOnLan);
         this.learnedMac = new LearnedMac(this::current, TizenSettings.ADAPTER_ID, learned);
         this.handshakeBackoff = new Backoff(timings.pollInterval().multipliedBy(2), timings.handshakeBackoffCap());
+        this.unreachable = new UnreachableLog(log, device);
     }
 
     void start() {
@@ -264,16 +269,19 @@ public class TizenSession implements DeviceHandle {
                 }
                 opened.token().filter(token -> !token.equals(settings.token())).ifPresent(this::storeToken);
                 opened.requestInstalledApps();
+                unreachable.connected();
                 return true;
             }
             opened.close();
             if (answer == TizenRemoteConnection.Authorization.NO_ANSWER) {
                 // A slow-booting TV, or a forgotten token putting the Allow prompt on screen: never unpair
                 // for silence. Keep the token and back off so a real prompt does not reappear every poll.
+                // Said once: a TV that leaves its prompt unanswered is asked again until somebody answers it.
+                Level level = handshakeWaiting ? Level.DEBUG : Level.INFO;
                 Duration delay = handshakeBackoff.next();
                 handshakeWaiting = true;
                 connectNotBefore = System.nanoTime() + delay.toNanos();
-                log.info("{} did not answer the connection within {} ms; retrying in {} ms",
+                log.atLevel(level).log("{} did not answer the connection within {} ms; retrying in {} ms",
                         device.name(), timings.requestTimeout().toMillis(), delay.toMillis());
                 publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED).withCurrentApp(null));
                 return false;
@@ -288,7 +296,7 @@ public class TizenSession implements DeviceHandle {
             } else if (opened != null) {
                 opened.close();
             }
-            log.debug("{} is not reachable: {}", device.name(), e.getMessage());
+            unreachable.failed(e);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED).withPower(false).withCurrentApp(null));
             return false;
         }

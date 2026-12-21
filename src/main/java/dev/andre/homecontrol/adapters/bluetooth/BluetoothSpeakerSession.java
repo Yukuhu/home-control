@@ -12,6 +12,7 @@ import dev.andre.homecontrol.adapters.bluetooth.player.PlayerStatus;
 import dev.andre.homecontrol.adapters.net.DeviceText;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.ActionFailedException;
 import dev.andre.homecontrol.core.Device;
@@ -40,6 +41,8 @@ public class BluetoothSpeakerSession implements DeviceHandle {
             + "or build the image with WITH_MPV=true (see docs/user/bluetooth-speakers.md).";
 
     private final Device device;
+    /** Why BlueZ cannot be asked about the speaker, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final BluetoothSettings settings;
     private final BluetoothProperties properties;
     private final BluetoothTimings timings;
@@ -76,6 +79,7 @@ public class BluetoothSpeakerSession implements DeviceHandle {
                             MpvPlayer player, AudioDeviceResolver audioDevices, Consumer<DeviceState> onChange,
                             SessionLoop loop, Runnable onClosed) {
         this.device = device;
+        this.unreachable = new UnreachableLog(log, device);
         this.settings = BluetoothSettings.of(device);
         this.properties = properties;
         this.timings = timings;
@@ -275,16 +279,16 @@ public class BluetoothSpeakerSession implements DeviceHandle {
             if (info.isEmpty() || !info.get().paired()) {
                 return DeviceStatus.UNPAIRED;
             }
-            if (info.get().connected()) {
-                return DeviceStatus.CONNECTED;
-            }
-            if (properties.autoConnect() && firstLook) {
+            if (!info.get().connected()) {
+                if (!properties.autoConnect() || !firstLook) {
+                    return DeviceStatus.DISCONNECTED;
+                }
                 bluez.connect(settings.adapter(), settings.address());
-                return DeviceStatus.CONNECTED;
             }
-            return DeviceStatus.DISCONNECTED;
+            unreachable.connected();
+            return DeviceStatus.CONNECTED;
         } catch (BluezException e) {
-            log.debug("{}: {}", device.name(), e.getMessage());
+            unreachable.failed(e);
             return DeviceStatus.DISCONNECTED;
         }
     }

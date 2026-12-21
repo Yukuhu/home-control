@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.sonos;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.upnp.protocol.SoapClient;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.ActionFailedException;
@@ -13,6 +14,7 @@ import dev.andre.homecontrol.core.SpeakerGroup;
 import dev.andre.homecontrol.core.SpeakerTopology;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -336,6 +338,21 @@ class SonosSessionTest {
         var pause = new Action.Pause();
         assertThatThrownBy(() -> session.execute(pause)).isInstanceOf(DeviceOfflineException.class);
         assertThat(session.speakerTopology()).isEmpty();
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aPlayerThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() {
+        String id = "sonos-" + living.uuid();
+        try (var lines = new UnreachableLines(SonosSession.class, id)) {
+            connected(living);
+
+            living.hangUp(true);
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString()
+                    .contains(" (" + id + ") since it was connected: ");
+        }
     }
 
     @Test

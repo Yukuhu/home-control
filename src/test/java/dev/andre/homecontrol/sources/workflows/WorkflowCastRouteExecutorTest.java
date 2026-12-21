@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.sources.workflows;
 
+import dev.andre.homecontrol.adapters.net.DeviceRefusedException;
 import dev.andre.homecontrol.content.RailPreferences;
 import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceQueries;
@@ -261,6 +262,18 @@ class WorkflowCastRouteExecutorTest {
         });
         assertThatThrownBy(() -> executor.execute(route, tv)).isInstanceOf(UnsupportedActionException.class);
         verify(commands, never()).execute(any(), any());
+    }
+
+    /** The log line says what kind of failure it was, although the receiver's own words may hold the media URL. */
+    @Test void aReceiverFailureIsLoggedByItsKindsNotByTheReceiversWords() {
+        doThrow(new ActionFailedException("TV refused to load the media: https://media.example/?token=CANARY-6d2e",
+                new DeviceRefusedException("https://media.example/?token=CANARY-6d2e")))
+                .when(commands).execute(any(), any());
+
+        var failure = catchThrowable(() -> executor.execute(route, tv));
+
+        assertThat(FailureText.of(failure)).isEqualTo("ActionFailedException (DeviceRefusedException):"
+                + " Workflow: Cast receiver could not start playback");
     }
 
     @Test void receiverFailuresAreRedactedAndOfflineUnsupportedTypesArePreserved() {

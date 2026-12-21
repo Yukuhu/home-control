@@ -4,6 +4,7 @@ import dev.andre.homecontrol.core.ActionFailedException;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceQueries;
+import dev.andre.homecontrol.core.FailureText;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.playback.ContentItem;
@@ -14,6 +15,11 @@ import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.core.playback.Route;
 import dev.andre.homecontrol.core.playback.ServiceLinks;
 import dev.andre.homecontrol.core.playback.SourceRef;
+import dev.andre.homecontrol.core.playback.UnroutableException;
+import dev.andre.homecontrol.storage.StorageException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,6 +28,8 @@ import java.util.Set;
 /** {@link DevicePlayback} through the {@link PlaybackService}, for a device that plays on itself (ADR 0010). */
 @Service
 public class PlaybackServiceDevicePlayback implements DevicePlayback {
+
+    private static final Logger log = LoggerFactory.getLogger(PlaybackServiceDevicePlayback.class);
 
     private final PlaybackService playback;
     private final PlaybackPlanner planner;
@@ -72,7 +80,26 @@ public class PlaybackServiceDevicePlayback implements DevicePlayback {
                 case PlayAttempt.Failed attempt -> failed(attempt.cause());
             };
         } catch (RuntimeException e) {
+            // An attempt logs its own outcome; this one ended without, such as a resolver that failed.
+            logEnded(item, deviceId, e);
             return failed(e);
+        }
+    }
+
+    /**
+     * Like a play from the browser: a failure written for the user at INFO, a file at WARN. Anything else is a fault of
+     * this server, whose message may quote a key: at WARN too, by its kind and where it was thrown.
+     */
+    private static void logEnded(ContentItem item, String deviceId, RuntimeException failure) {
+        Level level = switch (failure) {
+            case DeviceNotFoundException _, DeviceOfflineException _, UnsupportedActionException _,
+                 ActionFailedException _, UnroutableException _, ContentSourceException _ -> Level.INFO;
+            default -> Level.WARN;
+        };
+        if (log.isEnabledForLevel(level)) {
+            String text = level == Level.INFO || failure instanceof StorageException
+                    ? FailureText.of(failure) : FailureText.fault(failure);
+            log.atLevel(level).log("Play of an item from {} on {} failed: {}", item.sourceId(), deviceId, text);
         }
     }
 

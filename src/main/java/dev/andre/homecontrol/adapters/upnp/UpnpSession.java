@@ -8,6 +8,7 @@ import dev.andre.homecontrol.adapters.upnp.protocol.ProtocolInfo;
 import dev.andre.homecontrol.adapters.support.RendererCommands;
 import dev.andre.homecontrol.adapters.support.RendererStatePoller;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.adapters.upnp.protocol.RendererResolver;
 import dev.andre.homecontrol.adapters.upnp.protocol.ServiceEndpoint;
 import dev.andre.homecontrol.adapters.upnp.protocol.SoapClient;
@@ -39,6 +40,8 @@ public class UpnpSession implements DeviceHandle {
     }
 
     private final Device device;
+    /** Why the renderer cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final UpnpSettings settings;
     private final RendererResolver resolver;
     private final RendererCommands commands;
@@ -62,6 +65,7 @@ public class UpnpSession implements DeviceHandle {
     UpnpSession(Device device, UpnpTimings timings, HttpClient http,
                Function<String, Optional<URI>> locator, Consumer<DeviceState> onChange, Runnable onClosed) {
         this.device = device;
+        this.unreachable = new UnreachableLog(log, device);
         this.settings = UpnpSettings.of(device);
         this.resolver = new RendererResolver(http, timings.commandTimeout());
         this.commands = new RendererCommands(new SoapClient(http, timings.commandTimeout()), device.name());
@@ -183,6 +187,7 @@ public class UpnpSession implements DeviceHandle {
                 endpoints = null;
                 throw e;
             }
+            unreachable.connected();
         }
 
         @Override
@@ -205,7 +210,7 @@ public class UpnpSession implements DeviceHandle {
         @Override
         public void disconnected(Exception cause) {
             endpoints = null;
-            log.debug("Media renderer {} unreachable: {}", device.id(), cause.getMessage());
+            unreachable.failed(cause);
             renderer.lost();
         }
     }

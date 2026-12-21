@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.mac;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.mac.protocol.FakeMacServer;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.Device;
@@ -17,6 +18,7 @@ import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import dev.andre.homecontrol.testsupport.Fixtures;
 import dev.andre.homecontrol.testsupport.InMemoryDeviceSecrets;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -417,6 +419,21 @@ class MacSessionTest {
         assertThat(disconnected.powerOn()).isFalse();
         connected();
         assertThat(mac.connections()).isGreaterThan(initialConnections);
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aMacThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() {
+        try (var lines = new UnreachableLines(MacSession.class, "mac")) {
+            startedWithLivenessCheck();
+            connected();
+
+            mac.close();
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString()
+                    .startsWith("Cannot reach Living Room Mac (mac) since it was connected: ");
+        }
     }
 
     @Test

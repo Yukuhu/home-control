@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.DeviceCommands;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceQueries;
+import dev.andre.homecontrol.core.FailureText;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.ContentKind;
@@ -19,6 +20,8 @@ import dev.andre.homecontrol.core.playback.PlaybackPlanner;
 import dev.andre.homecontrol.core.playback.Route;
 import dev.andre.homecontrol.core.playback.RouteExecutor;
 import dev.andre.homecontrol.core.playback.UnroutableException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -31,9 +34,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Resolve, plan, execute, report. Commands are ephemeral: a failure here is final. */
+/**
+ * Resolve, plan, execute, report. Commands are ephemeral: a failure here is final. An attempt that failed or found no
+ * route leaves one line in the log; a play that throws leaves its line through the web layer's error handling.
+ */
 @Service
 public class PlaybackService {
+
+    private static final Logger log = LoggerFactory.getLogger(PlaybackService.class);
 
     private final DeviceQueries devices;
     private final DeviceCommands commands;
@@ -92,7 +100,12 @@ public class PlaybackService {
         Device device = preview.device();
         List<Route> routes = preview.routes().stream().filter(route -> !skip.contains(route.key())).toList();
         if (routes.isEmpty()) {
-            return new PlayAttempt.Unroutable(device, skip.isEmpty() ? preview.reason() : "no other way to play this");
+            String reason = skip.isEmpty() ? preview.reason() : "no other way to play this";
+            if (log.isInfoEnabled()) {
+                log.info("Play of an item from {} on {} found no route: {}", item.sourceId(), device.id(),
+                        FailureText.oneLine(reason));
+            }
+            return new PlayAttempt.Unroutable(device, reason);
         }
         Route route = routes.getFirst();
         List<Route> remaining = routes.subList(1, routes.size());
@@ -100,6 +113,11 @@ public class PlaybackService {
             execute(route, device);
             return new PlayAttempt.Played(device, route, remaining);
         } catch (DeviceOfflineException | UnsupportedActionException | ActionFailedException e) {
+            // The route's key, never the route: its URL or LOAD can carry a key.
+            if (log.isInfoEnabled()) {
+                log.info("Play of an item from {} on {} through {} failed: {}", item.sourceId(), device.id(),
+                        route.key(), FailureText.of(e));
+            }
             return new PlayAttempt.Failed(device, route, remaining, e);
         }
     }

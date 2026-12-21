@@ -30,7 +30,11 @@ import dev.andre.homecontrol.sources.youtube.YouTubeLoungeRef;
 import dev.andre.homecontrol.sources.youtube.YouTubeLoungeRoute;
 import dev.andre.homecontrol.testsupport.Planners;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -393,6 +397,71 @@ class PlaybackServiceTest {
         willThrow(new IllegalStateException("boom")).given(commands).execute(eq("shield"), any(Action.OpenAppLink.class));
 
         assertThatThrownBy(() -> service.attempt(item, "shield", Set.of())).isInstanceOf(IllegalStateException.class);
+    }
+
+    /**
+     * The household's bug report quotes this line: which device, which route, what went wrong and why. The stream URL
+     * the route played carries a key, which the line never repeats.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFailedAttemptLogsOneLineNamingTheDeviceTheRouteAndTheCause(CapturedOutput output) {
+        Device speaker = new Device("upnp-10-0-0-30", "Kitchen Speaker", DeviceKind.UPNP, "10.0.0.30",
+                Map.of("upnp", Map.of()), Instant.now());
+        given(devices.device("upnp-10-0-0-30")).willReturn(Optional.of(speaker));
+        given(devices.capabilities("upnp-10-0-0-30")).willReturn(EnumSet.of(Capability.MEDIA_RENDERER));
+        PlaybackService service = new PlaybackService(devices, commands,
+                new PlaybackPlanner(List.of(RouteStrategies.renderer())));
+        ContentItem item = new ContentItem("song-1", "jellyfin", ContentKind.TRACK, "Song", null, null,
+                List.of(new PlayableRef.StreamUrl(
+                        URI.create("http://nas.local/Audio/1/stream.flac?api_key=CANARY-4f1d"), "audio/flac")));
+        willThrow(new ActionFailedException("Kitchen Speaker refused to play a stream: 714 Illegal MIME-type",
+                new IOException("SOAP fault")))
+                .given(commands).execute(eq("upnp-10-0-0-30"), any(Action.PlayMedia.class));
+
+        assertThat(service.attempt(item, "upnp-10-0-0-30", Set.of())).isInstanceOf(PlayAttempt.Failed.class);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("PlaybackService")))
+                .singleElement().asString()
+                .contains(" INFO ")
+                .contains("Play of an item from jellyfin on upnp-10-0-0-30 through render failed: ActionFailedException"
+                        + " (IOException): Kitchen Speaker refused to play a stream: 714 Illegal MIME-type");
+        assertThat(output.getAll()).doesNotContain("CANARY");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anUnroutableAttemptLogsWhyNothingRoutes(CapturedOutput output) {
+        given(devices.device("shield")).willReturn(Optional.of(shield));
+        given(devices.capabilities("shield")).willReturn(EnumSet.noneOf(Capability.class));
+        PlaybackService service = new PlaybackService(devices, commands,
+                new PlaybackPlanner(List.of(RouteStrategies.appLink())));
+        ContentItem item = new ContentItem("x", "pinned", ContentKind.VIDEO, "Title", null, null,
+                List.of(new PlayableRef.AppLink(URI.create("https://www.youtube.com/watch?v=abc"), "youtube")));
+
+        assertThat(service.attempt(item, "shield", Set.of())).isInstanceOf(PlayAttempt.Unroutable.class);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("PlaybackService")))
+                .singleElement().asString()
+                .contains(" INFO ")
+                .contains("Play of an item from pinned on shield found no route: ")
+                .contains("cannot open app links");
+    }
+
+    /** A play that worked is the steady state: it leaves no line. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aPlayedAttemptIsNotLogged(CapturedOutput output) {
+        given(devices.device("shield")).willReturn(Optional.of(shield));
+        given(devices.capabilities("shield")).willReturn(EnumSet.of(Capability.APP_LINK));
+        PlaybackService service = new PlaybackService(devices, commands,
+                new PlaybackPlanner(List.of(RouteStrategies.appLink())));
+        ContentItem item = new ContentItem("x", "pinned", ContentKind.VIDEO, "Title", null, null,
+                List.of(new PlayableRef.AppLink(URI.create("https://www.youtube.com/watch?v=abc"), "youtube")));
+
+        assertThat(service.attempt(item, "shield", Set.of())).isInstanceOf(PlayAttempt.Played.class);
+
+        assertThat(output.getOut()).doesNotContain("PlaybackService");
     }
 
     @Test

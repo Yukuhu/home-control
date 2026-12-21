@@ -16,7 +16,11 @@ import dev.andre.homecontrol.core.ForegroundAppReporting;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import java.net.ConnectException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -193,6 +197,22 @@ class DeepLinkTestServiceTest {
 
         doThrow(new ActionFailedException("LG TV could not open the link")).when(commands).execute(eq("lg"), any());
         assertThat(service.run("lg").message()).contains("could not open the link");
+    }
+
+    /** The page says why the link was not opened; the log says so too, for the bug report. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aLinkThatWasNotOpenedIsLoggedOnce(CapturedOutput output) {
+        doThrow(new DeviceOfflineException("LG TV could not be reached to open the link",
+                new ConnectException("Connection refused"))).when(commands).execute(eq("lg"), any());
+
+        assertThat(service.run("lg").outcome()).isEqualTo(DeepLinkTestResult.Outcome.FAILED);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("DeepLinkTestService")))
+                .singleElement().asString()
+                .contains(" INFO ")
+                .contains("The deep-link test on lg failed: DeviceOfflineException (ConnectException): "
+                        + "LG TV could not be reached to open the link");
     }
 
     @Test

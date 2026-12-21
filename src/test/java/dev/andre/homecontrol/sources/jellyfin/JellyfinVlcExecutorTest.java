@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.SocketException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -117,6 +118,19 @@ class JellyfinVlcExecutorTest {
                 .hasMessageNotContaining("ApiKey")
                 .cause().isSameAs(lost);
         verify(commands, times(1)).execute(anyString(), isA(Action.OpenAppLink.class));
+    }
+
+    /** The log line says what kind of failure it was, although the adapter's own words may hold the stream's URL. */
+    @Test
+    void aFailedLinkWriteIsLoggedByItsKindsNotByTheAdaptersWords() {
+        doThrow(new DeviceOfflineException("Shield could not be reached to open vlc://https://nas/?ApiKey=CANARY-5b1f",
+                new SocketException("vlc://https://nas/?ApiKey=CANARY-5b1f")))
+                .when(commands).execute(anyString(), isA(Action.OpenAppLink.class));
+
+        Throwable failure = catchThrowable(() -> executor.execute(new JellyfinRoute.Vlc(ID), shield));
+
+        assertThat(FailureText.of(failure)).isEqualTo("DeviceOfflineException (SocketException):"
+                + " The remote connection to Shield was lost while starting VLC");
     }
 
     @Test

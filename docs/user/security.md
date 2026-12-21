@@ -44,7 +44,8 @@ A stream URL that Home Control hands a device can carry your Jellyfin key. When 
 TV or the Bluetooth player quotes a URL in an error, Home Control removes the URL's query, whatever its scheme, and
 any user name and password, and hides any `api_key`, `ApiKey` or `token` value left in the text, percent-encoded or
 not, before the error reaches its log or your browser. Its own messages name a link it could not open without the
-query, user name and password too.
+query, user name and password too, and the log names a failed play by its route, such as `render`, never by its stream
+URL; see [Logs and log levels](configuration.md#logs-and-log-levels).
 
 **Forgotten login password:** start the app with `HOME_CONTROL_RESET_LOGIN=true`. The first
 start with it removes the login password and the content sources' credentials, and logs that it

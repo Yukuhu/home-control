@@ -17,6 +17,7 @@ import dev.andre.homecontrol.adapters.support.DeviceCalls;
 import dev.andre.homecontrol.adapters.support.Reconnector;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceHandle;
@@ -61,6 +62,8 @@ public class MacSession implements DeviceHandle {
     private static final Pattern PIN = Pattern.compile("[0-9A-F]{64}");
 
     private final Device device;
+    /** Why the device cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final MacProperties properties;
     private final String hcVersion;
     private final DeviceRegistry registry;
@@ -132,6 +135,7 @@ public class MacSession implements DeviceHandle {
                DeviceSecrets secrets, MacContent content, Clock clock, ThreadFactory approvalCalls,
                Consumer<DeviceState> onChange, Runnable onClose) {
         this.device = device;
+        this.unreachable = new UnreachableLog(log, device);
         this.properties = properties;
         this.timings = timings;
         this.hcVersion = hcVersion;
@@ -238,6 +242,7 @@ public class MacSession implements DeviceHandle {
             // Power, app and now playing come only from state messages; the first may already have been applied.
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED));
             refusalWarned = false;
+            unreachable.connected();
             return Reconnector.Outcome.CONNECTED;
         } catch (MacPairingException e) {
             // UNPAIRED (hello) or CERTIFICATE_CHANGED (open): connecting again cannot help.
@@ -259,7 +264,7 @@ public class MacSession implements DeviceHandle {
             return Reconnector.Outcome.RETRY;
         } catch (IOException e) {
             closeQuietly(opened);
-            log.debug("Could not connect to {}: {}", device.name(), e.getMessage());
+            unreachable.failed(e);
             publisher.update(MacSession::disconnected);
             return Reconnector.Outcome.RETRY;
         }

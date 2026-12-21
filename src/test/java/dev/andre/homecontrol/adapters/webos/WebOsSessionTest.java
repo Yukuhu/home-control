@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.webos;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.net.FakeWakeOnLanReceiver;
 import dev.andre.homecontrol.adapters.net.FakeWebSocketServer;
 import dev.andre.homecontrol.adapters.net.InsecureTls;
@@ -23,6 +24,7 @@ import dev.andre.homecontrol.core.TvInput;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -390,6 +392,19 @@ class WebOsSessionTest {
                 .isEqualTo("https://example.org/page");
     }
 
+    /** The failure reaches the browser and the log: the link's query, which may carry a key, does not. */
+    @Test
+    void aLinkTheTvDoesNotOpenIsNamedWithoutItsQuery() throws Exception {
+        started();
+        connected();
+        tv.ignoreRequests("ssap://system.launcher/open");
+
+        var link = new Action.OpenAppLink(URI.create("https://media.example.org/watch?v=1&api_key=CANARY-77"));
+        assertThatThrownBy(() -> session.execute(link))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("LG TV did not answer in time when asked to open https://media.example.org/watch?…");
+    }
+
     @Test
     void listsAndSwitchesInputs() throws Exception {
         startedWithLivenessCheck();
@@ -486,6 +501,21 @@ class WebOsSessionTest {
         assertThat(connections).isGreaterThan(initialConnections);
         session.reconnectNow();
         await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).until(() -> tv.connections() == connections);
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aTvThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() throws Exception {
+        try (var lines = new UnreachableLines(WebOsSession.class, "lg")) {
+            startedWithLivenessCheck();
+            connected();
+
+            tv.close();
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString()
+                    .startsWith("Cannot reach LG TV (lg) since it was connected: ");
+        }
     }
 
     @Test
