@@ -4,12 +4,14 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Google's OAuth 2.0 device and browser authorization grants. */
@@ -26,6 +28,7 @@ public class GoogleOAuthClient {
     public static final String SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
     public static final String DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
     static final URI DEFAULT_VERIFICATION_URL = URI.create("https://www.google.com/device");
+    private static final Set<String> VERIFICATION_HOSTS = Set.of("google.com", "www.google.com");
     /** Google may ask for a shorter interval than this; polling faster than once a second earns slow_down answers. */
     static final Duration MINIMUM_POLL_INTERVAL = Duration.ofSeconds(1);
     /** The shape of OAuth's error codes (RFC 6749, RFC 8628, Google's): too narrow to quote a secret, code or token. */
@@ -100,11 +103,28 @@ public class GoogleOAuthClient {
         if (deviceCode.isBlank() || userCode.isBlank()) {
             throw new YouTubeException(ContentSourceException.Kind.BAD_RESPONSE, "Google did not return a device code");
         }
-        String url = json.path("verification_url").asString("");
-        return new DeviceCode(deviceCode, userCode,
-                url.isBlank() ? DEFAULT_VERIFICATION_URL : URI.create(url),
+        return new DeviceCode(deviceCode, userCode, verificationUrl(json.path("verification_url").asString("")),
                 clock.instant().plusSeconds(json.path("expires_in").asLong(1800)),
                 atLeast(Duration.ofSeconds(json.path("interval").asLong(5)), minimumPollInterval));
+    }
+
+    /**
+     * The page Setup asks the household to enter the code on, where they also sign in to Google. A mirror or proxy in
+     * Google's place may not send them to a page of its own for that: only one of Google's is passed on.
+     */
+    private static URI verificationUrl(String answered) {
+        try {
+            URI url = new URI(answered);
+            // The whole authority, so neither a user name nor a port can dress an address up.
+            String authority = url.getRawAuthority();
+            if ("https".equalsIgnoreCase(url.getScheme()) && authority != null
+                    && VERIFICATION_HOSTS.contains(authority.toLowerCase(Locale.ROOT))) {
+                return url;
+            }
+        } catch (URISyntaxException _) {
+            // Not an address at all: replaced like any other that is not Google's.
+        }
+        return DEFAULT_VERIFICATION_URL;
     }
 
     private static Duration atLeast(Duration value, Duration floor) {
