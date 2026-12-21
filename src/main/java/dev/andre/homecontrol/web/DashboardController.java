@@ -26,11 +26,14 @@ public class DashboardController {
     private final DeviceQueries devices;
     private final RailCache rails;
     private final ContentSources contentSources;
+    private final EventStreamProperties events;
 
-    public DashboardController(DeviceQueries devices, RailCache rails, ContentSources contentSources) {
+    public DashboardController(DeviceQueries devices, RailCache rails, ContentSources contentSources,
+                               EventStreamProperties events) {
         this.devices = devices;
         this.rails = rails;
         this.contentSources = contentSources;
+        this.events = events;
     }
 
     @GetMapping("/")
@@ -71,6 +74,7 @@ public class DashboardController {
         model.addAttribute("rails", rails.snapshots().stream().map(s -> RailView.of(s, contentSources)).toList());
         model.addAttribute("hasSources", !contentSources.all().isEmpty());
         model.addAttribute("remoteOpen", "open".equals(remote));
+        model.addAttribute("heartbeatMs", events.heartbeatInterval().toMillis());
         return "dashboard";
     }
 

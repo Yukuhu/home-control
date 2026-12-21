@@ -26,8 +26,8 @@ import java.util.function.BooleanSupplier;
 
 /**
  * The server-sent event stream every open browser tab follows: device state ({@code state}), a rail's new content
- * ({@code rail}) and the list of rails ({@code rails}), plus a comment line as a heartbeat, so a reverse proxy does not
- * close a stream that is quiet for a while.
+ * ({@code rail}) and the list of rails ({@code rails}), plus a heartbeat, so a reverse proxy does not close a stream that
+ * is quiet for a while, and a page notices one that died without a word.
  *
  * <p>Every tab has a queue of its own, drained by a virtual thread of its own, so a tab whose sends block (a phone that
  * left the Wi-Fi without closing its connection) delays nobody else, and nothing publishing an event ever waits for a
@@ -162,9 +162,12 @@ public class EventStream {
         }
     }
 
-    /** A comment line: browsers ignore it, proxies see traffic, and a closed tab shows up as a failed send. */
+    /**
+     * A comment line and an event that says nothing: proxies see traffic, a closed tab shows up as a failed send, and
+     * the page hears that its stream is alive. Browsers keep the comment to themselves, so events.js needs the event.
+     */
     void sendHeartbeat(SseEmitter emitter) throws IOException {
-        emitter.send(SseEmitter.event().comment("keep-alive"));
+        emitter.send(SseEmitter.event().comment("keep-alive").name("heartbeat").data(Map.of()));
     }
 
     /** Named non-device events; package-private so a test can observe them. */

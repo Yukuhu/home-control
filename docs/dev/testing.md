@@ -290,7 +290,7 @@ the system property `org.gradle.test.worker`, which Gradle sets in every test JV
 
 `./gradlew build` (or `scripts/gradle.sh build` without a local JDK) never resolves Playwright or
 needs a browser installed — the Playwright-driven dashboard
-tests (play sheet, device switching, rail failure and refresh, login gating, touchpad) live in their own
+tests (play sheet, device switching, rail failure and refresh, live updates, login gating, touchpad) live in their own
 `e2e` source set and Gradle task, outside `check`/`build`.
 
 To run them:
@@ -303,6 +303,10 @@ To run them:
 Without a local JDK, `scripts/e2e.sh` builds a `gradle:jdk25`-based image with all three browsers
 already installed and runs `e2eTest` inside it. Playwright traces from any run land in
 `build/e2e-artifacts/<test>-<browser>.zip`; open one at https://trace.playwright.dev.
+
+`FakeNetwork` sits between a browser and the application for a test of the connection itself: it relays everything,
+counts the event streams the page holds open, and can lose them without telling either end. A test that needs time to
+pass, or a phone's sleep, moves the page's own clock (`page.clock()`) instead of waiting.
 
 The pages send a Content-Security-Policy that allows scripts only from this server. Every `BrowserSession` records what
 the policy blocks, and a test whose pages broke it fails when its session closes, listing each violation. A page's

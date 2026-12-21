@@ -22,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -293,6 +294,27 @@ class EventStreamTest {
             SseEmitter second = stream.subscribe(() -> true, _ -> { });
 
             await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(beats).contains(first, second));
+        } finally {
+            stream.shutdown();
+        }
+    }
+
+    /** Proxies count any bytes as traffic; a browser never shows its page a comment, so the page gets an event. */
+    @Test
+    void aHeartbeatIsACommentForProxiesAndAnEventForThePage() {
+        List<String> frames = new CopyOnWriteArrayList<>();
+        EventStream stream = new EventStream(new EventStreamProperties(Duration.ofMillis(50)));
+        try {
+            stream.register(new CountingEmitter() {
+                @Override
+                public void send(SseEventBuilder builder) {
+                    frames.add(builder.build().stream().map(part -> String.valueOf(part.getData()))
+                            .collect(Collectors.joining()));
+                }
+            });
+
+            await().atMost(Duration.ofSeconds(2)).until(() -> !frames.isEmpty());
+            assertThat(frames.getFirst()).isEqualTo(":keep-alive\nevent:heartbeat\ndata: {}\n\n");
         } finally {
             stream.shutdown();
         }
