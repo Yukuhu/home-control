@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.sources.workflows;
 
+import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.sources.http.OutboundAddressPolicy;
 import org.junit.jupiter.api.Test;
 import java.net.InetAddress;
@@ -7,6 +8,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static dev.andre.homecontrol.sources.workflows.WorkflowDraft.*;
@@ -18,19 +20,19 @@ class WorkflowRunnerTest {
     @Test void catalogFetchesOnceAndDoesNotEvaluateMissingMediaMappings() {
         var client = mock(WorkflowHttpClient.class);
         var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1, WorkflowFixtures.generated());
-        when(client.fetch(any(WorkflowHttpClient.Request.class), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":[{\"id\":\"news\",\"title\":\"News\"}]}"));
+        when(client.fetch(any(WorkflowHttpClient.Request.class), any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":[{\"id\":\"news\",\"title\":\"News\"}]}"));
         var entries = new WorkflowRunner(client, PROPERTIES).catalog(definition);
         assertThat(entries).hasSize(1);
         assertThat(entries.getFirst().key()).matches("[a-f0-9]{64}");
         assertThat(entries.getFirst().title()).isEqualTo("News");
-        verify(client).fetch(any(WorkflowHttpClient.Request.class), anyLong());
-        verify(client, never()).checkMedia(any(), anyLong());
+        verify(client).fetch(any(WorkflowHttpClient.Request.class), any(), anyLong());
+        verify(client, never()).checkMedia(any(), any(), anyLong());
     }
 
     @Test void resolveUsesFreshTokenAndStableEntryAfterReorderingAndChecksMediaOnce() {
         var client = mock(WorkflowHttpClient.class);
         var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1, WorkflowFixtures.generated());
-        when(client.fetch(any(WorkflowHttpClient.Request.class), anyLong())).thenReturn(
+        when(client.fetch(any(WorkflowHttpClient.Request.class), any(), anyLong())).thenReturn(
                 bytes("{\"token\":\"old-secret\",\"items\":[{\"id\":\"news\",\"title\":\"News\"}]}"),
                 bytes("{\"token\":\"fresh-secret\",\"items\":[{\"id\":\"other\",\"title\":\"Other\"},{\"id\":\"news\",\"title\":\"New News\"}]}"));
         var runner = new WorkflowRunner(client, PROPERTIES);
@@ -40,32 +42,32 @@ class WorkflowRunnerTest {
         assertThat(media.title()).isEqualTo("New News");
         assertThat(media.mimeType()).isEqualTo("video/mp4");
         assertThat(media.toString()).doesNotContain("media.example", "fresh-secret", "New News", "video/mp4");
-        verify(client, times(2)).fetch(any(WorkflowHttpClient.Request.class), anyLong());
-        verify(client, times(1)).checkMedia(eq(media.url()), anyLong());
+        verify(client, times(2)).fetch(any(WorkflowHttpClient.Request.class), any(), anyLong());
+        verify(client, times(1)).checkMedia(eq(media.url()), any(), anyLong());
     }
 
     @Test void duplicateDisappearedAndMissingMappingsFailBeforeMediaValidation() {
         var client = mock(WorkflowHttpClient.class);
         var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1, WorkflowFixtures.generated());
         var runner = new WorkflowRunner(client, PROPERTIES);
-        when(client.fetch(any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":[{\"id\":\"news\",\"title\":\"News\"}]}"));
+        when(client.fetch(any(), any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":[{\"id\":\"news\",\"title\":\"News\"}]}"));
         var key = runner.catalog(definition).getFirst().key();
         var cases = java.util.Map.of(
                 "{\"token\":\"t\",\"items\":[]}", "no longer available",
                 "{\"token\":\"t\",\"items\":[{\"id\":\"news\",\"title\":\"News\"},{\"id\":\"news\",\"title\":\"Duplicate\"}]}", "has duplicate ID",
                 "{\"items\":[{\"id\":\"news\",\"title\":\"News\"}]}", "mapping C");
         cases.forEach((body, expected) -> {
-            when(client.fetch(any(), anyLong())).thenReturn(bytes(body));
+            when(client.fetch(any(), any(), anyLong())).thenReturn(bytes(body));
             assertThatThrownBy(() -> runner.resolve(definition, key)).isInstanceOf(WorkflowException.class)
                     .hasMessageContaining(expected);
         });
-        verify(client, never()).checkMedia(any(), anyLong());
+        verify(client, never()).checkMedia(any(), any(), anyLong());
     }
 
     @Test void aDisappearedEntryNamesTheSelectStage() {
         var client = mock(WorkflowHttpClient.class);
         var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1, WorkflowFixtures.generated());
-        when(client.fetch(any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":[]}"));
+        when(client.fetch(any(), any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":[]}"));
         assertThatThrownBy(() -> new WorkflowRunner(client, PROPERTIES).resolve(definition, "gone"))
                 .hasMessage("Choose entries: This item is no longer available; refresh the Dashboard");
     }
@@ -76,8 +78,8 @@ class WorkflowRunnerTest {
         var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1, draft);
         var media = new WorkflowRunner(client, PROPERTIES).resolve(definition, "single");
         assertThat(media.url()).isEqualTo(URI.create("https://media.example/play"));
-        verify(client, never()).fetch(any(WorkflowHttpClient.Request.class), anyLong());
-        verify(client).checkMedia(eq(media.url()), anyLong());
+        verify(client, never()).fetch(any(WorkflowHttpClient.Request.class), any(), anyLong());
+        verify(client).checkMedia(eq(media.url()), any(), anyLong());
     }
 
     @Test void singleResolutionFetchesOnlyJsonAndNeverRequestsMedia() throws Exception {
@@ -99,9 +101,11 @@ class WorkflowRunnerTest {
     }
 
     /** Every host resolves to 127.0.0.1: the fake server is reachable and media.example passes the address check. */
+    private static final OutboundAddressPolicy LOOPBACK =
+            new OutboundAddressPolicy(true, host -> new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")});
+
     private static WorkflowHttpClient loopbackClient() {
-        return new WorkflowHttpClient(PROPERTIES,
-                new OutboundAddressPolicy(true, host -> new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")}));
+        return new WorkflowHttpClient(PROPERTIES, LOOPBACK);
     }
 
     private static WorkflowDefinition chain(FakeWorkflowServer server) {
@@ -135,7 +139,7 @@ class WorkflowRunnerTest {
             server.respond("/images/news", 200, "{\"url\":\"http://192.168.1.2/private.png\"}");
             server.respond("/images/music", 404, "{}");
             var refresh = new WorkflowRunner(http, PROPERTIES).refresh(chain(server),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 3));
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 3, WorkflowHttpClient.Slots.SHARED));
             assertThat(refresh.entries()).extracting(WorkflowRunner.CatalogEntry::artwork).containsOnlyNulls();
             assertThat(refresh.artworkOmitted()).isTrue();
             assertThat(refresh.problems()).containsExactly("Call images \u00b7 entry \"Music\": server returned HTTP 404");
@@ -153,7 +157,7 @@ class WorkflowRunnerTest {
                         return real.run(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4));
                     }))) {
                 var refresh = new WorkflowRunner(http, PROPERTIES).refresh(chain(server),
-                        new WorkflowCalls.Run(Duration.ofSeconds(10), 3));
+                        new WorkflowCalls.Run(Duration.ofSeconds(10), 3, WorkflowHttpClient.Slots.SHARED));
                 assertThat(refresh.entries()).extracting(WorkflowRunner.CatalogEntry::title).containsExactly("News", "Music");
                 assertThat(refresh.entries().getFirst().artwork()).isNotNull();
                 assertThat(refresh.entries().getLast().artwork()).isNull();
@@ -192,6 +196,26 @@ class WorkflowRunnerTest {
         }
     }
 
+    /** A Play fails when it finds no free slot, so it must never be its own calls that hold them all. */
+    @Test void aPlayWithMoreCallsThanPlaysHaveSlotsRunsThemInTurn() throws Exception {
+        var properties = new WorkflowProperties(true, true, Duration.ofSeconds(5), Duration.ofSeconds(10), 8, 1,
+                2_097_152, 3, Duration.ofSeconds(20), Duration.ofSeconds(60));
+        try (var server = new FakeWorkflowServer(); var http = new WorkflowHttpClient(properties, LOOPBACK)) {
+            var calls = Stream.of("a", "b", "c", "d").map(name -> {
+                server.respond("/" + name, 200, "{\"v\":\"" + name + "\"}");
+                return new Call(name, CallScope.SHARED, server.url("/" + name).toString(), List.of(),
+                        List.of(new Variable(name, "/v", false)));
+            }).toList();
+            var draft = new WorkflowDraft("Calls", true, Mode.SINGLE, ContentKind.VIDEO, calls, null,
+                    new Tile("Calls", null, null), new Cast("https://media.example/{a}{b}{c}{d}", "video/mp4"));
+            var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, WorkflowIntegrationFixture.ID, 1, draft);
+
+            var media = new WorkflowRunner(http, properties).resolve(definition, "single");
+
+            assertThat(media.url()).hasToString("https://media.example/abcd");
+        }
+    }
+
     @Test void migratedHeaderWithBracesIsSentUnchanged() throws Exception {
         try (var server = new FakeWorkflowServer(); var http = loopbackClient()) {
             server.respond("/feed", 200, "{\"id\":\"news\",\"token\":\"t\"}");
@@ -221,7 +245,7 @@ class WorkflowRunnerTest {
         var definition = withListing(new Listing("main", "/items", "/id", "/title", new Field(null, "sub"),
                 new Field(null, "art"), List.of(new Variable("A", "/id", false), new Variable("sub", "/sub", false),
                         new Variable("art", "/art", false))));
-        when(client.fetch(any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":["
+        when(client.fetch(any(), any(), anyLong())).thenReturn(bytes("{\"token\":\"t\",\"items\":["
                 + "{\"id\":\"n1\",\"title\":\"One\",\"sub\":\"Evening news\",\"art\":\"https://cdn.example.org/n1.png\"},"
                 + "{\"id\":\"n2\",\"title\":\"Two\",\"sub\":\"" + "s".repeat(241) + "\",\"art\":\"http://cdn.example.org/n2.png\"},"
                 + "{\"id\":\"n3\",\"title\":\"Three\"}]}"));
@@ -241,7 +265,7 @@ class WorkflowRunnerTest {
         var client = mock(WorkflowHttpClient.class);
         var definition = withListing(new Listing("main", "/items", "/id", "/title", new Field("/sub", null),
                 new Field("/art", null), List.of(new Variable("A", "/id", false))));
-        when(client.fetch(any(), anyLong())).thenReturn(
+        when(client.fetch(any(), any(), anyLong())).thenReturn(
                 bytes("{\"token\":\"t\",\"items\":[{\"id\":\"n1\",\"title\":\"One\",\"sub\":\"Live\",\"art\":null}]}"),
                 bytes("{\"token\":\"t\",\"items\":[{\"id\":\"n1\",\"title\":\"One\",\"art\":\"http://cdn.example.org/a.png\"}]}"));
         var runner = new WorkflowRunner(client, PROPERTIES);

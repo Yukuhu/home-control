@@ -10,6 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 import static dev.andre.homecontrol.sources.workflows.WorkflowDraft.*;
+import static dev.andre.homecontrol.sources.workflows.WorkflowHttpClient.Slots;
 
 /** Refreshes tiles and resolves a Play from a workflow's calls. Responses and secret values stay inside one run. */
 public final class WorkflowRunner {
@@ -44,9 +45,20 @@ public final class WorkflowRunner {
 
     private record Tiled(CatalogEntry entry, String problem, boolean artworkOmitted) {}
 
-    WorkflowCalls.Run refreshRun() { return new WorkflowCalls.Run(properties.refreshTimeout(), REFRESH_PARALLEL); }
+    WorkflowCalls.Run refreshRun() {
+        return new WorkflowCalls.Run(properties.refreshTimeout(), REFRESH_PARALLEL, Slots.SHARED);
+    }
 
-    WorkflowCalls.Run playRun() { return new WorkflowCalls.Run(properties.playTimeout(), PLAY_PARALLEL); }
+    /** The Play part of a Test: a Play's budget, but in the slots of the refreshes, so no Test holds up a Play. */
+    WorkflowCalls.Run testRun() {
+        return new WorkflowCalls.Run(properties.playTimeout(), PLAY_PARALLEL, Slots.SHARED);
+    }
+
+    /** Runs no more calls at once than Plays have slots: finding none free ends a Play, and its own calls must not. */
+    private WorkflowCalls.Run playRun() {
+        return new WorkflowCalls.Run(properties.playTimeout(),
+                Math.min(PLAY_PARALLEL, properties.maxConcurrentPlayFetches()), Slots.PLAY);
+    }
 
     public List<CatalogEntry> catalog(WorkflowDefinition definition) {
         return refresh(definition, refreshRun()).entries();
@@ -118,7 +130,7 @@ public final class WorkflowRunner {
                         "This item is no longer available; refresh the Dashboard"));
         var values = entryValues(definition, context, entry, run);
         URI url = media(definition, context.plan(), values);
-        http.checkMedia(url, run.deadline());
+        http.checkMedia(url, run.slots(), run.deadline());
         return new ResolvedMedia(url, definition.draft().cast().mimeType(), entry.title());
     }
 

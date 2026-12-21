@@ -14,19 +14,33 @@ import java.util.Set;
 
 import static dev.andre.homecontrol.sources.workflows.WorkflowException.Stage;
 
-/** A workflow's GETs, same-origin redirects only, through the guarded client: one deadline, one slot, one body cap. */
+/** A workflow's GETs, same-origin redirects only, through a guarded client: one deadline, one slot, one body cap. */
 public final class WorkflowHttpClient implements AutoCloseable {
 
     static final HttpUrls.Rules CALL_URLS = new HttpUrls.Rules(true, false, true, false, 8_192);
     private static final Set<String> DENIED_HEADERS = Set.of("host", "cookie", "connection", "content-length",
             "transfer-encoding", "te", "trailer", "upgrade", "keep-alive", "expect", "accept-encoding", "proxy");
 
-    private final GuardedHttpClient http;
+    /** Whose slots a request takes, and what it does when they are all taken. */
+    public enum Slots {
+        /** Refreshes and Tests share these, and wait for a free one until their run must end. */
+        SHARED,
+        /** Plays have slots of their own, so nothing in the background holds one up; without a free one it fails at once. */
+        PLAY
+    }
+
+    private final GuardedHttpClient shared;
+    private final GuardedHttpClient plays;
 
     public WorkflowHttpClient(WorkflowProperties properties, OutboundAddressPolicy policy) {
-        http = new GuardedHttpClient(new GuardedHttpClient.Profile("the workflow source",
+        shared = guarded(properties, policy, properties.maxConcurrentFetches());
+        plays = guarded(properties, policy, properties.maxConcurrentPlayFetches());
+    }
+
+    private static GuardedHttpClient guarded(WorkflowProperties properties, OutboundAddressPolicy policy, int slots) {
+        return new GuardedHttpClient(new GuardedHttpClient.Profile("the workflow source",
                 GuardedHttpClient.Redirects.SAME_ORIGIN, properties.maxRedirects(), properties.maxBytes(),
-                properties.connectTimeout(), properties.requestTimeout(), properties.maxConcurrentFetches(), CALL_URLS),
+                properties.connectTimeout(), properties.requestTimeout(), slots, CALL_URLS),
                 policy, failure -> new WorkflowException(Stage.FETCH, failure.reason()));
     }
 
@@ -39,25 +53,34 @@ public final class WorkflowHttpClient implements AutoCloseable {
         @Override public String toString() { return "Request"; }
     }
 
-    /** Fails at once with "busy" when every fetch slot is taken. */
+    /** Fails at once with "busy" when every shared slot is taken. */
     public byte[] fetch(Request request) {
-        return fetch(outbound(request).failingFastWhenBusy());
+        return fetch(shared, outbound(request).failingFastWhenBusy());
     }
 
-    /** Waits for a fetch slot until {@code deadline}; the fetch ends at the deadline or the request timeout. */
-    public byte[] fetch(Request request, long deadline) {
-        return fetch(outbound(request).endingBy(deadline));
+    /** Takes one of {@code slots}; the fetch ends at the deadline or the request timeout. */
+    public byte[] fetch(Request request, Slots slots, long deadline) {
+        return fetch(client(slots), admitted(outbound(request), slots, deadline));
     }
 
     public void checkMedia(URI uri) {
-        checkMedia(OutboundRequest.get(parse(uri, Stage.BUILD)).failingFastWhenBusy());
+        checkMedia(shared, OutboundRequest.get(parse(uri, Stage.BUILD)).failingFastWhenBusy());
     }
 
-    public void checkMedia(URI uri, long deadline) {
-        checkMedia(OutboundRequest.get(parse(uri, Stage.BUILD)).endingBy(deadline));
+    public void checkMedia(URI uri, Slots slots, long deadline) {
+        checkMedia(client(slots), admitted(OutboundRequest.get(parse(uri, Stage.BUILD)), slots, deadline));
     }
 
-    private void checkMedia(OutboundRequest request) {
+    private GuardedHttpClient client(Slots slots) {
+        return slots == Slots.PLAY ? plays : shared;
+    }
+
+    private static OutboundRequest admitted(OutboundRequest request, Slots slots, long deadline) {
+        OutboundRequest ending = request.endingBy(deadline);
+        return slots == Slots.PLAY ? ending.failingFastWhenBusy() : ending;
+    }
+
+    private static void checkMedia(GuardedHttpClient http, OutboundRequest request) {
         try {
             http.vet(request);
         } catch (WorkflowException failure) {
@@ -65,7 +88,7 @@ public final class WorkflowHttpClient implements AutoCloseable {
         }
     }
 
-    private byte[] fetch(OutboundRequest request) {
+    private static byte[] fetch(GuardedHttpClient http, OutboundRequest request) {
         OutboundResponse response = http.send(request);
         if (response.status() != 200) {
             throw new WorkflowException(Stage.FETCH, "server returned HTTP " + response.status());
@@ -114,6 +137,7 @@ public final class WorkflowHttpClient implements AutoCloseable {
     }
 
     @Override public void close() {
-        http.close();
+        shared.close();
+        plays.close();
     }
 }

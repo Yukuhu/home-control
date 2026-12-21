@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +19,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import static dev.andre.homecontrol.sources.workflows.WorkflowIntegrationFixture.ID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -105,7 +108,7 @@ class WorkflowCastRouteExecutorTest {
     @Test void disappearedPreciseNumericIdCannotCastItsRoundedNeighbor() {
         var generated = new WorkflowIntegrationFixture(true);
         var client = mock(WorkflowHttpClient.class);
-        when(client.fetch(any(), anyLong())).thenReturn(
+        when(client.fetch(any(), any(), anyLong())).thenReturn(
                 "{\"token\":\"old\",\"items\":[{\"id\":9007199254740992.0,\"title\":\"Selected\"}]}".getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 "{\"token\":\"fresh\",\"items\":[{\"id\":9007199254740993.0,\"title\":\"Other\"}]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var realRunner = new WorkflowRunner(client, PROPS);
@@ -116,7 +119,77 @@ class WorkflowCastRouteExecutorTest {
         var playback = new PlaybackService(devices, commands, new PlaybackPlanner(List.of(new WorkflowConfiguration().workflowCastStrategy())), List.of(), List.of(cast));
         assertThat(playback.attempt(item, "tv", Set.of())).isInstanceOf(PlayAttempt.Failed.class);
         verify(commands, never()).execute(any(), any());
-        verify(client, never()).checkMedia(any(), anyLong());
+        verify(client, never()).checkMedia(any(), any(), anyLong());
+    }
+
+    /** Three slow workflows refresh together, as after a start, and hold every slot of the refreshes. */
+    @Test void aPlayGoesThroughWhileSlowRefreshesHoldEverySlotOfTheirs() throws Exception {
+        var stalled = new CountDownLatch(8);
+        var release = new CountDownLatch(1);
+        // Longer than the test takes: no stalled call gives its slot back by itself.
+        var properties = new WorkflowProperties(true, true, Duration.ofSeconds(5), Duration.ofSeconds(60), 8, 2_097_152, 3);
+        try (var server = new FakeWorkflowServer(); var http = loopbackClient(properties);
+             var refreshes = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var realRunner = new WorkflowRunner(http, properties);
+                var refreshing = Stream.of("/slow-1", "/slow-2", "/slow-3").map(slow -> {
+                    server.respond(slow + "/list", 200, "{\"token\":\"t\",\"items\":[{\"id\":\"a\",\"title\":\"A\"},"
+                            + "{\"id\":\"b\",\"title\":\"B\"},{\"id\":\"c\",\"title\":\"C\"}]}");
+                    for (String entry : List.of("a", "b", "c")) {
+                        server.block(slow + "/images/" + entry, true, stalled, release);
+                    }
+                    var definition = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, ID, 1,
+                            WorkflowFixtures.chain(server.url(slow)));
+                    return refreshes.submit(() -> realRunner.catalog(definition));
+                }).toList();
+                assertThat(stalled.await(10, TimeUnit.SECONDS)).as("the refreshes hold all eight slots").isTrue();
+                server.respond("/fast", 200, "{\"id\":\"news\",\"token\":\"fresh\"}");
+
+                playing(server.url("/fast"), http, properties).execute(route, tv);
+
+                verify(commands).execute(eq("tv"), any(Action.CastLoad.class));
+                assertThat(refreshing).as("the slow refreshes still run").noneMatch(Future::isDone);
+                release.countDown();
+                for (var refresh : refreshing) assertThat(refresh.get(10, TimeUnit.SECONDS)).hasSize(3);
+            } finally { release.countDown(); }
+        }
+    }
+
+    @Test void aPlayThatFindsNoFreeSlotFailsAtOnceWithAReasonAndSendsNothing() throws Exception {
+        var stalled = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var properties = new WorkflowProperties(true, true, Duration.ofSeconds(5), Duration.ofSeconds(60), 8, 1,
+                2_097_152, 3, Duration.ofSeconds(60), Duration.ofSeconds(60));
+        try (var server = new FakeWorkflowServer(); var http = loopbackClient(properties);
+             var plays = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                server.block("/slow", true, stalled, release);
+                server.respond("/fast", 200, "{\"id\":\"news\",\"token\":\"fresh\"}");
+                var slow = playing(server.url("/slow"), http, properties);
+                var fast = playing(server.url("/fast"), http, properties);
+                var first = plays.submit(() -> catchThrowable(() -> slow.execute(route, tv)));
+                assertThat(stalled.await(10, TimeUnit.SECONDS)).isTrue();
+
+                var second = plays.submit(() -> catchThrowable(() -> fast.execute(route, tv)));
+
+                assertThat(second.get(10, TimeUnit.SECONDS)).isInstanceOf(ActionFailedException.class)
+                        .hasMessage("Call main: busy; try again later");
+                assertThat(first).isNotDone();
+                assertThat(server.count("/fast")).isZero();
+                verify(commands, never()).execute(any(), any());
+            } finally { release.countDown(); }
+        }
+    }
+
+    private WorkflowCastRouteExecutor playing(URI source, WorkflowHttpClient http, WorkflowProperties properties) {
+        return new WorkflowCastRouteExecutor(new WorkflowIntegrationFixture(WorkflowFixtures.single(source)).store,
+                new WorkflowRunner(http, properties), devices, commands, preferences);
+    }
+
+    /** Every host resolves to 127.0.0.1: the fake server is reachable and media.example passes the address check. */
+    private static WorkflowHttpClient loopbackClient(WorkflowProperties properties) {
+        return new WorkflowHttpClient(properties, new OutboundAddressPolicy(true,
+                host -> new java.net.InetAddress[]{java.net.InetAddress.ofLiteral("127.0.0.1")}));
     }
 
     @Test void wrongDeviceAndDisabledSourceNeverFetchOrSend() {

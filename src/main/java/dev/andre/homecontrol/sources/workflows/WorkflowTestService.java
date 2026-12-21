@@ -50,13 +50,13 @@ public final class WorkflowTestService {
                 if (refresh.artworkOmitted()) warnings.add(ARTWORK);
             }
             active = "Play";
-            var run = runner.playRun();
+            var run = runner.testRun();
             var context = runner.play(saved, run);
             if (draft.mode() == WorkflowDraft.Mode.SINGLE) total = 1;
             var template = new WorkflowTemplate(draft.cast().template(), Set.copyOf(context.plan().variables()));
             for (var entry : context.entries().stream().limit(SAMPLES).toList()) {
                 var values = runner.entryValues(saved, context, entry, run);
-                http.checkMedia(runner.media(saved, context.plan(), values), run.deadline());
+                http.checkMedia(runner.media(saved, context.plan(), values), run.slots(), run.deadline());
                 samples.add(new SampleView(entry.title(), entry.subtitle(), masked(context.plan(), values), template.preview(values)));
             }
             stages.add(new StageView("Play", true, "Complete"));

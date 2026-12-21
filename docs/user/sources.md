@@ -133,8 +133,10 @@ JSON numeric tokens are limited to 1,000 characters, and whole-number entry IDs 
 digits after exponent expansion; extreme exponent IDs are rejected before expansion. Numeric
 values retain exact decimal precision, and numeric `1` and `1.0` identify the same entry while
 string `"1"` is distinct. Numeric values may use scientific notation. Connections time out after 5
-seconds; at most three same-origin redirects and eight simultaneous workflow calls are allowed.
-See [Configuration](configuration.md) for the timeouts you can change.
+seconds, and at most three same-origin redirects are followed. The refreshes and Tests of all
+workflows share eight simultaneous calls and wait for a free one. Plays have eight of their own, so
+a slow workflow's refresh never holds up a Play; a Play that finds them all taken fails at once with
+"busy; try again later". See [Configuration](configuration.md) for the limits you can change.
 
 ### Connecting Jellyfin
 

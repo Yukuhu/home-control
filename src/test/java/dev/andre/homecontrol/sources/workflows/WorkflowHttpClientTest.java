@@ -4,6 +4,7 @@ import dev.andre.homecontrol.sources.http.OutboundAddressPolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetAddress;
@@ -20,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static dev.andre.homecontrol.sources.workflows.WorkflowHttpClient.Slots;
 import static org.assertj.core.api.Assertions.*;
 
 @Timeout(15)
@@ -44,7 +46,7 @@ class WorkflowHttpClientTest {
             var first = CompletableFuture.supplyAsync(() -> client.fetch(request(server.url("/slow"))),
                     Executors.newVirtualThreadPerTaskExecutor());
             assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
-            var second = CompletableFuture.supplyAsync(() -> client.fetch(request(server.url("/next")), in(Duration.ofSeconds(3))),
+            var second = CompletableFuture.supplyAsync(() -> client.fetch(request(server.url("/next")), Slots.SHARED, in(Duration.ofSeconds(3))),
                     Executors.newVirtualThreadPerTaskExecutor());
             release.countDown();
             assertThat(second.get(3, TimeUnit.SECONDS)).asString().isEqualTo("{}");
@@ -64,7 +66,7 @@ class WorkflowHttpClientTest {
             long started = System.nanoTime();
             var next = request(server.url("/next"));
             var deadline = in(Duration.ofMillis(200));
-            assertThatThrownBy(() -> client.fetch(next, deadline))
+            assertThatThrownBy(() -> client.fetch(next, Slots.SHARED, deadline))
                     .isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(150));
             assertThat(server.count("/next")).isZero();
@@ -79,9 +81,59 @@ class WorkflowHttpClientTest {
             long started = System.nanoTime();
             var slow = request(server.url("/slow"));
             var deadline = in(Duration.ofMillis(300));
-            assertThatThrownBy(() -> client.fetch(slow, deadline))
+            assertThatThrownBy(() -> client.fetch(slow, Slots.SHARED, deadline))
                     .isInstanceOf(WorkflowException.class).hasMessageContaining("timed out");
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
+        } finally { release.countDown(); }
+    }
+
+    /** One slot for Plays and one for everything else. */
+    private static WorkflowHttpClient oneSlotEach() {
+        return new WorkflowHttpClient(new WorkflowProperties(true, true, Duration.ofSeconds(1), Duration.ofSeconds(30),
+                1, 1, 2_097_152, 3, Duration.ofSeconds(20), Duration.ofSeconds(60)),
+                new OutboundAddressPolicy(true, InetAddress::getAllByName));
+    }
+
+    @ParameterizedTest @EnumSource(Slots.class)
+    void playsAndEverythingElseNeverWaitForEachOther(Slots taken) throws Exception {
+        Slots free = taken == Slots.PLAY ? Slots.SHARED : Slots.PLAY;
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var server = new FakeWorkflowServer(); var client = oneSlotEach()) {
+            server.block("/slow", true, entered, release);
+            server.respond("/next", 200, "{}");
+            var slow = request(server.url("/slow"));
+            CompletableFuture.runAsync(() -> client.fetch(slow, taken, in(Duration.ofSeconds(30))),
+                    Executors.newVirtualThreadPerTaskExecutor());
+            assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(client.fetch(request(server.url("/next")), free, in(Duration.ofSeconds(3)))).asString().isEqualTo("{}");
+            var media = server.url("/next");
+            var deadline = in(Duration.ofSeconds(3));
+            assertThatCode(() -> client.checkMedia(media, free, deadline)).doesNotThrowAnyException();
+        } finally { release.countDown(); }
+    }
+
+    @Test void aPlayThatFindsNoFreeSlotIsBusyAtOnceHoweverLongItMayTake() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var server = new FakeWorkflowServer(); var client = oneSlotEach()) {
+            server.block("/slow", true, entered, release);
+            server.respond("/next", 200, "{}");
+            var slow = request(server.url("/slow"));
+            CompletableFuture.runAsync(() -> client.fetch(slow, Slots.PLAY, in(Duration.ofSeconds(30))),
+                    Executors.newVirtualThreadPerTaskExecutor());
+            assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+            var next = request(server.url("/next"));
+            var media = server.url("/next");
+            long deadline = in(Duration.ofSeconds(20));
+
+            assertThatThrownBy(() -> client.fetch(next, Slots.PLAY, deadline)).hasMessage("Fetch JSON: busy; try again later");
+            assertThatThrownBy(() -> client.checkMedia(media, Slots.PLAY, deadline))
+                    .hasMessage("Build media URL: busy; try again later");
+
+            assertThat(deadline - System.nanoTime()).as("neither waited for the slot").isGreaterThan(TimeUnit.SECONDS.toNanos(10));
+            assertThat(server.count("/next")).isZero();
         } finally { release.countDown(); }
     }
 
@@ -390,6 +442,8 @@ class WorkflowHttpClientTest {
             assertThatThrownBy(() -> client.fetch(nextRequest)).isInstanceOf(WorkflowException.class).hasMessageContaining("closed");
             var nextMediaUrl = server.url("/next");
             assertThatThrownBy(() -> client.checkMedia(nextMediaUrl)).isInstanceOf(WorkflowException.class).hasMessageContaining("closed");
+            long deadline = in(Duration.ofSeconds(3));
+            assertThatThrownBy(() -> client.fetch(nextRequest, Slots.PLAY, deadline)).isInstanceOf(WorkflowException.class).hasMessageContaining("closed");
         } finally { release.countDown(); }
     }
 
