@@ -30,13 +30,31 @@ public record ContentProperties(@DefaultValue Rails rails, @DefaultValue Search 
         }
     }
 
+    /**
+     * A wait of nothing stops the start and names its setting: a tick of zero could not be scheduled, and a zero
+     * refresh interval would load its rail again on every tick.
+     */
+    private static void atLeastAMillisecond(String setting, Duration value) {
+        if (value != null && value.compareTo(Duration.ofMillis(1)) < 0) {
+            throw new IllegalArgumentException(setting + " (" + value.toMillis() + " ms) must be more than zero;"
+                    + " give it a unit, for example 15s or 10m");
+        }
+    }
+
+    /**
+     * @param refreshIntervals source id to how often its rails refresh, instead of the source's own default
+     */
     public record Rails(@DefaultValue("true") boolean schedulerEnabled,
                         @DefaultValue("15s") Duration tick,
                         @DefaultValue("1m") Duration retryAfterFailure,
                         @DefaultValue("4") int maxConcurrentFetches,
                         Map<String, Duration> refreshIntervals) {
         public Rails {
+            atLeastAMillisecond("home-control.content.rails.tick", tick);
+            atLeastAMillisecond("home-control.content.rails.retry-after-failure", retryAfterFailure);
             refreshIntervals = refreshIntervals == null ? Map.of() : Map.copyOf(refreshIntervals);
+            refreshIntervals.forEach((source, interval) ->
+                    atLeastAMillisecond("home-control.content.rails.refresh-intervals." + source, interval));
             if (maxConcurrentFetches < 1) {
                 throw new IllegalArgumentException("home-control.content.rails.max-concurrent-fetches must be at least 1");
             }
@@ -45,5 +63,8 @@ public record ContentProperties(@DefaultValue Rails rails, @DefaultValue Search 
 
     /** How long the search box waits for each source before it reports that one as failed; the others never wait. */
     public record Search(@DefaultValue("8s") Duration timeout) {
+        public Search {
+            atLeastAMillisecond("home-control.content.search.timeout", timeout);
+        }
     }
 }

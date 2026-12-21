@@ -1,6 +1,11 @@
 package dev.andre.homecontrol.content;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
 import java.util.Map;
@@ -8,7 +13,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** A locale or region the rails could not use fails startup and names its setting, not the dashboard later. */
+/** A locale, region or wait the rails could not use fails startup and names its setting, not the dashboard later. */
 class ContentPropertiesTest {
 
     private static final ContentProperties.Rails RAILS =
@@ -39,5 +44,34 @@ class ContentPropertiesTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("home-control.content.region (HOME_CONTROL_REGION)")
                 .hasMessageContaining("us");
+    }
+
+    /** Half a millisecond is no tick either: the scheduler counts in milliseconds. */
+    @ParameterizedTest
+    @CsvSource({"rails.tick, 0s", "rails.tick, -15s", "rails.tick, 500us", "rails.retry-after-failure, 0s",
+            "rails.refresh-intervals.jellyfin, 0s", "rails.refresh-intervals.jellyfin, -1m", "search.timeout, 0s"})
+    void aWaitOfNothingStopsTheStartNamingItsSetting(String setting, String value) {
+        new ApplicationContextRunner().withUserConfiguration(Bound.class)
+                .withPropertyValues("home-control.content." + setting + "=" + value)
+                .run(context -> assertThat(context).hasFailed().getFailure().rootCause()
+                        .hasMessageStartingWith("home-control.content." + setting + " (")
+                        .hasMessageContaining("must be more than zero"));
+    }
+
+    @Test
+    void aShortWaitIsAccepted() {
+        new ApplicationContextRunner().withUserConfiguration(Bound.class)
+                .withPropertyValues("home-control.content.rails.tick=1ms",
+                        "home-control.content.rails.refresh-intervals.jellyfin=30s")
+                .run(context -> {
+                    ContentProperties.Rails rails = context.getBean(ContentProperties.class).rails();
+                    assertThat(rails.tick()).isEqualTo(Duration.ofMillis(1));
+                    assertThat(rails.refreshIntervals()).containsExactly(Map.entry("jellyfin", Duration.ofSeconds(30)));
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(ContentProperties.class)
+    static class Bound {
     }
 }

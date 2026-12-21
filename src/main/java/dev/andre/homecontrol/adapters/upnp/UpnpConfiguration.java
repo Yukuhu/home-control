@@ -19,7 +19,7 @@ public class UpnpConfiguration {
     @Bean(destroyMethod = "close")
     public UpnpDiscovery upnpDiscovery(SsdpDiscovery ssdp, ApplicationEventPublisher events, Environment environment) {
         // With the Sonos module on, Sonos players are its rooms, not plain renderers. "On" is the module rule's own,
-        // so a value such as "yes" cannot switch Sonos off and still hide its players here.
+        // so the two never disagree about a value.
         return new UpnpDiscovery(ssdp, events, OnModuleCondition.isOn(environment, Module.SONOS));
     }
 

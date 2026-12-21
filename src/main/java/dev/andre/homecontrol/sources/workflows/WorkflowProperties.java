@@ -19,13 +19,16 @@ public record WorkflowProperties(@DefaultValue("true") boolean enabled,
                                  @DefaultValue("60s") Duration refreshTimeout) {
     @ConstructorBinding
     public WorkflowProperties {
-        validateTimeout(connectTimeout);
-        validateTimeout(requestTimeout);
-        validateTimeout(playTimeout);
-        validateTimeout(refreshTimeout);
-        if (maxConcurrentFetches <= 0 || maxConcurrentPlayFetches <= 0 || maxBytes <= 0 || maxBytes == Integer.MAX_VALUE
-                || maxRedirects <= 0) {
-            throw new IllegalArgumentException("Workflow limits must be positive and finite");
+        positive("connect-timeout", connectTimeout);
+        positive("request-timeout", requestTimeout);
+        positive("play-timeout", playTimeout);
+        positive("refresh-timeout", refreshTimeout);
+        positive("max-concurrent-fetches", maxConcurrentFetches);
+        positive("max-concurrent-play-fetches", maxConcurrentPlayFetches);
+        positive("max-bytes", maxBytes);
+        positive("max-redirects", maxRedirects);
+        if (maxBytes == Integer.MAX_VALUE) {
+            throw refused("max-bytes");
         }
     }
 
@@ -36,13 +39,23 @@ public record WorkflowProperties(@DefaultValue("true") boolean enabled,
                 Duration.ofSeconds(20), Duration.ofSeconds(60));
     }
 
-    private static void validateTimeout(Duration value) {
+    private static void positive(String setting, int value) {
+        if (value <= 0) {
+            throw refused(setting);
+        }
+    }
+
+    private static void positive(String setting, Duration value) {
         try {
-            if (value == null || value.isNegative() || value.isZero() || value.toNanos() <= 0) {
-                throw new IllegalArgumentException("Workflow timeouts must be positive and finite");
+            if (value == null || value.toNanos() <= 0) {
+                throw refused(setting);
             }
         } catch (ArithmeticException _) {
-            throw new IllegalArgumentException("Workflow timeouts must be positive and finite");
+            throw refused(setting);
         }
+    }
+
+    private static IllegalArgumentException refused(String setting) {
+        return new IllegalArgumentException("home-control.workflows." + setting + " must be positive and finite");
     }
 }
