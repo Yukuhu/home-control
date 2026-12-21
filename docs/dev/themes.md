@@ -238,8 +238,8 @@ do not. Names without a leading dot in the class list are still class selectors,
 `skeleton`, `skip-link`, `source`, `source-links`, `source-preferences`, `speaker-group`, `strip`, `subtitle`,
 `table-scroll`, `theme-actions`, `theme-boot`, `theme-card`, `theme-grid`, `theme-library`, `theme-meta`,
 `theme-picker`, `theme-preview`, `theme-review`, `theme-select`, `theme-swatch`, `theme-toggle`,
-`theme-toggle-label`, `tile`, `tile-play`, `tiles`, `title`, `toast-action`, `touchpad`, `unroutable`, `up`,
-`user-code`, `visually-hidden`, `volume`, `welcome-card`, `workflow-call`, `workflow-call-header`,
+`theme-toggle-label`, `tile`, `tile-play`, `tiles`, `title`, `toast-action`, `toast-close`, `touchpad`, `unroutable`,
+`up`, `user-code`, `visually-hidden`, `volume`, `welcome-card`, `workflow-call`, `workflow-call-header`,
 `workflow-checkbox`, `workflow-editor`, `workflow-field`, `workflow-phase`, `workflow-row`, `workflow-sample`.
 
 ### ID hooks

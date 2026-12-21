@@ -215,6 +215,15 @@
         <p id="sheet-pin-error" class="error" role="alert" hidden></p>
     </form>
 </dialog>
-<output id="toast" hidden aria-live="polite"><span class="toast-text"></span><button type="button" class="toast-action" hidden></button></output>
+<!--/* What toast.js shows, a screen reader hears from the announcer: a region that was hidden is not read out. */-->
+<div id="toast-announcer" class="visually-hidden">
+    <output id="toast-status"></output>
+    <div id="toast-alert" role="alert"></div>
+</div>
+<div id="toast" hidden>
+    <span class="toast-text"></span>
+    <button type="button" class="toast-action" hidden></button>
+    <button type="button" class="toast-close" aria-label="Close this message">✕</button>
+</div>
 </body>
 </html>

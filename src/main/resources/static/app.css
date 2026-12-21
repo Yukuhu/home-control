@@ -227,9 +227,14 @@ kbd { font: var(--font-size-caption) var(--font-mono); padding: .15rem .25rem; b
 .drawer:modal #toast {
     left: calc(var(--remote-vx, 0px) + var(--remote-vw, 100%) / 2);
     top: calc(var(--remote-vy, 0px) + var(--remote-vh, 100dvh) - 1rem - var(--safe-bottom));
-    bottom: auto; transform: translate(-50%, -100%); max-width: calc(var(--remote-vw, 100%) - 2rem); flex-wrap: wrap;
+    bottom: auto; transform: translate(-50%, -100%); max-width: calc(var(--remote-vw, 100%) - 2rem);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
 }
-.toast-action { flex-shrink: 0; font-size: var(--font-size-small); }
+.drawer:modal .toast-close { align-self: start; }
+/* In a grid, on a phone and over the remote, the action goes below the text and the close button. */
+.toast-text { grid-area: 1 / 1; min-width: 0; }
+.toast-action { grid-area: 2 / 1 / auto / -1; flex-shrink: 0; font-size: var(--font-size-small); }
+.toast-close { grid-area: 1 / 2; flex: none; width: 44px; min-height: 44px; margin: -.45rem -.6rem -.45rem 0; padding: 0; border-color: transparent; border-radius: var(--radius-round); background: transparent; }
 /* Settings and onboarding keep the same form contracts, with room to breathe. */
 main.setup { max-width: 1300px; padding: 3rem clamp(1.25rem, 4vw, 4rem) 5rem; margin: auto; }
 .setup-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 2.5rem; align-items: start; }
@@ -331,7 +336,8 @@ html:has(.drawer:modal), body:has(.drawer:modal) { overflow: hidden; }
     #sports-providers table, #sports-providers tbody, #sports-providers tr, #sports-providers td { display: block; }
     #sports-providers thead { display: none; }
     .auth-card { padding: 1.75rem; }
-    #toast { flex-wrap: wrap; }
+    #toast { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    .toast-close { align-self: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
     button, .button, .chip-group { transition: background-color .15s, border-color .15s, transform .15s; }
