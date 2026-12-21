@@ -91,6 +91,8 @@ lengths under `home-control.sports.thesportsdb.sport-durations` need a unit (`90
 milliseconds.
 
 Durations take a unit (`10s`, `2m`, `6h`); a bare number of a key that was once `…-seconds` still means seconds.
+A duration or number a setting cannot work with, such as a refresh interval of `0s`, a poll interval of zero or any
+negative value, stops the app at startup with a message that names the setting.
 
 [Security](security.md#allowed-hosts-and-origins) explains which host names the app answers to, and when
 `HOME_CONTROL_ALLOWED_HOSTS` and `HOME_CONTROL_TRUSTED_ORIGINS` are needed.
@@ -119,6 +121,18 @@ A dashboard preference in `sources.json` that this version does not accept, such
 service it does not offer or a refresh interval outside 1 to 1440 minutes, is left out when the
 file is read and named once in the log; the household's other choices still apply. It stays in
 the file until the next change saved under **Setup → Dashboard**, which saves without it.
+
+## Module switches
+
+A module's switch is `home-control.<module>.enabled`, or `HOME_CONTROL_<MODULE>_ENABLED` as an environment variable. It
+takes `true`, `on`, `yes` or `1` to switch the module on and `false`, `off`, `no` or `0` to switch it off, in any case.
+Anything else stops the app at startup with a message that names the setting and its value. An empty value counts as
+that too: leave the setting out to keep the module's default.
+
+Once started, the app logs one line that says which modules are on and why, such as `Modules: androidtv on (default),
+…, bluetooth off (default), …, jellyfin off (home-control.jellyfin.enabled=no), …`. If a module is
+not as you set it there, your setting did not reach the app: check its spelling, and run `docker compose up -d` after
+changing `compose.yaml`.
 
 ## Java options
 
@@ -149,8 +163,9 @@ are `--env TZ=Europe/Berlin --log-opt max-size=10m --log-opt max-file=3 --stop-t
 `docker compose logs --since 30m shield-remote` shows what the app logged in the last half hour; add `-f` to keep
 following it. On CasaOS the app's page has its logs, or use `docker logs --since 30m` with the container's name.
 
-While everything works the log stays quiet: only starting something in Jellyfin or VLC on an Android TV or a Mac logs
-its steps. Beyond that, at the default level, the log says what failed:
+While everything works the log stays quiet: the start says which [modules](#module-switches) are on, and starting
+something in Jellyfin or VLC on an Android TV or a Mac logs its steps. Beyond that, at the default level, the log says
+what failed:
 
 - a command, a play or a **Test deep link** that failed, for example `POST /devices/{id}/key/{key} for
   tizen-192-168-1-30 failed: DeviceOfflineException: Bedroom TV is not connected`: the request, the device's id, what

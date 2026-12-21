@@ -24,8 +24,8 @@ public record TmdbProperties(@DefaultValue("true") boolean enabled,
                              Duration requestTimeout,
                              @DefaultValue("20") @Positive int railSize,
                              @DefaultValue("40") @Positive int trendingCandidates,
-                             @DefaultValue("24h") Duration providerCacheTtl,
-                             @DefaultValue("24h") Duration configurationCacheTtl,
+                             @DefaultValue("24h") @DurationMin(nanos = 0) Duration providerCacheTtl,
+                             @DefaultValue("24h") @DurationMin(nanos = 0) Duration configurationCacheTtl,
                              Map<String, List<Integer>> providerIds,
                              @DefaultValue("false") boolean allowLoopback) {
 

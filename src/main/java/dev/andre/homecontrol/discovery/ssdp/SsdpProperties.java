@@ -21,7 +21,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record SsdpProperties(@DefaultValue("true") boolean enabled,
                              @DefaultValue("239.255.255.250") @NotBlank String multicastAddress,
-                             @DefaultValue("1900") @Min(0) @Max(65535) int port,
+                             @DefaultValue("1900") @Min(1) @Max(65535) int port,
                              @DefaultValue("1900") @Min(0) @Max(65535) int listenPort,
                              @DefaultValue("60s") @DurationUnit(ChronoUnit.SECONDS) @DurationMin(nanos = 1)
                              Duration searchInterval,
