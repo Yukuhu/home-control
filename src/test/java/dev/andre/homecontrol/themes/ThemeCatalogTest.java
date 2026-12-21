@@ -267,9 +267,9 @@ class ThemeCatalogTest {
         var files = withFont(files("custom", ""));
         catalog.install(zip(files), null);
         Map<String, byte[]> exported = unzip(catalog().export("custom"));
-        assertThat(exported).containsOnlyKeys(files.keySet());
-        assertThat(exported.get(FONT)).isEqualTo(font());
-        assertThat(exported.get("theme.css")).isEqualTo(files.get("theme.css"));
+        assertThat(exported).containsOnlyKeys(files.keySet())
+                .containsEntry(FONT, font())
+                .containsEntry("theme.css", files.get("theme.css"));
         assertThat(new String(exported.get("tokens.json"), StandardCharsets.UTF_8)).contains("\"theme-color\"");
     }
 

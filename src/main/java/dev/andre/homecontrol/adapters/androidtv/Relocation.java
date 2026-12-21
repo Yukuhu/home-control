@@ -9,7 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
-import javax.net.ssl.SSLSocket;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -196,7 +195,7 @@ final class Relocation {
         if (credential.isEmpty()) {
             return false;
         }
-        try (SSLSocket _ = TlsSockets.connect(found.host(), found.port(), credential.get(), handshakeTimeoutMillis,
+        try (var _ = TlsSockets.connect(found.host(), found.port(), credential.get(), handshakeTimeoutMillis,
                 fingerprint(device))) {
             return true;
         } catch (IOException e) {

@@ -36,7 +36,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class FakeRemoteServer implements AutoCloseable {
 
-    private final ClientCertificate identity;
     private final SSLServerSocket serverSocket;
     private final CountDownLatch handshakeComplete = new CountDownLatch(1);
 
@@ -106,7 +105,6 @@ public class FakeRemoteServer implements AutoCloseable {
      * addresses.
      */
     public FakeRemoteServer(ClientCertificate identity, String address) throws Exception {
-        this.identity = identity;
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(TlsSockets.keyManagers(identity),
                 new TrustManager[]{TlsSockets.PAIRING_TRUST}, new SecureRandom());

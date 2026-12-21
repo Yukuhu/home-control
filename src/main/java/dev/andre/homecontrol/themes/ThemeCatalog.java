@@ -158,6 +158,24 @@ public final class ThemeCatalog {
         }
     }
 
+    /** The revision an update to {@code sourceRevision} stops retaining, whose files count as freed, or null. */
+    private static String stopsRetaining(Revision previous, String sourceRevision) {
+        if (previous == null || previous.previous() == null || previous.previous().equals(sourceRevision)) return null;
+        return previous.previous();
+    }
+
+    /**
+     * Under the monitor: refuses an install that would take the imported themes past {@link #MAX_STORAGE}, counting the
+     * files of the revision it stops retaining as freed and a revision already on disk as taking nothing more.
+     */
+    private void checkStorage(String id, ThemePackage candidate, Path revisionPath, String replaced) throws IOException {
+        long freed = replaced == null ? 0 : bytesUnder(revisionPath(id, replaced));
+        long added = Files.exists(revisionPath, LinkOption.NOFOLLOW_LINKS) ? 0 : candidate.storedSize();
+        if (bytesUnder(directory) - freed + added > MAX_STORAGE) {
+            throw new ThemeException(507, "Imported theme storage exceeds the 256 MiB limit, including retained revisions.");
+        }
+    }
+
     /** Under the monitor. */
     private ThemeDescriptor install(ThemePackage candidate, String expectedRevision) {
         writable();
@@ -169,16 +187,10 @@ public final class ThemeCatalog {
         if (candidate.revision().equals(current)) throw new ThemeException(409, "This theme package is already installed.");
         if (previous == null && entries.size() >= MAX_IMPORTS) throw new ThemeException(507, "The limit of 32 imported themes has been reached.");
         Path revisionPath = revisionPath(id, candidate.sourceRevision());
-        // The revision this update stops retaining, whose files count as freed.
-        String replaced = previous != null && previous.previous() != null && !previous.previous().equals(candidate.sourceRevision())
-                ? previous.previous() : null;
+        String replaced = stopsRetaining(previous, candidate.sourceRevision());
         boolean published = false;
         try {
-            long freed = replaced == null ? 0 : bytesUnder(revisionPath(id, replaced));
-            long added = Files.exists(revisionPath, LinkOption.NOFOLLOW_LINKS) ? 0 : candidate.storedSize();
-            if (bytesUnder(directory) - freed + added > MAX_STORAGE) {
-                throw new ThemeException(507, "Imported theme storage exceeds the 256 MiB limit, including retained revisions.");
-            }
+            checkStorage(id, candidate, revisionPath, replaced);
             published = publish(candidate);
             Map<String, Revision> next = new LinkedHashMap<>(entries);
             next.put(id, new Revision(candidate.sourceRevision(), previous == null ? null : previous.current()));

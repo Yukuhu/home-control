@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import org.mockito.Mockito;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -186,7 +187,7 @@ class WorkflowModuleSwitchTest {
     @Configuration(proxyBeanMethods = false)
     static class ReadingCacheConfiguration {
         @Bean ContentSources sources(List<ContentSource> sources) {
-            return new ContentSources(sources.stream().map(source -> spy(source)).toList());
+            return new ContentSources(sources.stream().map(Mockito::spy).toList());
         }
         @Bean Fetches fetches() { return new Fetches(); }
         // The loads run on the test's thread: there is no executor to shut down when the context closes.
