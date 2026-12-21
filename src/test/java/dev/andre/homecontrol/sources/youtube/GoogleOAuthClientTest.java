@@ -4,6 +4,8 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.URI;
@@ -57,6 +59,34 @@ class GoogleOAuthClientTest {
         String body = fake.requests("/oauth/device/code").getFirst().body();
         assertThat(body).isEqualTo("client_id=123-abc.apps.googleusercontent.com"
                 + "&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.readonly");
+    }
+
+    private URI verificationUrl(String answered) throws IOException {
+        start();
+        fake.respond("POST", "/oauth/device/code", FakeGoogleServer.Canned.json(200,
+                FakeGoogleServer.fixture("oauth-device-code.json").replace("https://www.google.com/device", answered)));
+
+        GoogleOAuthClient.DeviceCode code = client.requestDeviceCode("cid");
+
+        assertThat(code.userCode()).isEqualTo("GQVQ-JKEC");
+        return code.verificationUrl();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://www.google.com/device", "https://google.com/device", "HTTPS://WWW.GOOGLE.COM/device",
+            "https://www.google.com/device?user_code=GQVQ-JKEC"})
+    void anHttpsPageOfGooglesIsShownForTheCode(String url) throws IOException {
+        assertThat(verificationUrl(url)).isEqualTo(URI.create(url));
+    }
+
+    /** The household signs in to Google on that page. A value that is no address must not end the sign-in either. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://evil.example/device", "http://www.google.com/device", "https://google.com.evil.example/",
+            "https://www.google.com@evil.example/device", "https://evil.example@www.google.com/device",
+            "https://accounts.google.com/device", "https://www.google.com:8443/device", "//www.google.com/device",
+            "/device", "https:www.google.com", "javascript:alert(1)", "not a uri", "https://[", ""})
+    void anyOtherVerificationPageIsReplacedByGooglesOwn(String url) throws IOException {
+        assertThat(verificationUrl(url)).isEqualTo(URI.create("https://www.google.com/device"));
     }
 
     @Test
