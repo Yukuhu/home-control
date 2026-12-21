@@ -10,6 +10,7 @@ import dev.andre.homecontrol.adapters.support.PlayPauseToggle;
 import dev.andre.homecontrol.adapters.support.Reconnector;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.adapters.support.WakeOnLanPower;
 import dev.andre.homecontrol.adapters.webos.protocol.SsapConnection;
 import dev.andre.homecontrol.adapters.webos.protocol.SsapException;
@@ -63,6 +64,8 @@ public class WebOsSession implements DeviceHandle, InputListing {
     private static final Set<String> STANDBY_STATES = Set.of("Suspend", "Active Standby", "Power Off");
 
     private final Device device;
+    /** Why the device cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final WebOsProperties properties;
     private final WebOsTimings timings;
     private final HttpClient http;
@@ -88,6 +91,7 @@ public class WebOsSession implements DeviceHandle, InputListing {
                  LearnedSettings learned, DeviceSecrets secrets, WakeOnLan wakeOnLan, Consumer<DeviceState> onChange,
                  Runnable onClose) {
         this.device = device;
+        this.unreachable = new UnreachableLog(log, device);
         this.properties = properties;
         this.timings = timings;
         this.http = http;
@@ -247,6 +251,7 @@ public class WebOsSession implements DeviceHandle, InputListing {
             if (!key.equals(clientKey)) {
                 secrets.putDeviceSecret(WebOsSettings.secretName(settings.keyRef()), key); // a key implies a reference
             }
+            unreachable.connected();
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED).withPower(true));
             subscribeToState(opened);
             loadInputs(opened);
@@ -259,7 +264,7 @@ public class WebOsSession implements DeviceHandle, InputListing {
             return Reconnector.Outcome.STOP;
         } catch (IOException e) {
             closeQuietly(opened);
-            log.debug("{} is not reachable: {}", device.name(), e.getMessage());
+            unreachable.failed(e);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED).withPower(false).withCurrentApp(null));
             return Reconnector.Outcome.RETRY;
         }

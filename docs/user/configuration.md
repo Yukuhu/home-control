@@ -144,6 +144,43 @@ finish and then closes its connections to the devices. That usually takes a few 
 container that takes more than 10, so the same files allow it 45 (`stop_grace_period`). With `docker run`, the settings
 are `--env TZ=Europe/Berlin --log-opt max-size=10m --log-opt max-file=3 --stop-timeout 45`.
 
+## Logs and log levels
+
+`docker compose logs --since 30m shield-remote` shows what the app logged in the last half hour; add `-f` to keep
+following it. On CasaOS the app's page has its logs, or use `docker logs --since 30m` with the container's name.
+
+While everything works the log stays quiet: only starting something in Jellyfin or VLC on an Android TV or a Mac logs
+its steps. Beyond that, at the default level, the log says what failed:
+
+- a command, a play or a **Test deep link** that failed, for example `POST /devices/{id}/key/{key} for
+  tizen-192-168-1-30 failed: DeviceOfflineException: Bedroom TV is not connected`: the request, the device's id, what
+  kind of failure it was, in brackets the failures behind it if there were any, and the reason the dashboard showed. A
+  content source that fails while a device is asked to play something from it is logged the same way;
+- a play from the play sheet or a Mac that failed or found no way to the device, with the device, the route it tried
+  (such as `render` or `app-link`) and why;
+- a device that was connected and cannot be reached any more, with the reason, for example `Cannot reach Bedroom TV
+  (tizen-192-168-1-30) since it was connected: IOException: Could not open
+  wss://192.168.1.30:8002/api/v2/channels/samsung.remote.control: ConnectException`. A line that says `Lost the
+  connection` often comes before it. Nearly all the retries that follow show only at DEBUG, as does a device that is
+  simply off since the start.
+
+A dashboard row that cannot load, a search that fails and a content source that cannot be connected in **Setup** say why
+on the page; the log usually has nothing about them.
+
+To see more of one part, raise its level with an environment variable under `environment:` in `compose.yaml`, then
+run `docker compose up -d` again. `LOGGING_LEVEL_DEV_ANDRE_HOMECONTROL_ADAPTERS_TIZEN=DEBUG` logs every attempt to
+reach a Samsung TV and why it failed. The last word names the part: `ANDROIDTV`, `CAST`, `WEBOS`, `TIZEN`, `UPNP`,
+`SONOS`, `BLUETOOTH` or `MAC` after `ADAPTERS_`; `JELLYFIN`, `YOUTUBE`, `TMDB`, `PINNED`, `SPORTS` or `WORKFLOWS`
+after `SOURCES_`; and `LOGGING_LEVEL_DEV_ANDRE_HOMECONTROL_DISCOVERY=DEBUG` for mDNS and SSDP. Remove the variable
+again when you are done: DEBUG is chatty.
+
+What is safe to paste into a bug report: Home Control keeps passwords, pairing keys, API keys and tokens out of its
+log, and cuts the query off the URLs it logs (`…/stream.flac?…`), because a stream URL can carry your Jellyfin key.
+The log does name your devices, their addresses on your network and your servers' host names; read the part you paste
+and replace what you would rather not share. Raise only Home Control's own parts (`DEV_ANDRE_HOMECONTROL_…`), never
+`LOGGING_LEVEL_ORG_APACHE_HC`: at DEBUG that library logs whole requests to your content sources, keys included.
+`LOGGING_LEVEL_ROOT=DEBUG` leaves it at INFO for that reason.
+
 ## Renamed settings
 
 Older versions used different names. They keep working, and the log says which new name to use:

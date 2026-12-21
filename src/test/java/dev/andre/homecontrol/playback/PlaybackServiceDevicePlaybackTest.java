@@ -19,11 +19,16 @@ import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.core.playback.PlayableResolver;
 import dev.andre.homecontrol.core.playback.ServiceLinks;
 import dev.andre.homecontrol.sources.jellyfin.JellyfinPlayable;
+import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.testsupport.Planners;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.net.URI;
+import java.nio.file.AccessDeniedException;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -157,5 +162,54 @@ class PlaybackServiceDevicePlaybackTest {
 
         assertThat(playback.play("gone", FILM, false))
                 .isEqualTo(new Outcome.Failed(Failure.FAILED, "No device with id gone"));
+    }
+
+    /** The Mac hears why; the log says so too, for the bug report, as it does for a play from the browser. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aPlayThatFailsBeforeAnyRouteIsTriedIsLogged(CapturedOutput output) {
+        assertThat(playback.play("gone", FILM, false)).isInstanceOf(Outcome.Failed.class);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("PlaybackServiceDevicePlayback")))
+                .singleElement().asString()
+                .contains(" INFO ")
+                .contains("Play of an item from tmdb on gone failed: DeviceNotFoundException: No device with id gone");
+    }
+
+    /** Playing can save something, such as this server's YouTube remote id: /data that takes no files is a warning. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFileThatCannotBeWrittenIsAWarningWithWhatToCheck(CapturedOutput output) {
+        willThrow(new StorageException("Cannot write /data/sources.json; check that /data is writable",
+                new AccessDeniedException("/data/sources.json"))).given(commands).execute(any(), any());
+
+        assertThat(playback.play("mac", FILM, false)).isInstanceOf(Outcome.Failed.class);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("PlaybackServiceDevicePlayback")))
+                .singleElement().asString()
+                .contains(" WARN ")
+                .contains("Play of an item from tmdb on mac failed: StorageException (AccessDeniedException):"
+                        + " Cannot write /data/sources.json; check that /data is writable");
+    }
+
+    /**
+     * A fault of this server has a message nobody made clean, such as the JDK's, which quotes a whole URL. Its kind and
+     * the place it was thrown are enough to find it.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anUnexpectedFailureIsAWarningThatNamesItsKindAndPlaceButNotItsMessage(CapturedOutput output) {
+        willThrow(new IllegalArgumentException(
+                "Illegal character in query: http://nas.local/stream?api_key=CANARY-9c2e |"))
+                .given(commands).execute(any(), any());
+
+        assertThat(playback.play("mac", FILM, false)).isInstanceOf(Outcome.Failed.class);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("PlaybackServiceDevicePlayback")))
+                .singleElement().asString()
+                .contains(" WARN ")
+                .containsPattern("Play of an item from tmdb on mac failed: IllegalArgumentException"
+                        + " at dev\\.andre\\.homecontrol\\.playback\\.PlaybackService\\.execute:\\d");
+        assertThat(output.getAll()).doesNotContain("CANARY");
     }
 }

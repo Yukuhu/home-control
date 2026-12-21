@@ -111,7 +111,24 @@ alone.
 A protocol class reports a failed exchange with an `IOException`: a `DeviceTimeoutException` when the device did not
 answer in time, a `DeviceRefusedException` when it answered no, with the device's reason. A parser of received data
 may throw `IllegalArgumentException` for input it cannot read; its caller decides what that means. Sessions turn
-the `IOException`s into core exceptions through `DeviceCalls`, and pairing services into pairing results.
+the `IOException`s into core exceptions through `DeviceCalls`, which keeps the `IOException` as the cause, and pairing
+services into pairing results.
+
+A command or play that failed leaves one INFO line in the log, so a bug report's log says what went wrong. `ErrorAdvice`
+writes it for a request that failed on a device, a source or a file (a file at WARN): the request's mapping rather than
+its path, the registered id of the device its `{id}` names, and `FailureText`, which is the exception's kind, the kinds
+of its causes and its user-facing message on one line of limited length. The causes' own messages are left out: nothing
+made them clean. So whoever turns one exception into another passes it on as the cause and keeps its words out of the
+message where they may hold a key. `PlaybackService` writes the line for a play attempt that failed or found no route,
+naming the route by its key, never by its URL or LOAD, and `DeepLinkTestService` for a test link that was not opened,
+which the setup page shows as a result rather than an error. `PlaybackServiceDevicePlayback` writes it for a Mac's play
+that ended before a route was tried; a fault of the server there is a WARN with its kind and the place in the code, for
+its message may quote a key. A message that names a link names it through `RedactedUris`. A `ContentSourceException`
+that ends a rail's load, a search or a source's setup is shown on the page and not logged.
+
+Each session reports why it cannot reach its device through an `UnreachableLog`: the first failure after a connection at
+INFO, every retry after it at DEBUG, through the session's own logger. A session calls `connected()` once nothing of the
+connect can fail any more, or a device that never gets further is news at every attempt.
 
 A device's reason reaches logs and the browser's messages, and a device may echo the stream URL it was given, with a
 Jellyfin `ApiKey` in its query. So the protocols pass the free text a device sends with a refusal through

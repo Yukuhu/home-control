@@ -13,6 +13,7 @@ import dev.andre.homecontrol.adapters.support.DeviceCalls;
 import dev.andre.homecontrol.adapters.support.Reconnector;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.CastAppQuery;
 import dev.andre.homecontrol.core.Device;
@@ -57,6 +58,8 @@ public class CastSession implements DeviceHandle, ReceiverApps {
     private static final Logger log = LoggerFactory.getLogger(CastSession.class);
 
     private final Device device;
+    /** Why the device cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
     private final CastSettings settings;
     private final CastTimings timings;
     private final StatePublisher publisher;
@@ -85,6 +88,7 @@ public class CastSession implements DeviceHandle, ReceiverApps {
 
     CastSession(Device device, CastTimings timings, Consumer<DeviceState> onChange, Runnable onClosed) {
         this.device = device;
+        this.unreachable = new UnreachableLog(log, device);
         this.settings = CastSettings.of(device);
         this.timings = timings;
         this.publisher = new StatePublisher(device.id(), DeviceState.initial(), onChange);
@@ -231,7 +235,7 @@ public class CastSession implements DeviceHandle, ReceiverApps {
             if (opened != null) {
                 opened.close();
             }
-            log.debug("Could not reach Cast receiver {} at {}:{}: {}", device.id(), settings.host(), settings.port(), e.getMessage());
+            unreachable.failed(e);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
             return Reconnector.Outcome.RETRY;
         }
@@ -302,6 +306,7 @@ public class CastSession implements DeviceHandle, ReceiverApps {
             if (publisher.current().status() == DeviceStatus.CONNECTING) {
                 firstAnswer.cancel();
                 reconnector.connected();
+                unreachable.connected();
             }
             Optional<ReceiverStatus.ReceiverApp> foreground = status.foregroundApp();
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED).withPower(!status.standBy())

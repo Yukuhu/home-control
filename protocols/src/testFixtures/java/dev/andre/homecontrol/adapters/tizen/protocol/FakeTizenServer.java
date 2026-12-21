@@ -151,6 +151,15 @@ public class FakeTizenServer implements AutoCloseable {
         remote.dropAll();
     }
 
+    /** The TV ends its open channels with a close handshake; {@link #openChannels()} is 0 once all clients answered. */
+    public void closeChannels() {
+        openConnections.forEach(FakeWebSocketServer.Connection::closeNormally);
+    }
+
+    public int openChannels() {
+        return remote.openConnections();
+    }
+
     /**
      * The TV lost power or dropped off the network without closing anything: REST stops answering, and the open
      * channel keeps taking messages but never answers again. New connections are not answered either.

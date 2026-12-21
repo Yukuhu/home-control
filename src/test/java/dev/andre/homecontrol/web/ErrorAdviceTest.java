@@ -1,35 +1,56 @@
 package dev.andre.homecontrol.web;
 
 import dev.andre.homecontrol.core.ActionFailedException;
+import dev.andre.homecontrol.core.Device;
+import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceOfflineException;
+import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.playback.UnroutableException;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.storage.StorageException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.ConnectException;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Every core exception becomes one status and a plain-text body a toast can show as it is. */
+/**
+ * Every core exception becomes one status and a plain-text body a toast can show as it is. A device or source that
+ * failed also leaves one line in the log, for the bug report.
+ */
+@ExtendWith(OutputCaptureExtension.class)
 class ErrorAdviceTest {
+
+    private static final Device TV = new Device("androidtv-192-168-1-20", "Living Room TV", DeviceKind.ANDROID_TV,
+            "192.168.1.20", Map.of(), Instant.EPOCH);
 
     private static final Map<String, Supplier<RuntimeException>> THROWN = Map.of(
             "not-found", () -> new DeviceNotFoundException("No device with id ghost"),
@@ -47,10 +68,18 @@ class ErrorAdviceTest {
         String fail(@PathVariable String kind) {
             throw THROWN.get(kind).get();
         }
+
+        @PostMapping("/devices/{id}/key/{key}")
+        String key(@PathVariable String id, @PathVariable String key) {
+            throw new DeviceOfflineException("Living Room TV could not be reached to press home",
+                    new ConnectException("Connection refused"));
+        }
     }
 
+    private final DeviceQueries devices = mock(DeviceQueries.class);
+
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new Throwing())
-            .setControllerAdvice(new ErrorAdvice()).build();
+            .setControllerAdvice(new ErrorAdvice(devices)).build();
 
     static Stream<Arguments> mappings() {
         return Stream.of(
@@ -82,5 +111,66 @@ class ErrorAdviceTest {
         mockMvc.perform(get("/throw/login"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().doesNotExist("HX-Redirect"));
+    }
+
+    @Test
+    void aFailedCommandLogsOneLineNamingTheRequestTheDeviceAndTheCause(CapturedOutput output) throws Exception {
+        given(devices.device(TV.id())).willReturn(Optional.of(TV));
+
+        mockMvc.perform(post("/devices/" + TV.id() + "/key/home")).andExpect(status().isConflict());
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("ErrorAdvice")))
+                .singleElement().asString()
+                .contains(" INFO ")
+                .contains("POST /devices/{id}/key/{key} for androidtv-192-168-1-20 failed: "
+                        + "DeviceOfflineException (ConnectException): "
+                        + "Living Room TV could not be reached to press home");
+    }
+
+    /** The id in the path is the browser's: only an id the registry knows is written to the log. */
+    @Test
+    void anIdTheRegistryDoesNotKnowIsNotLogged(CapturedOutput output) throws Exception {
+        given(devices.device("ghost")).willReturn(Optional.empty());
+
+        mockMvc.perform(post("/devices/ghost/key/home")).andExpect(status().isConflict());
+
+        assertThat(output.getOut()).contains("POST /devices/{id}/key/{key} failed: DeviceOfflineException")
+                .doesNotContain("ghost");
+    }
+
+    @ParameterizedTest
+    @MethodSource("logged")
+    void eachFailureOfADeviceSourceOrFileIsLogged(String kind, String level, String failure, CapturedOutput output)
+            throws Exception {
+        mockMvc.perform(get("/throw/" + kind));
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("ErrorAdvice")))
+                .singleElement().asString()
+                .contains(" " + level + " ")
+                .contains("GET /throw/{kind} failed: " + failure);
+    }
+
+    static Stream<Arguments> logged() {
+        return Stream.of(
+                Arguments.of("offline", "INFO", "DeviceOfflineException: Shield is offline"),
+                Arguments.of("unsupported", "INFO", "UnsupportedActionException: Shield cannot switch inputs"),
+                Arguments.of("unroutable", "INFO", "UnroutableException: Shield: this device cannot open app links"),
+                Arguments.of("failed", "INFO", "ActionFailedException: Shield refused the key"),
+                Arguments.of("source", "INFO", "ContentSourceException: Jellyfin did not answer"),
+                Arguments.of("storage", "WARN",
+                        "StorageException: Cannot write /data/sources.json; check that /data is writable"));
+    }
+
+    /** An unknown device or a missing login is the browser's mistake, not a failure worth a line. */
+    @ParameterizedTest
+    @MethodSource("notLogged")
+    void theBrowsersOwnMistakesAreNotLogged(String kind, CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/throw/" + kind));
+
+        assertThat(output.getOut()).doesNotContain("ErrorAdvice");
+    }
+
+    static Stream<String> notLogged() {
+        return Stream.of("not-found", "login");
     }
 }

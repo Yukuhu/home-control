@@ -11,6 +11,7 @@ import dev.andre.homecontrol.adapters.support.DeviceCalls;
 import dev.andre.homecontrol.adapters.support.Reconnector;
 import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
+import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceHandle;
@@ -69,6 +70,8 @@ public class AndroidTvSession implements DeviceHandle {
     private final ConnectionSlot<RemoteConnection> connection;
     private final Runnable onClosed;
     private final Duration unpairedLatchAfter;
+    /** Why the device cannot be reached, said once at INFO after it was connected. */
+    private final UnreachableLog unreachable;
 
     /** Loop thread only. */
     private int consecutiveUnpaired;
@@ -111,6 +114,7 @@ public class AndroidTvSession implements DeviceHandle {
         this.connection = new ConnectionSlot<>("shield-session-" + device.id());
         this.onClosed = onClosed;
         this.unpairedLatchAfter = timings.unpairedLatchAfter();
+        this.unreachable = new UnreachableLog(log, device);
     }
 
     public void start() {
@@ -228,7 +232,7 @@ public class AndroidTvSession implements DeviceHandle {
         } catch (RemoteConnection.UnpairedException _) {
             return ambiguousUnpaired() ? Reconnector.Outcome.RETRY : Reconnector.Outcome.STOP;
         } catch (IOException e) {
-            log.debug("Could not reach {}: {}", device.host(), e.getMessage());
+            unreachable.failed(e);
             forgetAmbiguousVerdicts();
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
             return Reconnector.Outcome.RETRY;
@@ -241,6 +245,7 @@ public class AndroidTvSession implements DeviceHandle {
         }
         forgetAmbiguousVerdicts();
         reconnector.connected();
+        unreachable.connected();
         publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED));
     }
 

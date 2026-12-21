@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.cast;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.cast.protocol.CastIncoming;
 import dev.andre.homecontrol.adapters.cast.protocol.FakeCastReceiver;
 import dev.andre.homecontrol.core.Action;
@@ -18,6 +19,7 @@ import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.core.playback.CastLoads;
 import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -167,6 +169,21 @@ class CastSessionTest {
 
         seen.awaitStatus(DeviceStatus.DISCONNECTED);
         await().until(() -> receiver.connections() == 2 && session.state().connected());
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aReceiverThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() throws Exception {
+        try (var lines = new UnreachableLines(CastSession.class, "cast-127-0-0-1")) {
+            start(receiver.port());
+            awaitStatus();
+
+            receiver.close();
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString()
+                    .startsWith("Cannot reach Living Room TV (cast-127-0-0-1) since it was connected: ");
+        }
     }
 
     @Test

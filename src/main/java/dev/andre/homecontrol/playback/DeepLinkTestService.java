@@ -10,6 +10,7 @@ import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStateChangedEvent;
+import dev.andre.homecontrol.core.FailureText;
 import dev.andre.homecontrol.core.ForegroundAppReporting;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import org.slf4j.Logger;
@@ -88,7 +89,11 @@ public class DeepLinkTestService {
                 // Forgotten since the lookup above: the same 404 as an unknown device, not a test result.
                 throw e;
             } catch (ActionFailedException | DeviceOfflineException | UnsupportedActionException e) {
-                // Written for the user: the device and what it could not do.
+                // Written for the user: the device and what it could not do. The page gets no error, so it is logged
+                // here.
+                if (log.isInfoEnabled()) {
+                    log.info("The deep-link test on {} failed: {}", deviceId, FailureText.of(e));
+                }
                 return new DeepLinkTestResult(FAILED, before, null, "The test link was not opened: " + e.getMessage());
             } catch (RuntimeException e) {
                 // Anything else is a fault of this server, whose message may name its internals.

@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.bluetooth;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.bluetooth.bluez.BluetoothDeviceInfo;
 import dev.andre.homecontrol.adapters.bluetooth.bluez.BluezException;
 import dev.andre.homecontrol.adapters.bluetooth.bluez.FakeBluezClient;
@@ -21,6 +22,7 @@ import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -514,6 +516,23 @@ class BluetoothSpeakerSessionTest {
             assertThat(launcher.alive()).isZero();
             assertThat(session.state().status()).isEqualTo(DeviceStatus.DISCONNECTED);
         });
+    }
+
+    /** As with every device: why it cannot be reached is said once at INFO, and by each later poll only at DEBUG. */
+    @Test
+    void aBluezOutageIsLoggedOnceAtInfo() {
+        try (var lines = new UnreachableLines(BluetoothSpeakerSession.class, "bluetooth-aa-bb-cc-dd-ee-ff")) {
+            bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(true)
+                    .uuids(BluetoothDeviceInfo.A2DP_SINK);
+            start();
+            await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
+
+            bluez.unavailable(BLUEZ_NOT_RUNNING);
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString().startsWith("Cannot reach JBL Flip 5"
+                    + " (bluetooth-aa-bb-cc-dd-ee-ff) since it was connected: BluezException: ");
+        }
     }
 
     @Test

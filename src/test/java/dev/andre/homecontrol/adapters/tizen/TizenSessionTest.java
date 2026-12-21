@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.tizen;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.net.FakeWakeOnLanReceiver;
 import dev.andre.homecontrol.adapters.net.InsecureTls;
 import dev.andre.homecontrol.adapters.net.WakeOnLan;
@@ -11,6 +12,7 @@ import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceRegistry;
+import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.KeyPress;
@@ -20,13 +22,17 @@ import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.io.IOException;
 import java.net.URI;
@@ -42,6 +48,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.mock;
 
 class TizenSessionTest {
 
@@ -97,11 +106,16 @@ class TizenSessionTest {
     }
 
     private TizenSession start(Map<String, String> settings, TizenTimings timings, Consumer<DeviceState> listener) {
+        return start(settings, timings, listener, secrets);
+    }
+
+    private TizenSession start(Map<String, String> settings, TizenTimings timings, Consumer<DeviceState> listener,
+                               DeviceSecrets tokens) {
         Device device = new Device("samsung", "Samsung TV", DeviceKind.TIZEN, "127.0.0.1",
                 Map.of("tizen", stored(settings)), Instant.now());
         registry.save(device);
         session = new TizenSession(device, properties(tv), timings, InsecureTls.httpClient(Duration.ofSeconds(2)),
-                registry, learned(), secrets, new WakeOnLan(receiver.address()), listener, () -> { });
+                registry, learned(), tokens, new WakeOnLan(receiver.address()), listener, () -> { });
         session.start();
         return session;
     }
@@ -454,6 +468,19 @@ class TizenSessionTest {
         assertThat(stored("token")).isEqualTo(FakeTizenServer.TOKEN);
     }
 
+    /** A TV that shows its Allow prompt to an empty room is asked again for hours: the log says so once. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anUnansweredHandshakeIsLoggedOnceNotForEveryRetry(CapturedOutput output) {
+        tv.setAuthorization(FakeTizenServer.Authorization.IGNORE);
+        start(Map.of("paired", "true", "token", "999"));
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> tv.connections() >= 3);
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("did not answer the connection within")))
+                .singleElement().asString().contains(" INFO ").contains("Samsung TV did not answer the connection");
+    }
+
     @Test
     void anUnpairedTvRefusesCommandsUntilItIsPairedAgain() {
         start(Map.of());
@@ -516,6 +543,42 @@ class TizenSessionTest {
 
         states.awaitStatus(DeviceStatus.DISCONNECTED, Duration.ofSeconds(5));
         connected();
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aTvThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() {
+        try (var lines = new UnreachableLines(TizenSession.class, "samsung")) {
+            start(PAIRED);
+            connected();
+
+            tv.switchOff();
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString()
+                    .startsWith("Cannot reach Samsung TV (samsung) since it was connected: ");
+        }
+    }
+
+    /**
+     * A TV that authorises the channel and closes it at once was never connected, however often it does so: none of
+     * these attempts is news. Storing the token it issued is the last step before the channel is first used.
+     */
+    @Test
+    void aTvThatHangsUpAsSoonAsItAuthorisedIsNoNews() {
+        DeviceSecrets hangsUpMeanwhile = mock(DeviceSecrets.class);
+        willAnswer(_ -> {
+            tv.closeChannels();
+            await().atMost(Duration.ofSeconds(5)).until(() -> tv.openChannels() == 0);
+            return null;
+        }).given(hangsUpMeanwhile).putDeviceSecret(any(), any());
+        try (var lines = new UnreachableLines(TizenSession.class, "samsung")) {
+            start(Map.of("paired", "true"), TIMINGS, states, hangsUpMeanwhile);
+
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).isEmpty();
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.adapters.upnp;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.upnp.protocol.FakeUpnpRenderer;
 import dev.andre.homecontrol.adapters.upnp.protocol.SoapClient;
 import dev.andre.homecontrol.core.Action;
@@ -15,6 +16,7 @@ import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.testsupport.Fixtures;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
+import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -196,6 +198,19 @@ class UpnpSessionTest {
 
         fake.hangUp(false);
         await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
+    }
+
+    /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
+    @Test
+    void aRendererThatGoesAwaySaysWhyOnceAndItsRetriesOnlyAtDebug() {
+        try (var lines = new UnreachableLines(UpnpSession.class, "kitchen")) {
+            startConnected();
+
+            fake.hangUp(true);
+            lines.awaitTwoRetries();
+
+            assertThat(lines.at(Level.INFO)).singleElement().asString().contains(" (kitchen) since it was connected: ");
+        }
     }
 
     @Test

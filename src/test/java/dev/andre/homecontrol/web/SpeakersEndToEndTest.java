@@ -16,8 +16,11 @@ import dev.andre.homecontrol.discovery.ssdp.protocol.FakeSsdpResponder;
 import dev.andre.homecontrol.discovery.ssdp.SsdpDiscovery;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -35,6 +38,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -49,6 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class SpeakersEndToEndTest {
 
     static final String LIVING = "RINCON_000E58A0B1C201400";
@@ -57,6 +63,8 @@ class SpeakersEndToEndTest {
     static final String LIVING_ID = "sonos-127-0-0-2";
     static final String KITCHEN_ID = "sonos-127-0-0-3";
     static final Duration WAIT = Duration.ofSeconds(10);
+    /** A key in a stream URL, which nothing the application logs or answers may repeat. */
+    static final String CANARY = "CANARY-5e1f0c";
     static final FakeSsdpResponder SSDP;
     static final FakeUpnpRenderer RENDERER;
     static final FakeSonosHousehold HOUSEHOLD;
@@ -143,7 +151,7 @@ class SpeakersEndToEndTest {
     // One journey (discover, control, group, forget); each step needs the state the previous one left behind.
     @SuppressWarnings("java:S5961")
     @Test
-    void discoversControlsAndGroupsSpeakers() throws Exception {
+    void discoversControlsAndGroupsSpeakers(CapturedOutput output) throws Exception {
         // 1. The renderer answers the search; the Sonos household is learned from one room's announcement.
         await().atMost(WAIT).untilAsserted(() -> {
             announceLivingRoom();
@@ -199,10 +207,22 @@ class SpeakersEndToEndTest {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(content().string("Kitchen Speaker cannot play video/mp4"));
 
+        // 7b. A stream the renderer refuses, echoing its URL and key: the log names the device, the request and the
+        // cause for the bug report, and neither the toast nor the log repeats the key.
+        String keyed = "http://127.0.0.1:9/music/a.flac?api_key=" + CANARY;
+        RENDERER.fail("SetAVTransportURI", 716, "Cannot open " + keyed, 1);
+        mockMvc.perform(post("/devices/" + RENDERER_ID + "/play").param("uri", keyed))
+                .andExpect(status().isBadGateway())
+                .andExpect(content().string(not(containsString(CANARY))));
+        assertThat(output.getOut()).contains("POST /devices/{id}/play for " + RENDERER_ID
+                + " failed: RendererFaultException: Kitchen Speaker refused to ");
+
         // 8. Gone: commands are 409. Back: its announcement skips the 30 s reconnect backoff.
         RENDERER.hangUp(true);
         awaitStatus(RENDERER_ID, DeviceStatus.DISCONNECTED);
         mockMvc.perform(post("/devices/" + RENDERER_ID + "/volume").param("level", "10")).andExpect(status().isConflict());
+        await().atMost(WAIT).untilAsserted(() -> assertThat(output.getOut())
+                .contains("Cannot reach Kitchen Speaker (" + RENDERER_ID + ") since it was connected: "));
         RENDERER.hangUp(false);
         notify("127.0.0.1", "NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: urn:schemas-upnp-org:device:MediaRenderer:1"
                 + "\r\nNTS: ssdp:alive\r\nUSN: uuid:5f9ec1b3-ed59-4f00-a3c1-2d2b4a1e0001::urn:schemas-upnp-org:device:MediaRenderer:1"
@@ -255,5 +275,8 @@ class SpeakersEndToEndTest {
         }
         assertThat(registry.findAll()).isEmpty();
         assertThat(devices.states()).doesNotContainKeys(RENDERER_ID, LIVING_ID, KITCHEN_ID);
+
+        // Nothing logged on the whole journey repeated the key.
+        assertThat(output.getAll()).doesNotContain(CANARY);
     }
 }
