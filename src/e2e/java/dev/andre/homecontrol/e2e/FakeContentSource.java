@@ -20,11 +20,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 
 /**
  * A {@link ContentSource} double: two fixed items, a rail that always works ("picks") and several
- * independent rails that can each be broken/healed on demand ("flaky", "flaky-2", "flaky-3"), plus
+ * independent rails that can each be broken/healed on demand ("flaky", "flaky-2", "flaky-3"), a
+ * "shelf" rail that is empty, and so hidden, until a test stocks it with enough items to scroll, plus
  * a "launcher" item (G5) that is never in a rail but shows up in search and by id — it only ever
  * opens the Netflix app home, unless {@link PinnedLinks} has an upgrade link for it, exactly like a
  * real streaming source's item with no direct playback link.
@@ -35,8 +38,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class FakeContentSource implements ContentSource {
 
     private static final RailDescriptor PICKS = new RailDescriptor("e2e", "picks", "Picks");
+    private static final RailDescriptor SHELF = new RailDescriptor("e2e", "shelf", "Shelf");
     private static final String LAUNCHER_ID = "launcher-1";
-    static final List<String> FLAKY_RAIL_IDS = List.of("flaky", "flaky-2", "flaky-3", "flaky-4", "flaky-5");
+    private static final String SOURCE_DOWN = "E2E source is down";
+    static final List<String> FLAKY_RAIL_IDS = List.of("flaky", "flaky-2", "flaky-3", "flaky-4", "flaky-5", "flaky-6");
 
     private final Map<String, ContentItem> items = new LinkedHashMap<>();
     /** Found by search and id only, never in a rail: items no device can open, so the sheet offers to pin a link. */
@@ -45,6 +50,12 @@ public class FakeContentSource implements ContentSource {
     private final ObjectProvider<PinnedLinks> pinnedLinks;
     /** One flag per flaky rail id; each starts broken so a fresh test sees the failure by default. */
     private final Map<String, AtomicBoolean> broken = new LinkedHashMap<>();
+    /** Why a broken flaky rail fails. */
+    private volatile String failure = SOURCE_DOWN;
+    /** What the shelf rail offers: nothing until a test stocks it, so every other test sees no shelf. */
+    private volatile List<ContentItem> shelf = List.of();
+    /** What each load of the shelf rail waits for before it answers. */
+    private volatile Semaphore shelfLoads = unlimited();
 
     public FakeContentSource(ObjectProvider<PinnedLinks> pinnedLinks) {
         this.pinnedLinks = pinnedLinks;
@@ -98,6 +109,7 @@ public class FakeContentSource implements ContentSource {
         List<RailDescriptor> descriptors = new ArrayList<>();
         descriptors.add(PICKS);
         FLAKY_RAIL_IDS.forEach(id -> descriptors.add(new RailDescriptor("e2e", id, "Flaky rail")));
+        descriptors.add(SHELF);
         return descriptors;
     }
 
@@ -106,12 +118,16 @@ public class FakeContentSource implements ContentSource {
         if ("picks".equals(railId)) {
             return new Rail(PICKS, List.copyOf(items.values()), Instant.now());
         }
+        if ("shelf".equals(railId)) {
+            shelfLoads.acquireUninterruptibly();
+            return new Rail(SHELF, shelf, Instant.now());
+        }
         AtomicBoolean flag = broken.get(railId);
         if (flag == null) {
             throw new IllegalArgumentException("No such rail " + railId);
         }
         if (flag.get()) {
-            throw new ContentSourceException(ContentSourceException.Kind.UNREACHABLE, "E2E source is down");
+            throw new ContentSourceException(ContentSourceException.Kind.UNREACHABLE, failure);
         }
         return new Rail(new RailDescriptor("e2e", railId, "Flaky rail"), List.of(items.get("clip-2")), Instant.now());
     }
@@ -136,8 +152,9 @@ public class FakeContentSource implements ContentSource {
                 .toList();
     }
 
-    /** Breaks every flaky rail; called before each test so a fresh one always starts broken. */
+    /** Breaks every flaky rail, all for the same reason; called before each test so a fresh one always starts broken. */
     public void breakFlaky() {
+        failure = SOURCE_DOWN;
         broken.values().forEach(flag -> flag.set(true));
     }
 
@@ -150,8 +167,53 @@ public class FakeContentSource implements ContentSource {
         flagFor(railId).set(true);
     }
 
+    /** Gives every broken flaky rail another reason to fail. */
+    public void failBecause(String reason) {
+        failure = reason;
+    }
+
     public void heal(String railId) {
         flagFor(railId).set(false);
+    }
+
+    /**
+     * Stocks the shelf rail with the items {@code shelf-<first>} to {@code shelf-<last>}, the same items for the same
+     * numbers, as a real source finds them again; its next load offers them.
+     */
+    public void stockShelf(int first, int last) {
+        stockShelf(IntStream.rangeClosed(first, last));
+    }
+
+    /** Stocks the shelf rail with the items of these {@code numbers}, in their order. */
+    public void stockShelf(IntStream numbers) {
+        shelf = numbers.mapToObj(FakeContentSource::shelfItem).toList();
+    }
+
+    private static ContentItem shelfItem(int number) {
+        return new ContentItem("shelf-" + number, "e2e", ContentKind.MOVIE, "Shelf film " + number, null, null,
+                List.of(new PlayableRef.AppLink(
+                        URI.create("https://www.youtube.com/watch?v=shelf-" + number), "youtube")));
+    }
+
+    /** From now on a load of the shelf rail runs until {@link #letShelfLoad} or {@link #releaseShelf} lets it answer. */
+    public void holdShelf() {
+        shelfLoads = new Semaphore(0);
+    }
+
+    /** Lets one load of the held shelf rail answer: the one running, or else the next. */
+    public void letShelfLoad() {
+        shelfLoads.release();
+    }
+
+    /** Ends {@link #holdShelf}: the load it holds answers, and so does every later one at once. */
+    public void releaseShelf() {
+        Semaphore held = shelfLoads;
+        shelfLoads = unlimited();
+        held.release();
+    }
+
+    private static Semaphore unlimited() {
+        return new Semaphore(Integer.MAX_VALUE);
     }
 
     private AtomicBoolean flagFor(String railId) {

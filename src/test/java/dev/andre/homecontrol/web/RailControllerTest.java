@@ -52,13 +52,14 @@ class RailControllerTest extends WebSliceTest {
     void rendersAReadyRailAsTiles() throws Exception {
         mockJellyfin();
         RailSnapshot snapshot = new RailSnapshot(resume(), RailStatus.READY, List.of(item()),
-                Instant.parse("2026-09-17T00:00:00Z"), null, false, 7);
+                Instant.parse("2026-09-17T00:00:00Z"), null, false, 7, 5);
         given(rails.snapshot("jellyfin", "resume")).willReturn(Optional.of(snapshot));
 
         mockMvc.perform(get("/rails/jellyfin/resume"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"rail-jellyfin-resume\"")))
                 .andExpect(content().string(containsString("data-version=\"7\"")))
+                .andExpect(content().string(containsString("data-content-version=\"5\"")))
                 .andExpect(content().string(containsString("data-status=\"READY\"")))
                 .andExpect(content().string(containsString("class=\"tile\"")))
                 .andExpect(content().string(containsString("data-source=\"jellyfin\"")))

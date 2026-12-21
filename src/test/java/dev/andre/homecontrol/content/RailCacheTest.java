@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class RailCacheTest {
 
@@ -52,6 +53,8 @@ class RailCacheTest {
         volatile boolean offersC;
         /** Runs once, while the next load is under way. */
         final AtomicReference<Runnable> duringLoad = new AtomicReference<>();
+        /** What every load finds when set; otherwise each load finds a new item. */
+        volatile List<ContentItem> items;
         final Clock clock;
         StubSource(Clock clock) { this.clock = clock; }
         @Override public String id() { return "stub"; }
@@ -72,9 +75,9 @@ class RailCacheTest {
             calls.incrementAndGet();
             Optional.ofNullable(duringLoad.getAndSet(null)).ifPresent(Runnable::run);
             if (failure != null) throw failure;
-            return new Rail(new RailDescriptor("stub", railId, "Rail " + railId),
-                    List.of(new ContentItem("i-" + calls.get(), "stub", ContentKind.MOVIE, "Item", null, null, List.of())),
-                    clock.instant());
+            List<ContentItem> found = items != null ? items
+                    : List.of(new ContentItem("i-" + calls.get(), "stub", ContentKind.MOVIE, "Item", null, null, List.of()));
+            return new Rail(new RailDescriptor("stub", railId, "Rail " + railId), found, clock.instant());
         }
         @Override public Optional<ContentItem> item(String itemId) { return Optional.empty(); }
         @Override public Duration defaultRefreshInterval() { return Duration.ofMinutes(10); }
@@ -446,6 +449,31 @@ class RailCacheTest {
         long loading = a().version();
         executor.runAll();
         assertThat(a().version()).isGreaterThan(loading);
+    }
+
+    /**
+     * A scheduled refresh that finds what the rail shows already changes nothing a dashboard shows but the refreshing
+     * mark: its marker and its result both carry the content version the rail had, so no open page fetches the rail.
+     */
+    @Test
+    void aRefreshThatFindsTheSameItemsKeepsTheContentVersionThroughItsMarkerAndItsResult() {
+        source.items = List.of(new ContentItem("same", "stub", ContentKind.MOVIE, "Same", null, null, List.of()));
+        cache.snapshot("stub", "a");
+        executor.runAll();
+        long content = a().contentVersion();
+        events.clear();
+
+        clock.advance(Duration.ofMinutes(10));
+        cache.tick();
+        executor.runAll();
+
+        assertThat(events).filteredOn(RailUpdatedEvent.class::isInstance)
+                .extracting(event -> ((RailUpdatedEvent) event).snapshot())
+                .filteredOn(snapshot -> snapshot.railId().equals("a"))
+                .extracting(RailSnapshot::refreshing, RailSnapshot::contentVersion)
+                .containsExactly(tuple(true, content), tuple(false, content));
+        assertThat(a().version()).isGreaterThan(content);
+        assertThat(a().fetchedAt()).isEqualTo(clock.instant());
     }
 
     /**
