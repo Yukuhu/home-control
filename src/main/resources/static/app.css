@@ -144,6 +144,9 @@ main#content { max-width: 1600px; margin: 0 auto; padding: 3.25rem clamp(1.25rem
 .empty-art span:nth-child(3) { transform: rotate(calc(var(--empty-art-rotation-end) * 1deg)); }
 #search-results:not(:empty) { display: grid; gap: 2rem; }
 main#content:has(#search-results:not(:empty)) #rails { display: none; }
+/* Each source's section loads on its own and is hidden once it has found nothing: "Nothing found" waits for all. */
+#search-results .search-nothing { display: none; }
+#search-results:not(:has(.search-hits:not([hidden]))) .search-nothing { display: block; }
 .search-on-demand { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
 /* The remote is a compact control surface, independent of content browsing. */
 .drawer {

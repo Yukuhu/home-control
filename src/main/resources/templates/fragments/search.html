@@ -6,18 +6,19 @@
     <p class="hint" th:if="${state == 'short'}">Type at least 2 characters</p>
     <p class="hint" th:if="${state == 'long'}">Search for 2 to 100 characters</p>
     <th:block th:if="${state == 'done'}">
-        <section class="rail search-hits" th:each="hit : ${hits}" th:attr="data-source=${hit.sourceId()}">
-            <header><h2 th:text="${hit.sourceName()}">Jellyfin</h2></header>
-            <ul class="tiles">
-                <li th:each="item : ${hit.items()}">
-                    <button th:replace="~{fragments/rails :: tile(${item})}"></button>
-                </li>
-            </ul>
+        <!--/* Each source's section loads on its own (hx-trigger="load"), so a slow source holds up nobody else's
+               results; "source-section" below replaces it. aria-busy keeps a screen reader from reading out a
+               placeholder; its results are read out when they replace it, inside the polite #search-results. */-->
+        <section class="rail search-hits" th:each="source : ${sources}" aria-busy="true"
+                 th:attr="data-source=${source.sourceId()},hx-get=@{/search/results/{id}(id=${source.sourceId()},q=${query})}"
+                 hx-trigger="load" hx-swap="outerHTML" hx-indicator=".search-pending">
+            <header><h2 th:text="${source.sourceName()}">Jellyfin</h2></header>
+            <div class="tiles" aria-hidden="true">
+                <div class="tile skeleton"></div><div class="tile skeleton"></div><div class="tile skeleton"></div>
+            </div>
         </section>
-        <p class="rail-error" role="alert" th:each="failure : ${failures}"
-           th:text="${failure.message()}">Jellyfin did not answer in time</p>
-        <p class="hint" th:if="${#lists.isEmpty(hits) and #lists.isEmpty(failures)}"
-           th:text="|Nothing found for “${query}”|">Nothing found</p>
+        <!--/* app.css shows this only once no section is loading, has failed or has found something. */-->
+        <p class="hint search-nothing" th:text="|Nothing found for “${query}”|">Nothing found</p>
         <div class="search-on-demand" th:each="source : ${onDemand}">
             <button type="button" class="search-more"
                     th:attr="hx-post=@{/search/results/{id}(id=${source.sourceId()},q=${query})}"
@@ -27,6 +28,20 @@
         </div>
     </th:block>
 </th:block>
+
+<!-- One source's results in the search box; hidden when it found nothing, so that "Nothing found" can tell. -->
+<section th:fragment="source-section" class="rail search-hits" th:attr="data-source=${section.sourceId()}"
+         th:hidden="${section.empty()}">
+    <th:block th:if="${!#lists.isEmpty(section.items())}">
+        <header><h2 th:text="${section.sourceName()}">Jellyfin</h2></header>
+        <ul class="tiles">
+            <li th:each="item : ${section.items()}">
+                <button th:replace="~{fragments/rails :: tile(${item})}"></button>
+            </li>
+        </ul>
+    </th:block>
+    <p class="rail-error" role="alert" th:if="${section.message() != null}" th:text="${section.message()}">Jellyfin did not answer in time</p>
+</section>
 
 <th:block th:fragment="source-results">
     <p class="hint" th:if="${state == 'short'}">Type at least 2 characters</p>

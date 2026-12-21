@@ -471,3 +471,13 @@ artwork from TheSportsDB loads directly from `r2.thesportsdb.com` in the browser
 so that host sees the browser's IP address for artwork requests. Sports settings (calendar
 labels/hosts, chosen competitions, the "where you watch it" mapping, but never a calendar URL or
 API key) live in `/data/sports.json`.
+
+## Searching
+
+The search box on the dashboard searches as you type, from the second character on. Every source
+shown on the dashboard that can search (Jellyfin, TMDB and Pinned) gets its own row of results,
+which appears as soon as that source answers: a Jellyfin server that is asleep holds up only its
+own row, never the others. A source that cannot be reached, or has not answered within 8 seconds
+(`home-control.content.search.timeout`), says so in its row. "Nothing found" shows once every
+source has answered without a result. YouTube is searched only when you press **Search YouTube**
+(see [YouTube](#youtube)).

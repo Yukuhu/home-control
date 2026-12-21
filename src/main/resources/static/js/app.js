@@ -6,12 +6,14 @@ import { initPlaySheet } from "./play-sheet.js";
 import { initTouchpad } from "./touchpad.js";
 import { initPwa } from "./pwa.js";
 import { initRemoteDrawer } from "./remote-drawer.js";
+import { initSearch } from "./search.js";
 
 const selectedDevice = () => document.body.dataset.device;
 
 subscribe(applyState);
 watchRails();
 initPlaySheet();
+initSearch();
 initTouchpad();
 initPwa();
 
@@ -41,9 +43,6 @@ document.body.addEventListener("htmx:responseError", (event) => {
     toast(event.detail.xhr.responseText || "The device is not connected");
 });
 document.body.addEventListener("htmx:sendError", () => toast("Cannot reach the server"));
-
-// The search box searches as you type; Enter must not submit the form and reload the page.
-document.querySelector("form.search")?.addEventListener("submit", (event) => event.preventDefault());
 
 // Keyboard control for desktop use, always aimed at the selected device.
 const KEYS = {

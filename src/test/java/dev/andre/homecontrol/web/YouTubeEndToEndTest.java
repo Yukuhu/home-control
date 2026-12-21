@@ -213,7 +213,10 @@ class YouTubeEndToEndTest extends FullAppTest {
                 // The on-demand search has side effects (it spends quota), so it is a POST — a
                 // stranger's cross-site request must be refused before it ever reaches YouTube.
                 HttpResponse<String> unifiedSearch = send(browser, get("/search/results?q=bunny"));
-                assertThat(unifiedSearch.body()).contains("Search YouTube").contains("20 of 20 YouTube searches left today");
+                assertThat(unifiedSearch.body()).contains("Search YouTube").contains("20 of 20 YouTube searches left today")
+                        .doesNotContain("hx-get=\"/search/results/youtube");
+                assertThat(send(browser, get("/search/results/youtube?q=bunny")).body())
+                        .contains("No searchable source youtube");
                 assertThat(GOOGLE.count("/youtube/v3/search")).isZero();
                 HttpRequest.Builder crossSite = post("/search/results/youtube", Map.of("q", "bunny"))
                         .setHeader("Origin", "http://evil.example");

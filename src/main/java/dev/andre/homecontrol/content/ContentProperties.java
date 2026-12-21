@@ -43,7 +43,7 @@ public record ContentProperties(@DefaultValue Rails rails, @DefaultValue Search 
         }
     }
 
-    /** How long the unified search box waits for every source before it reports the slow ones as failed. */
+    /** How long the search box waits for each source before it reports that one as failed; the others never wait. */
     public record Search(@DefaultValue("8s") Duration timeout) {
     }
 }
