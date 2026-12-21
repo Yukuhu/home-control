@@ -5,6 +5,7 @@
     <title>Home Control · Setup</title>
     <script th:src="@{/vendor/htmx.min.js}" defer></script>
     <script type="module" th:src="@{/js/setup.js}"></script>
+    <script type="module" th:src="@{/js/confirm.js}"></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to setup</a>
@@ -156,7 +157,8 @@
         <p class="hint">Manage the TVs and speakers connected to your home.</p>
         <ul>
             <li th:each="device : ${paired}">
-                <form method="post" th:action="@{/setup/forget}">
+                <form method="post" th:action="@{/setup/forget}"
+                      th:data-confirm="|Forget ${device.name()}? You will have to connect it again before you can control it.|">
                     <input type="hidden" name="id" th:value="${device.id()}">
                     <span th:text="${device.name()} + ' at ' + ${device.host()}">Shield</span>
                     <button type="submit" class="danger">Forget</button>
@@ -295,5 +297,6 @@
     </div>
     </div>
 </main>
+<dialog th:replace="~{fragments/layout :: confirmDialog}"></dialog>
 </body>
 </html>

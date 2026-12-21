@@ -1,5 +1,9 @@
 package dev.andre.homecontrol.e2e;
 
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import com.microsoft.playwright.options.AriaRole;
 import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceEnrollment;
@@ -90,6 +94,13 @@ public abstract class E2eApplicationTest {
 
     protected String baseUrl() {
         return "http://localhost:" + port;
+    }
+
+    /** Answers the question a destructive setup form asks first. */
+    protected static void confirm(Page page, String question, String action) {
+        Locator dialog = page.getByRole(AriaRole.DIALOG);
+        PlaywrightAssertions.assertThat(dialog).containsText(question);
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(action).setExact(true)).click();
     }
 
     protected BrowserSession open(String browser) {

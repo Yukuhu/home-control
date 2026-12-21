@@ -11,6 +11,9 @@ Pairing and using the devices Home Control controls. Bluetooth speakers have the
 Pairing can be repeated for several devices — each one appears as its own chip in the
 device strip on the dashboard.
 
+**Forget** next to a device on **Setup** removes it. Home Control asks first and names the device, because you have
+to connect a forgotten device again before you can control it.
+
 The app stores its Remote v2 client certificate in `data/keystore.p12` and its
 paired-device registry in `data/devices.json`. **The certificate is the pairing
 credential** — losing it means the Shield must be paired again. The keystore's password is

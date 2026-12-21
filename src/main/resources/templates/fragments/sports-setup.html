@@ -35,7 +35,8 @@
             <span th:text="${calendar.label()}">Bundesliga 2026/27</span>
             <code th:text="${calendar.host()}">calendar.example.org</code>
             <span class="hint" th:text="${calendar.status()}">Not loaded yet</span>
-            <form method="post" th:action="@{/setup/sources/sports/calendars/{id}/remove(id=${calendar.id()})}">
+            <form method="post" th:action="@{/setup/sources/sports/calendars/{id}/remove(id=${calendar.id()})}"
+                  th:data-confirm="|Remove ${calendar.label()} from your calendars? Adding it again needs its link.|">
                 <button type="submit" class="danger" th:attr="aria-label=|Remove ${calendar.label()}|">Remove</button>
             </form>
         </li>
@@ -137,7 +138,8 @@
             <li th:each="competition : ${sports.competitions()}">
                 <span th:text="${competition.name()}">German Bundesliga</span>
                 <span class="hint" th:text="${competition.status()}">Not loaded yet</span>
-                <form method="post" th:action="@{/setup/sources/sports/competitions/{id}/remove(id=${competition.leagueId()})}">
+                <form method="post" th:action="@{/setup/sources/sports/competitions/{id}/remove(id=${competition.leagueId()})}"
+                      th:data-confirm="|Remove ${competition.name()} from your competitions?|">
                     <button type="submit" class="danger" th:attr="aria-label=|Remove ${competition.name()}|">Remove</button>
                 </form>
             </li>

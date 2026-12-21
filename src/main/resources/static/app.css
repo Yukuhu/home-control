@@ -208,6 +208,8 @@ kbd { font: var(--font-size-caption) var(--font-mono); padding: .15rem .25rem; b
 .drawer[data-mode=touchpad] .remote-controls > :not(.essential) { display: none; }
 .sheet { width: min(calc(100% - 2rem), 500px); max-height: 90dvh; overflow-y: auto; margin: auto; padding: 1.5rem; border: 1px solid var(--dialog-border); border-radius: var(--radius-sheet); background: var(--sheet-bg); color: var(--fg); box-shadow: var(--sheet-shadow); }
 .sheet::backdrop { background: var(--dialog-backdrop); backdrop-filter: blur(var(--sheet-backdrop-blur)); }
+#confirm-question { overflow-wrap: anywhere; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: .8rem; margin-top: 1.5rem; }
 .sheet-close-form { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
 .sheet-item { display: flex; align-items: center; gap: 1rem; }
 .sheet-item img { width: 75px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-compact); }

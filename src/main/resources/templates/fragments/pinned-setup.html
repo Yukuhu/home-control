@@ -43,7 +43,8 @@
                         th:attr="aria-label=|Move ${pin.title()} down|">Move down</button>
             </form>
 
-            <form method="post" th:action="@{/setup/sources/pinned/{id}/remove(id=${pin.id()})}">
+            <form method="post" th:action="@{/setup/sources/pinned/{id}/remove(id=${pin.id()})}"
+                  th:data-confirm="|Remove ${pin.title()} from your pinned links?|">
                 <button type="submit" class="danger">Remove</button>
             </form>
         </li>

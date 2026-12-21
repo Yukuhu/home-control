@@ -3,6 +3,7 @@
 <head>
     <th:block th:replace="~{fragments/layout :: pageHead(false)}"></th:block>
     <title>Home Control · Appearance</title>
+    <script type="module" th:src="@{/js/confirm.js}"></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to appearance</a>
@@ -69,7 +70,8 @@
                             <button type="button" th:unless="${themeRecovery}" th:attr="data-theme-select=${theme.id()}">Use theme</button>
                             <a class="button" th:href="@{/setup/appearance/{id}/export(id=${theme.id()})}">Export</a>
                             <form method="post" th:unless="${theme.builtIn()}"
-                                  th:action="@{/setup/appearance/{id}/remove(id=${theme.id()})}">
+                                  th:action="@{/setup/appearance/{id}/remove(id=${theme.id()})}"
+                                  th:data-confirm="|Remove ${theme.name()}? Browsers that use this theme go back to Default.|">
                                 <input type="hidden" name="recovery" th:value="${themeRecovery}">
                                 <button type="submit" class="danger">Remove</button>
                             </form>
@@ -90,5 +92,6 @@
         </div>
     </div>
 </main>
+<dialog th:replace="~{fragments/layout :: confirmDialog}"></dialog>
 </body>
 </html>

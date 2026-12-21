@@ -45,8 +45,8 @@ be read, Appearance says it was excluded, and the app's log says why.
 
 ## Remove or recover
 
-Imported themes have a **Remove** action. A browser using a removed theme returns to Default when it refreshes
-its theme list or navigates. The browser that removes it refreshes immediately.
+Imported themes have a **Remove** action, which asks first. A browser using a removed theme returns to Default when
+it refreshes its theme list or navigates. The browser that removes it refreshes immediately.
 
 If a theme makes the interface difficult to use, open **`/setup/appearance/recovery`** on your Home Control server.
 That page, and its login screen if needed, always use Default. **Reset to Default** resets this browser's choice;

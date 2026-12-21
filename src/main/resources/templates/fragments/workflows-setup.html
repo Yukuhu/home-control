@@ -18,11 +18,13 @@
             <input type="hidden" name="enabled" th:value="${!workflow.enabled()}">
             <button type="submit" th:text="${workflow.enabled()} ? 'Disable' : 'Enable'">Disable</button>
         </form>
-        <form method="post" th:action="@{/setup/workflows/{id}/remove(id=${workflow.id()})}">
+        <form method="post" th:action="@{/setup/workflows/{id}/remove(id=${workflow.id()})}"
+              th:data-confirm="|Remove the workflow ${workflow.name()}? Its settings and saved credentials are deleted.|">
             <input type="hidden" name="expectedRevision" th:value="${workflow.revision()}"><button type="submit" class="danger">Remove workflow</button>
         </form>
     </li><li th:each="problem : ${workflows.problems()}">
         <p class="error" th:text="${problem.message()}">Stored definition cannot be loaded</p>
-        <form method="post" th:action="@{/setup/workflows/{id}/remove-invalid(id=${problem.token()})}"><button type="submit" class="danger">Remove unreadable workflow</button></form>
+        <form method="post" th:action="@{/setup/workflows/{id}/remove-invalid(id=${problem.token()})}"
+              data-confirm="Remove this unreadable workflow? What is stored of it is deleted."><button type="submit" class="danger">Remove unreadable workflow</button></form>
     </li></ul>
 </section>

@@ -34,6 +34,15 @@
     <th:block th:replace="~{fragments/theme-toggle :: toggle}"></th:block>
 </header>
 
+<!--/* Asks before a form with data-confirm is sent; js/confirm.js fills in the question and the action. */-->
+<dialog th:fragment="confirmDialog" id="confirm-dialog" class="sheet" aria-labelledby="confirm-question">
+    <p id="confirm-question"></p>
+    <form method="dialog" class="confirm-actions">
+        <button type="submit" autofocus>Cancel</button>
+        <button type="submit" id="confirm-action" class="danger" value="confirm">Remove</button>
+    </form>
+</dialog>
+
 <!--/*
     The first login password, asked for with the first account credentials; each form keeps its own intro and th:if.
     idPrefix names the fields for a page whose error summary links to them (the workflow editor); null leaves them
