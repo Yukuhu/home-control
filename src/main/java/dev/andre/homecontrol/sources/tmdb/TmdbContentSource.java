@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.content.SourcePreferences;
 import dev.andre.homecontrol.core.content.StreamingProviders;
+import dev.andre.homecontrol.core.playback.AppLinks;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.core.playback.ServiceLinks;
@@ -234,7 +235,7 @@ public class TmdbContentSource implements ContentSource {
         if (links != null) {
             Optional<PlayableRef.AppLink> pinned = links.linkFor(SOURCE_ID, itemId);
             if (pinned.isPresent()) {
-                return List.of(pinned.get());
+                return AppLinks.playables(pinned.get().uri());
             }
         }
         for (String key : keys) {

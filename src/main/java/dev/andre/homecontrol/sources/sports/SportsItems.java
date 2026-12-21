@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.sources.sports;
 
 import dev.andre.homecontrol.core.content.PinnedLinks;
+import dev.andre.homecontrol.core.playback.AppLinks;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.core.playback.PlayableRef;
@@ -45,7 +46,7 @@ public final class SportsItems {
             pinned = pinnedLinks.linkFor(SPORTS, event.formerItemId()); // pinned before ids came from the UID
         }
         if (pinned.isPresent()) {
-            return List.of(pinned.get());
+            return AppLinks.playables(pinned.get().uri());
         }
         String provider = settings.providerFor(event.competitionKey()).orElse(null);
         Optional<URI> appHome = ServiceLinks.appHome(provider);

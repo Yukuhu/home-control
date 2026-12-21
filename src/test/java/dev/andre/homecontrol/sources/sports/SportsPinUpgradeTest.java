@@ -192,6 +192,18 @@ class SportsPinUpgradeTest {
     }
 
     @Test
+    void anEventPinnedToAMediaLinkPlaysAsItsStreamToo() {
+        URI stream = URI.create("https://media.example/match.m3u8");
+        pinnedShortcuts.addUpgrade(stream.toString(), "sports/tsdb:2601002");
+
+        ContentItem item = source.item("tsdb:2601002").orElseThrow();
+
+        assertThat(item.playables()).containsExactly(new PlayableRef.AppLink(stream, "web"),
+                new PlayableRef.StreamUrl(stream, "application/x-mpegURL"));
+        assertThat(item.kind()).isEqualTo(ContentKind.LIVE_EVENT);
+    }
+
+    @Test
     void icsEventIdsWork() {
         Pin pin = pinnedShortcuts.addUpgrade(DAZN_EVENT_LINK, "sports/ics:c-3f9a1c2b7d4e:f62bf256356fa991");
 

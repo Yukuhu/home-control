@@ -295,6 +295,15 @@ Control never fetches the pasted page — only the URL itself is parsed and stor
 - Prime Video: a share link from the Prime Video app or `primevideo.com`
   (`.../detail/<gti-or-id>...`), or `https://www.amazon.<tld>/gp/video/detail/<ASIN>`.
 - YouTube, DAZN, or any other web link — opened as-is.
+- A direct link to a media file or stream, such as `https://radio.example/live.mp3`: besides opening
+  as a link it plays as a stream, from its tile in the Pinned rail and from the title or event you
+  pinned it for. It streams to [Cast devices](devices.md#cast-devices), to
+  [DLNA renderers and Sonos speakers](devices.md#wi-fi-speakers-dlnaupnp-and-sonos) that support its
+  format (a Sonos speaker plays audio only) and, when it is audio, to
+  [Bluetooth speakers](devices.md#bluetooth-speakers-optional). A device that can open app links as
+  well, such as an Android TV with Cast, opens the link first. Home Control knows a media link by the
+  end of its path: `.mp4`, `.m4v`, `.mkv`, `.webm`, `.m3u8`, `.mpd`, `.mp3`, `.m4a`, `.aac`, `.flac`,
+  `.ogg` or `.wav`. A stream whose address ends otherwise opens as a link only.
 
 **What each device does with these links** (expected; unverified on hardware — see the
 [streaming launchers acceptance checklist](../superpowers/reviews/2026-09-16-streaming-launchers-acceptance.md)):

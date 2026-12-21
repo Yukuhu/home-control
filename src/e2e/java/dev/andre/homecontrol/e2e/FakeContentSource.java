@@ -5,6 +5,7 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.PinnedLinks;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
+import dev.andre.homecontrol.core.playback.AppLinks;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.core.playback.PlayableRef;
@@ -68,9 +69,8 @@ public class FakeContentSource implements ContentSource {
     private ContentItem launcher() {
         PinnedLinks links = pinnedLinks.getIfAvailable();
         Optional<PlayableRef.AppLink> pinned = links == null ? Optional.empty() : links.linkFor("e2e", LAUNCHER_ID);
-        PlayableRef.AppLink playable = pinned.orElseGet(() ->
-                new PlayableRef.AppLink(ServiceLinks.appHome("netflix").orElseThrow(), "netflix"));
-        return launcherBase.withPlayables(List.of(playable));
+        return launcherBase.withPlayables(pinned.map(link -> AppLinks.playables(link.uri())).orElseGet(() ->
+                List.of(new PlayableRef.AppLink(ServiceLinks.appHome("netflix").orElseThrow(), "netflix"))));
     }
 
     @Override

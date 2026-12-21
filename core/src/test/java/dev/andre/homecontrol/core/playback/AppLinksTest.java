@@ -122,6 +122,36 @@ class AppLinksTest {
     }
 
     @Test
+    void aMediaLinkPlaysAsAnAppLinkAndAsAStream() {
+        URI radio = URI.create("https://radio.example/live.mp3?bitrate=320");
+
+        assertThat(AppLinks.playables(radio)).containsExactly(
+                new PlayableRef.AppLink(radio, "web"), new PlayableRef.StreamUrl(radio, "audio/mpeg"));
+        assertThat(AppLinks.kindOf(radio)).isEqualTo(ContentKind.TRACK);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://media.example.org/films/bunny.mp4, 2",
+            "https://media.example.org/live/index.m3u8, 2",
+            // Only the path counts, not a query, a host or the name of a folder.
+            "https://media.example.org/player?file=song.mp3, 1",
+            "https://files.mp3, 1",
+            "https://media.example.org/album.flac/cover, 1",
+            "https://www.netflix.com/title/80057281, 1",
+    })
+    void everyOtherLinkIsAVideo(String url, int playables) {
+        assertThat(AppLinks.playables(URI.create(url))).hasSize(playables);
+        assertThat(AppLinks.kindOf(URI.create(url))).isEqualTo(ContentKind.VIDEO);
+    }
+
+    @Test
+    void aServiceLinkPlaysAsItsCanonicalAppLinkOnly() {
+        assertThat(AppLinks.playables(URI.create("https://www.netflix.com/de/title/80057281?s=a"))).containsExactly(
+                new PlayableRef.AppLink(URI.create("https://www.netflix.com/title/80057281"), "netflix"));
+    }
+
+    @Test
     void pastedLinksAreCanonicalised() {
         String url = "https://www.netflix.com/de/title/80057281?s=a";
 
