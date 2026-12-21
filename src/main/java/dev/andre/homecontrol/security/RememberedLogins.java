@@ -29,11 +29,12 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Logins that outlive the server's sessions, which live in memory and end with every restart. A browser that logs in
- * also gets a {@value #COOKIE_NAME} cookie with a random token; logins.json keeps only the token's SHA-256 hash, the
- * version of the password it logged in with, and when it expires. A token is never rotated: after a restart a page's requests
- * arrive together, each with the same token, and each is let in. The file holds nothing a browser could log in with,
- * and losing it only logs every browser out, so a damaged file remembers nobody and the next login replaces it.
+ * Logins that outlive the server's sessions, which live in memory, expire after idle hours and end with every restart.
+ * A browser that logs in also gets a {@value #COOKIE_NAME} cookie with a random token; logins.json keeps only the
+ * token's SHA-256 hash, the version of the password it logged in with, and when it expires. A token is never rotated:
+ * after a restart a page's requests arrive together, each with the same token, and each is let in. The file holds
+ * nothing a browser could log in with, and losing it only logs every browser out, so a damaged file remembers nobody
+ * and the next login replaces it.
  */
 public class RememberedLogins {
 
@@ -82,7 +83,8 @@ public class RememberedLogins {
             file.write(List.copyOf(next));
             return Optional.of(token);
         } catch (StorageException e) {
-            log.warn("Could not remember a login; it lasts until the server restarts", e);
+            log.warn("Could not remember a login; it lasts until the server restarts or the browser is idle for hours",
+                    e);
             return Optional.empty();
         }
     }

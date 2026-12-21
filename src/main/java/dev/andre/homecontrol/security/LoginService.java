@@ -86,7 +86,7 @@ public class LoginService {
             return false;
         }
         try {
-            // A session from before logins were remembered has no token, and lasts as it always did.
+            // A session whose login could not be remembered has no token, and lasts until it expires.
             return login.get().version().equals(session.getAttribute(SESSION_ATTRIBUTE))
                     && (!(session.getAttribute(TOKEN_ATTRIBUTE) instanceof String token)
                     || remembersToken(token));
@@ -121,8 +121,8 @@ public class LoginService {
     }
 
     /**
-     * Logs a browser back in whose session the server no longer has (it restarted) but that still has a login
-     * remembered with the current password. False, and nothing changes, otherwise.
+     * Logs a browser back in whose session the server no longer has (it restarted, or the session expired) but that
+     * still has a login remembered with the current password. False, and nothing changes, otherwise.
      */
     public boolean resume(LoginContext context) {
         Optional<LoginCredential> login = store.login();

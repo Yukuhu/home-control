@@ -41,7 +41,7 @@ public class LoginGateFilter extends OncePerRequestFilter {
     private final Predicate<String> publicAssets;
     private final BiFunction<HttpServletRequest, HttpServletResponse, LoginContext> contexts;
 
-    /** {@code contexts} gives the login of a request's browser, from which a restarted server resumes its login. */
+    /** {@code contexts} gives the login of a request's browser, from which a lost session is resumed. */
     public LoginGateFilter(LoginService login, Predicate<String> publicAssets,
                            BiFunction<HttpServletRequest, HttpServletResponse, LoginContext> contexts) {
         this.login = login;
@@ -57,8 +57,9 @@ public class LoginGateFilter extends OncePerRequestFilter {
             return;
         }
         String path = path(request);
-        // A browser the server lost the session of (a restart) is let in by its remembered login, before any
-        // controller runs, so that an event stream opened now is bound to a logged-in session.
+        // A browser the server no longer has a session of (it restarted, or the session expired) is let in by its
+        // remembered login, before any controller runs, so that an event stream opened now is bound to a logged-in
+        // session.
         if (OPEN_PATHS.contains(path) || publicAssets.test(path) || login.isAuthenticated(request)
                 || login.resume(contexts.apply(request, response))) {
             chain.doFilter(request, response);
