@@ -80,6 +80,7 @@ class WakeOnLanPowerTest {
 
         assertThatThrownBy(power::wake)
                 .isInstanceOf(DeviceOfflineException.class)
-                .hasMessageStartingWith("Could not send the Wake-on-LAN packet: ");
+                .hasMessageStartingWith("Could not send the Wake-on-LAN packet: ")
+                .hasCauseInstanceOf(IllegalArgumentException.class);
     }
 }

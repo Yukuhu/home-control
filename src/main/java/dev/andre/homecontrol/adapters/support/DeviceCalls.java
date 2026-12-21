@@ -10,7 +10,7 @@ import java.io.IOException;
 /**
  * Runs a call to a device and says what went wrong in the words of the rest of the system: no answer in time or a
  * refusal is a failed action, any other I/O failure an offline device. {@code what} is a verb phrase such as
- * "set the volume".
+ * "set the volume". The I/O failure stays the cause, so a log line can name it; the message stays the user's.
  */
 public final class DeviceCalls {
 
@@ -30,12 +30,12 @@ public final class DeviceCalls {
     public static <T> T run(String deviceName, String what, Call<T> call) {
         try {
             return call.run();
-        } catch (DeviceTimeoutException _) {
-            throw new ActionFailedException(deviceName + " did not answer in time when asked to " + what);
+        } catch (DeviceTimeoutException e) {
+            throw new ActionFailedException(deviceName + " did not answer in time when asked to " + what, e);
         } catch (DeviceRefusedException e) {
-            throw new ActionFailedException(deviceName + " refused to " + what + ": " + e.getMessage());
-        } catch (IOException _) {
-            throw new DeviceOfflineException(deviceName + " could not be reached to " + what);
+            throw new ActionFailedException(deviceName + " refused to " + what + ": " + e.getMessage(), e);
+        } catch (IOException e) {
+            throw new DeviceOfflineException(deviceName + " could not be reached to " + what, e);
         }
     }
 

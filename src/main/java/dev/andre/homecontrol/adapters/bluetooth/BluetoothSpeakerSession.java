@@ -163,17 +163,19 @@ public class BluetoothSpeakerSession implements DeviceHandle {
             String audioDevice = audioDevices.resolve(settings.address(), settings.audioDevice());
             player.play(play.url(), audioDevice, volume, muted);
             title = play.title();
-        } catch (MpvNotInstalledException _) {
-            throw new ActionFailedException(MPV_MISSING);
+        } catch (MpvNotInstalledException e) {
+            throw new ActionFailedException(MPV_MISSING, e);
         } catch (AudioDeviceNotFoundException e) {
-            throw new ActionFailedException(device.name() + ": " + e.getMessage());
-        } catch (IllegalArgumentException _) {
-            throw new ActionFailedException(device.name() + ": the audio output id is not usable; fix it on the setup page");
+            throw new ActionFailedException(device.name() + ": " + e.getMessage(), e);
+        } catch (IllegalArgumentException e) {
+            throw new ActionFailedException(device.name()
+                    + ": the audio output id is not usable; fix it on the setup page", e);
         } catch (IOException | MpvException e) {
             if (closed) {
-                throw new DeviceOfflineException(device.name() + " is not connected");
+                throw new DeviceOfflineException(device.name() + " is not connected", e);
             }
-            throw new ActionFailedException(device.name() + " could not play the stream: " + DeviceText.redact(e.getMessage()));
+            throw new ActionFailedException(device.name() + " could not play the stream: "
+                    + DeviceText.redact(e.getMessage()), e);
         }
     }
 
@@ -195,7 +197,8 @@ public class BluetoothSpeakerSession implements DeviceHandle {
         try {
             call.run();
         } catch (IOException | MpvException e) {
-            throw new ActionFailedException(device.name() + " did not " + what + ": " + DeviceText.redact(e.getMessage()));
+            throw new ActionFailedException(device.name() + " did not " + what + ": "
+                    + DeviceText.redact(e.getMessage()), e);
         }
     }
 
@@ -210,7 +213,7 @@ public class BluetoothSpeakerSession implements DeviceHandle {
                 bluez.connect(settings.adapter(), settings.address());
             }
         } catch (BluezException e) {
-            throw new DeviceOfflineException(device.name() + " is not connected: " + e.getMessage());
+            throw new DeviceOfflineException(device.name() + " is not connected: " + e.getMessage(), e);
         }
     }
 

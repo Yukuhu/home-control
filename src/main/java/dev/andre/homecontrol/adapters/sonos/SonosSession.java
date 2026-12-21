@@ -260,7 +260,7 @@ public class SonosSession implements DeviceHandle, GroupListing {
         try {
             return SonosEndpoints.endpoint(host, port, path, serviceType);
         } catch (MalformedURLException e) {
-            throw new DeviceOfflineException(device.name() + " could not be reached: " + e.getMessage());
+            throw new DeviceOfflineException(device.name() + " could not be reached: " + e.getMessage(), e);
         }
     }
 

@@ -109,12 +109,13 @@ class JellyfinVlcExecutorTest {
 
     @Test
     void aFailedLinkWriteDoesNotLeakCredentialsOrRetryPlayback() {
-        doThrow(new DeviceOfflineException("failed opening vlc://https://nas/?ApiKey=secret-token"))
-                .when(commands).execute(anyString(), isA(Action.OpenAppLink.class));
+        var lost = new DeviceOfflineException("failed opening vlc://https://nas/?ApiKey=secret-token");
+        doThrow(lost).when(commands).execute(anyString(), isA(Action.OpenAppLink.class));
         DelegatedRoute route = new JellyfinRoute.Vlc(ID);
         assertThatThrownBy(() -> executor.execute(route, shield))
                 .isInstanceOf(DeviceOfflineException.class).hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("ApiKey");
+                .hasMessageNotContaining("ApiKey")
+                .cause().isSameAs(lost);
         verify(commands, times(1)).execute(anyString(), isA(Action.OpenAppLink.class));
     }
 
@@ -181,13 +182,14 @@ class JellyfinVlcExecutorTest {
 
     @Test
     void aJellyfinServerThatRefusesTheItemCannotPrepareAStream() {
-        when(client.get(any(), eq("/Items/" + ID), anyMap())).thenThrow(new JellyfinException(
-                ContentSourceException.Kind.NOT_FOUND, "Jellyfin has no such item"));
+        var refusal = new JellyfinException(ContentSourceException.Kind.NOT_FOUND, "Jellyfin has no such item");
+        when(client.get(any(), eq("/Items/" + ID), anyMap())).thenThrow(refusal);
         DelegatedRoute route = new JellyfinRoute.Vlc(ID);
 
         assertThatThrownBy(() -> executor.execute(route, shield))
                 .isInstanceOf(ActionFailedException.class)
-                .hasMessage("Could not prepare the Jellyfin stream for VLC; check the Jellyfin connection and media availability");
+                .hasMessage("Could not prepare the Jellyfin stream for VLC; check the Jellyfin connection and media availability")
+                .cause().isSameAs(refusal);
         verifyNoInteractions(commands);
     }
 
@@ -199,7 +201,8 @@ class JellyfinVlcExecutorTest {
         DelegatedRoute route = new JellyfinRoute.Vlc(ID);
 
         assertThatThrownBy(() -> executor.execute(route, shield))
-                .isInstanceOf(ActionFailedException.class).hasMessage("Could not prepare the Jellyfin stream for VLC");
+                .isInstanceOf(ActionFailedException.class).hasMessage("Could not prepare the Jellyfin stream for VLC")
+                .hasCauseInstanceOf(IOException.class);
         verifyNoInteractions(commands);
     }
 

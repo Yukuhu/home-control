@@ -36,7 +36,7 @@ public final class WakeOnLanPower {
         try {
             wakeOnLan.wake(mac);
         } catch (IOException | IllegalArgumentException e) {
-            throw new DeviceOfflineException("Could not send the Wake-on-LAN packet: " + e.getMessage());
+            throw new DeviceOfflineException("Could not send the Wake-on-LAN packet: " + e.getMessage(), e);
         }
     }
 }

@@ -141,7 +141,8 @@ class JellyfinRouteExecutorTest {
 
         assertThatThrownBy(() -> executor.execute(route, browser))
                 .isInstanceOf(ActionFailedException.class)
-                .hasMessage("Jellyfin could not start playback on Browser (The Jellyfin app on that device has closed its session)");
+                .hasMessage("Jellyfin could not start playback on Browser (The Jellyfin app on that device has closed its session)")
+                .hasCauseInstanceOf(JellyfinException.class);
     }
 
     @Test
