@@ -119,9 +119,20 @@ reverse proxy, add that name to `HOME_CONTROL_ALLOWED_HOSTS` (or its origin to
 `HOME_CONTROL_TRUSTED_ORIGINS`). Changes (POST and other non-read requests) from another
 site's page are refused with `403`, whether or not a login exists.
 
+Another site's page cannot load anything from Home Control either: no script, stylesheet, image
+or frame, so a site you visit cannot tell Home Control from any other server on your network or see
+which themes it has. Over HTTPS Home Control refuses what such a page asks for with `403`. To a
+plain HTTP address a browser does not say which site asked, so Home Control answers, and the browser
+keeps the answer from the page because of its `Cross-Origin-Resource-Policy` header. A link or
+bookmark that opens Home Control keeps working, and so does Google's sign-in; programs that are not
+browsers are not affected. A dashboard on another address cannot show Home Control's own icon; give
+it a copy.
+
 Every page also sends a Content-Security-Policy that lets the browser run scripts only from
-Home Control itself, and keeps the pages out of other sites' frames. If a reverse proxy adds
-security headers of its own, have it pass this one through rather than replace it.
+Home Control itself, and keeps the pages out of other sites' frames, and a Permissions-Policy
+that switches off the camera, the microphone, the location and other browser features Home Control
+does not use. If a reverse proxy adds security headers of its own, have it pass these through
+rather than replace them.
 
 ## What the container may do
 

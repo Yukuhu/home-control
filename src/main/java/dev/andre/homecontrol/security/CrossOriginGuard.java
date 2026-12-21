@@ -12,13 +12,21 @@ import java.util.stream.Collectors;
 /**
  * Refuses cross-origin state-changing browser requests — the algorithm of Go 1.25's
  * {@code http.CrossOriginProtection}: Fetch Metadata when the browser sends it, else Origin vs Host.
+ * It also refuses what another site's page loads or frames, and lets that site only open a page here. That needs
+ * Fetch Metadata, which browsers send to HTTPS and localhost addresses; a read without it passes.
  * The decision depends on the method and headers only, never on the path, so no spelling of a
  * path ({@code ;params}, percent-encoding) can step around it.
  */
 public final class CrossOriginGuard {
 
-    /** Exact, case-sensitive method names: anything else, even {@code get}, is treated as state-changing. */
-    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
+    /** Exact, case-sensitive method names: any other but OPTIONS, even {@code get}, is treated as state-changing. */
+    private static final Set<String> READS = Set.of("GET", "HEAD");
+    /**
+     * What a navigation in the browser's own window names as its destination. Chromium says {@code empty} once this
+     * app's service worker has passed the navigation on. A script's own request says {@code empty} too, but no script
+     * can send the mode {@code navigate} with it.
+     */
+    private static final Set<String> PAGE_DESTINATIONS = Set.of("document", "empty");
 
     private final Set<String> trustedOrigins;
 
@@ -30,14 +38,18 @@ public final class CrossOriginGuard {
     }
 
     public boolean allows(HttpServletRequest request) {
-        if (SAFE_METHODS.contains(request.getMethod())) {
-            return true;
+        String method = request.getMethod();
+        if ("OPTIONS".equals(method)) {
+            return true; // reads and changes nothing, and no answer here lets another origin go further
         }
         String origin = request.getHeader("Origin");
         if (origin != null && trustedOrigins.contains(origin.strip().toLowerCase(Locale.ROOT))) {
             return true;
         }
         String site = request.getHeader("Sec-Fetch-Site");
+        if (READS.contains(method)) {
+            return !"cross-site".equals(site) || opensAPage(request);
+        }
         if (site != null) {
             return site.equals("same-origin") || site.equals("none");
         }
@@ -46,6 +58,13 @@ public final class CrossOriginGuard {
         }
         String authority = authorityOf(origin.strip());
         return authority != null && authority.equalsIgnoreCase(host(request));
+    }
+
+    /** A link, a bookmark or a redirect followed in the browser's own window, not in a frame. */
+    private static boolean opensAPage(HttpServletRequest request) {
+        String destination = request.getHeader("Sec-Fetch-Dest");
+        return "navigate".equals(request.getHeader("Sec-Fetch-Mode"))
+                && destination != null && PAGE_DESTINATIONS.contains(destination);
     }
 
     /** The host[:port] of an origin, or null unless it is exactly http(s)://host[:port]. */

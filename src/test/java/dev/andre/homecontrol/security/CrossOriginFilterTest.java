@@ -101,6 +101,18 @@ class CrossOriginFilterTest {
         assertThat(chain.getRequest()).isNotNull();
     }
 
+    /** What {@code <script src>} on another site would run: it names this server and its installed themes. */
+    @Test
+    void refusesAScriptAnotherSitesPageLoads() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        MockFilterChain chain = run(filter, request("GET", "/themes/catalog.js", "Sec-Fetch-Site", "cross-site",
+                "Sec-Fetch-Mode", "no-cors", "Sec-Fetch-Dest", "script"), response);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(chain.getRequest()).isNull();
+    }
+
     @Test
     void theHostCheckComesBeforeTheOriginCheck() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -126,6 +138,11 @@ class CrossOriginFilterTest {
             assertThat(response.getHeader("Content-Security-Policy")).isEqualTo(CrossOriginFilter.CONTENT_SECURITY_POLICY);
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
+            assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
+            assertThat(response.getHeader("Cross-Origin-Opener-Policy")).isEqualTo("same-origin");
+            assertThat(response.getHeader("Permissions-Policy").split(", "))
+                    .contains("camera=()", "microphone=()", "geolocation=()")
+                    .allSatisfy(feature -> assertThat(feature).endsWith("=()"));
         }
     }
 
