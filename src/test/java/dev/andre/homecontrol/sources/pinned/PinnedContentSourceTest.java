@@ -1,10 +1,15 @@
 package dev.andre.homecontrol.sources.pinned;
 
+import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.ContentSources;
+import dev.andre.homecontrol.core.playback.CastLoads;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.core.playback.PlayableRef;
+import dev.andre.homecontrol.core.playback.PlaybackPlanner;
+import dev.andre.homecontrol.core.playback.Route;
+import dev.andre.homecontrol.core.playback.RouteStrategies;
 import dev.andre.homecontrol.storage.StorageException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +24,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -131,5 +137,57 @@ class PinnedContentSourceTest {
 
         assertThat(item.playables()).containsExactly(
                 new PlayableRef.AppLink(URI.create("https://www.netflix.com/title/80057281"), "netflix"));
+    }
+
+    @Test
+    void aPinnedAudioLinkIsATrackWithItsStream() {
+        URI radio = URI.create("https://radio.example/live.mp3");
+        Pin pin = shortcuts.add(radio.toString(), "Radio");
+
+        ContentItem item = source.item(pin.id()).orElseThrow();
+
+        assertThat(item.playables()).containsExactly(
+                new PlayableRef.AppLink(radio, "web"), new PlayableRef.StreamUrl(radio, "audio/mpeg"));
+        assertThat(item.kind()).isEqualTo(ContentKind.TRACK);
+        assertThat(source.rail("pinned").items()).containsExactly(item);
+        assertThat(source.search("radio", 10)).containsExactly(item);
+    }
+
+    @Test
+    void aPinnedAudioLinkPlaysOnSpeakersAndCastReceivers() {
+        Pin pin = shortcuts.add("https://radio.example/live.mp3", "Radio");
+        ContentItem item = source.item(pin.id()).orElseThrow();
+        URI stream = URI.create("https://radio.example/live.mp3");
+
+        assertThat(routes(item, Capability.LOCAL_AUDIO_SINK)).containsExactly(
+                new Route.PlayLocally(stream, "audio/mpeg", "Radio", "radio.example"));
+        assertThat(routes(item, Capability.MEDIA_RENDERER)).containsExactly(
+                new Route.Render(stream, "audio/mpeg", "Radio", "radio.example"));
+        assertThat(routes(item, Capability.CAST_RECEIVER)).containsExactly(
+                new Route.Cast(CastLoads.DEFAULT_MEDIA_RECEIVER,
+                        CastLoads.defaultMediaReceiver(new PlayableRef.StreamUrl(stream, "audio/mpeg"), "Radio")));
+        assertThat(routes(item, Capability.APP_LINK)).containsExactly(new Route.OpenAppLink(stream, "web"));
+    }
+
+    private static List<Route> routes(ContentItem item, Capability capability) {
+        return new PlaybackPlanner(RouteStrategies.core()).plan(item, EnumSet.of(capability)).routes();
+    }
+
+    /** Pins saved before the kind followed the link say VIDEO, unless they stand for a title: then they say its kind. */
+    @Test
+    void aStoredPinKeepsTheKindOfTheTitleItStandsFor() {
+        assertThat(itemOf("https://radio.example/match.mp3", ContentKind.VIDEO, null).kind())
+                .isEqualTo(ContentKind.TRACK);
+        assertThat(itemOf("https://radio.example/match.mp3", ContentKind.LIVE_EVENT, "sports/tsdb:1").kind())
+                .isEqualTo(ContentKind.LIVE_EVENT);
+        assertThat(itemOf("https://media.example/film.mp4", ContentKind.MOVIE, "tmdb/movie-1").kind())
+                .isEqualTo(ContentKind.MOVIE);
+        assertThat(itemOf("https://media.example/episode.mp3", ContentKind.VIDEO, "tmdb/tv-66732").kind())
+                .as("a TV series is a VIDEO").isEqualTo(ContentKind.VIDEO);
+    }
+
+    private static ContentItem itemOf(String url, ContentKind stored, String upgradeOf) {
+        return PinnedContentSource.toItem(new Pin("p-aaaaaaaaaaaa", URI.create(url), "web", "Title", null, null,
+                stored, upgradeOf, Instant.parse("2026-09-16T10:00:00Z")));
     }
 }

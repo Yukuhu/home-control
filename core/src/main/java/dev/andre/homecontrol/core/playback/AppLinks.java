@@ -4,14 +4,15 @@ import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Turns a pasted URL into an ad-hoc {@link ContentItem} with one {@link PlayableRef.AppLink}. */
+/**
+ * What a pasted or pinned web link is and how it plays: an ad-hoc {@link ContentItem}, its references and its kind.
+ */
 public final class AppLinks {
 
     /** amazon.com, amazon.de, amazon.co.uk, amazon.com.au — not amazon.evil.example. */
@@ -34,13 +35,22 @@ public final class AppLinks {
 
     public static ContentItem fromUrl(String url) {
         URI uri = parseHttpUrl(url);
-        List<PlayableRef> playables = new ArrayList<>();
-        playables.add(ServiceLinks.appLink(uri));
-        Optional<String> mediaType = mediaTypeOf(uri.getRawPath());
-        mediaType.ifPresent(type -> playables.add(new PlayableRef.StreamUrl(uri, type)));
-        String title = mediaType.isPresent() ? fileName(uri.getRawPath()) : uri.getHost();
-        ContentKind kind = mediaType.filter(type -> type.startsWith("audio/")).isPresent() ? ContentKind.TRACK : ContentKind.VIDEO;
-        return new ContentItem("link:" + uri, "manual", kind, title, null, null, playables);
+        String title = mediaTypeOf(uri.getRawPath()).isPresent() ? fileName(uri.getRawPath()) : uri.getHost();
+        return new ContentItem("link:" + uri, "manual", kindOf(uri), title, null, null, playables(uri));
+    }
+
+    /** What a link can play as: an app link, and a direct stream too when its path ends in a media extension. */
+    public static List<PlayableRef> playables(URI link) {
+        PlayableRef.AppLink appLink = ServiceLinks.appLink(link);
+        return mediaTypeOf(link.getRawPath())
+                .<List<PlayableRef>>map(type -> List.of(appLink, new PlayableRef.StreamUrl(link, type)))
+                .orElseGet(() -> List.of(appLink));
+    }
+
+    /** What a link plays, as far as its path tells: a track for an audio file, a video for everything else. */
+    public static ContentKind kindOf(URI link) {
+        return mediaTypeOf(link.getRawPath()).filter(type -> type.startsWith("audio/")).isPresent()
+                ? ContentKind.TRACK : ContentKind.VIDEO;
     }
 
     static Optional<String> mediaTypeOf(String rawPath) {

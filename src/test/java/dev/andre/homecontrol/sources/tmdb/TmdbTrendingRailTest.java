@@ -134,6 +134,21 @@ class TmdbTrendingRailTest {
     }
 
     @Test
+    void aTitlePinnedToAMediaLinkPlaysAsItsStreamToo() {
+        providersConfigured = List.of("netflix");
+        URI stream = URI.create("https://media.example/stranger-things.mp4");
+        pinned.put("tmdb/tv-66732", new PlayableRef.AppLink(stream, "web"));
+        TmdbContentSource source = source();
+
+        ContentItem inTheRail = source.rail("trending").items().getFirst();
+        ContentItem byId = source.item("tv-66732").orElseThrow();
+
+        assertThat(inTheRail.playables()).containsExactly(
+                new PlayableRef.AppLink(stream, "web"), new PlayableRef.StreamUrl(stream, "video/mp4"));
+        assertThat(byId.playables()).isEqualTo(inTheRail.playables());
+    }
+
+    @Test
     void respectsRailSizeAndCandidates() {
         providersConfigured = List.of("netflix", "primevideo");
 

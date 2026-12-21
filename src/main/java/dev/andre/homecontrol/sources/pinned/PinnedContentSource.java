@@ -4,8 +4,9 @@ import dev.andre.homecontrol.core.content.ContentSource;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
+import dev.andre.homecontrol.core.playback.AppLinks;
 import dev.andre.homecontrol.core.playback.ContentItem;
-import dev.andre.homecontrol.core.playback.ServiceLinks;
+import dev.andre.homecontrol.core.playback.ContentKind;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -83,8 +84,14 @@ public class PinnedContentSource implements ContentSource {
         return Duration.ofHours(24);
     }
 
+    /** How a pin plays follows from its link here, on every read, so pins stored before that need no migration. */
     static ContentItem toItem(Pin pin) {
-        return new ContentItem(pin.id(), SOURCE_ID, pin.kind(), pin.title(), pin.subtitle(), pin.artwork(),
-                List.of(ServiceLinks.appLink(pin.url())), null);
+        return new ContentItem(pin.id(), SOURCE_ID, kind(pin), pin.title(), pin.subtitle(), pin.artwork(),
+                AppLinks.playables(pin.url()));
+    }
+
+    /** A pin that stands for a title keeps that one's kind; any other is stored as a VIDEO, and its link tells more. */
+    private static ContentKind kind(Pin pin) {
+        return pin.upgradeOf() == null ? AppLinks.kindOf(pin.url()) : pin.kind();
     }
 }
