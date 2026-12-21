@@ -116,6 +116,27 @@ class WorkflowTestServiceTest {
         }
     }
 
+    /** A Test takes no slot of the Plays, not even for its Play part, so it cannot make a Play fail. */
+    @Test void aTestNeverTakesASlotOfThePlays() throws Exception {
+        try (var server = new FakeWorkflowServer(); var real = client()) {
+            var http = mock(WorkflowHttpClient.class);
+            server.respond("/list", 200, "{\"token\":\"t\",\"items\":[{\"id\":\"a\",\"title\":\"News\"}]}");
+            server.respond("/images/a", 200, "{\"url\":\"https://images.example/a.png\"}");
+            server.respond("/stream/a", 200, "{\"path\":\"p\"}");
+            when(http.fetch(any(), eq(WorkflowHttpClient.Slots.SHARED), anyLong())).thenAnswer(call ->
+                    real.fetch(call.getArgument(0), WorkflowHttpClient.Slots.SHARED, call.getArgument(2)));
+            var stored = save(WorkflowFixtures.chain(server.url("/")));
+
+            var result = new WorkflowTestService(store, new WorkflowRunner(http, PROPERTIES), http)
+                    .test(stored.id(), stored.revision(), request);
+
+            assertThat(result.stages()).allMatch(WorkflowTestService.StageView::success);
+            verify(http).checkMedia(any(), eq(WorkflowHttpClient.Slots.SHARED), anyLong());
+            verify(http, never()).fetch(any(), eq(WorkflowHttpClient.Slots.PLAY), anyLong());
+            verify(http, never()).checkMedia(any(), eq(WorkflowHttpClient.Slots.PLAY), anyLong());
+        }
+    }
+
     @Test void anUnexpectedExceptionGivesAGenericMessageWithoutItsText() {
         var runner = mock(WorkflowRunner.class);
         when(runner.refreshRun()).thenThrow(new IllegalStateException("upstream-secret", new IllegalArgumentException("cause-secret")));
@@ -134,9 +155,9 @@ class WorkflowTestServiceTest {
             server.respond("/list", 200, "{\"token\":\"token-secret\",\"items\":[{\"id\":\"a\",\"title\":\"News\"}]}");
             server.respond("/images/a", 200, "{}");
             server.respond("/stream/a", 200, "{\"path\":\"path-secret\"}");
-            when(http.fetch(any(WorkflowHttpClient.Request.class), anyLong())).thenAnswer(call ->
-                    real.fetch(call.getArgument(0), call.getArgument(1)));
-            doThrow(new RuntimeException("private-marker")).when(http).checkMedia(any(), anyLong());
+            when(http.fetch(any(WorkflowHttpClient.Request.class), any(), anyLong())).thenAnswer(call ->
+                    real.fetch(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+            doThrow(new RuntimeException("private-marker")).when(http).checkMedia(any(), any(), anyLong());
             var stored = save(WorkflowFixtures.chain(server.url("/")));
             var result = new WorkflowTestService(store, new WorkflowRunner(http, PROPERTIES), http)
                     .test(stored.id(), stored.revision(), request);

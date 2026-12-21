@@ -44,7 +44,8 @@ Every setting, as a Spring property or an environment variable.
 | `HOME_CONTROL_WORKFLOWS_ENABLED` | `true` | Turn the workflow UI, source, Test and Cast execution off while retaining encrypted definitions |
 | `HOME_CONTROL_WORKFLOWS_ALLOW_LOOPBACK` | `false` | Allow workflow source and media URLs to use this host's loopback address |
 | `home-control.workflows.request-timeout` | `10s` | The limit for one workflow call |
-| `home-control.workflows.max-concurrent-fetches` | `8` | How many workflow calls may run at once, across all workflows |
+| `home-control.workflows.max-concurrent-fetches` | `8` | How many calls the refreshes and Tests of all workflows may run at once; more than that wait their turn |
+| `home-control.workflows.max-concurrent-play-fetches` | `8` | How many calls the Plays of all workflows may run at once, besides those of refreshes and Tests, so a slow refresh never holds up a Play. One Play runs up to four at a time; a Play that needs one while all are taken fails at once and says so |
 | `home-control.workflows.play-timeout` | `20s` | The limit for one Play, or for the Play part of a Test |
 | `home-control.workflows.refresh-timeout` | `60s` | The limit for one refresh of a workflow's tiles |
 | `home-control.youtube.daily-quota-units` | `10000` | Your Cloud project's daily YouTube Data API budget |

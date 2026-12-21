@@ -61,7 +61,7 @@ class WorkflowCallsTest {
                     call("b", server.url("/b").toString(), new Variable("b", "/v", false))));
             var plan = WorkflowPlan.of(draft);
             var outcome = CompletableFuture.supplyAsync(() -> new WorkflowCalls(http).run(draft.calls(), plan, Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4), null), Executors.newVirtualThreadPerTaskExecutor());
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null), Executors.newVirtualThreadPerTaskExecutor());
             assertThat(entered.await(3, TimeUnit.SECONDS)).as("both calls started before either finished").isTrue();
             release.countDown();
             var values = outcome.get(5, TimeUnit.SECONDS).values();
@@ -79,7 +79,7 @@ class WorkflowCallsTest {
                     new Call("list", CallScope.SHARED, server.url("/list") + "?t={token}",
                             List.of(new Header("Authorization", "Bearer {token}")), List.of(new Variable("n", "/n", false)))));
             var outcome = new WorkflowCalls(http).run(draft.calls(), WorkflowPlan.of(draft), Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4), null);
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null);
             assertThat(outcome.values().get("n").text()).isEqualTo("3");
             var list = server.requests("/list").getFirst();
             assertThat(list.rawQuery()).isEqualTo("t=t-1");
@@ -97,7 +97,7 @@ class WorkflowCallsTest {
                     call("token", server.url("/token").toString(), new Variable("id", "/id", false)),
                     call("item", server.url("/item") + "?q={id}")));
             new WorkflowCalls(http).run(draft.calls(), WorkflowPlan.of(draft), Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4), null);
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null);
             // The value stayed one encoded query value, and the request reached the configured server.
             assertThat(server.requests("/item")).singleElement()
                     .satisfies(request -> assertThat(request.rawQuery()).isEqualTo("q=x%2Fy%40evil.example%3Fz"));
@@ -112,7 +112,7 @@ class WorkflowCallsTest {
                     call("token", server.url("/token").toString(), new Variable("token", "/token", true)),
                     call("list", server.url("/list") + "?t={token}")));
             assertThatThrownBy(() -> new WorkflowCalls(http).run(draft.calls(), WorkflowPlan.of(draft), Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4), null))
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null))
                     .isInstanceOfSatisfying(WorkflowException.class, e -> assertThat(e.call()).isEqualTo("token"))
                     .hasMessage("Call token: server returned HTTP 500");
             assertThat(server.count("/list")).isZero();
@@ -131,7 +131,7 @@ class WorkflowCallsTest {
                     call("slow", server.url("/slow").toString()), call("broken", server.url("/broken").toString())));
             long started = System.nanoTime();
             assertThatThrownBy(() -> new WorkflowCalls(http).run(draft.calls(), WorkflowPlan.of(draft), Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4), null))
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null))
                     .hasMessage("Call broken: server returned HTTP 404");
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         } finally { release.countDown(); }
@@ -150,7 +150,7 @@ class WorkflowCallsTest {
                     call("broken1", server.url("/broken1").toString()), call("broken2", server.url("/broken2").toString())));
             long started = System.nanoTime();
             var plan = WorkflowPlan.of(draft);
-            var run = new WorkflowCalls.Run(Duration.ofSeconds(10), 4);
+            var run = new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED);
             var engine = new WorkflowCalls(http);
             var calls = draft.calls();
             assertThatThrownBy(() -> engine.run(calls, plan, Map.of(), run, null))
@@ -179,7 +179,7 @@ class WorkflowCallsTest {
             var draft = WorkflowFixtures.singleWith(List.of(call("a", server.url("/a").toString()),
                     call("b", server.url("/b").toString()), call("c", server.url("/c").toString())));
             new WorkflowCalls(http).run(draft.calls(), WorkflowPlan.of(draft), Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 1), null);
+                    new WorkflowCalls.Run(Duration.ofSeconds(10), 1, WorkflowHttpClient.Slots.SHARED), null);
             assertThat(most.get()).isEqualTo(1);
         }
     }
@@ -194,7 +194,7 @@ class WorkflowCallsTest {
             var draft = WorkflowFixtures.singleWith(List.of(call("slow", server.url("/slow").toString())));
             long started = System.nanoTime();
             var plan = WorkflowPlan.of(draft);
-            var run = new WorkflowCalls.Run(Duration.ofMillis(300), 4);
+            var run = new WorkflowCalls.Run(Duration.ofMillis(300), 4, WorkflowHttpClient.Slots.SHARED);
             var engine = new WorkflowCalls(http);
             var calls = draft.calls();
             assertThatThrownBy(() -> engine.run(calls, plan, Map.of(), run, null))
@@ -210,7 +210,7 @@ class WorkflowCallsTest {
             var plan = WorkflowPlan.of(chain);
             var known = Map.of("id", new WorkflowJson.Value("news", false), "token", new WorkflowJson.Value("t", true));
             var entryCalls = plan.refreshCalls(CallScope.ENTRY);
-            var run = new WorkflowCalls.Run(Duration.ofSeconds(5), 3);
+            var run = new WorkflowCalls.Run(Duration.ofSeconds(5), 3, WorkflowHttpClient.Slots.SHARED);
             assertThatThrownBy(() -> new WorkflowCalls(http).run(entryCalls, plan, known, run, "News"))
                     .hasMessage("Call images · entry \"News\": server returned HTTP 404");
         }
@@ -219,7 +219,7 @@ class WorkflowCallsTest {
     /** A client whose fetches wait for {@code release}, whatever the run's deadline says. */
     private static WorkflowHttpClient heldClient(CountDownLatch release) {
         WorkflowHttpClient held = mock(WorkflowHttpClient.class);
-        given(held.fetch(any(), anyLong())).willAnswer(_ -> {
+        given(held.fetch(any(), any(), anyLong())).willAnswer(_ -> {
             release.await(10, TimeUnit.SECONDS);
             return "{}".getBytes(StandardCharsets.UTF_8);
         });
@@ -232,7 +232,7 @@ class WorkflowCallsTest {
             var draft = WorkflowFixtures.singleWith(List.of(call("slow", "https://api.example/slow")));
             var engine = new WorkflowCalls(heldClient(release));
             var plan = WorkflowPlan.of(draft);
-            var run = new WorkflowCalls.Run(Duration.ofMillis(200), 4);
+            var run = new WorkflowCalls.Run(Duration.ofMillis(200), 4, WorkflowHttpClient.Slots.SHARED);
             var calls = draft.calls();
 
             assertThatThrownBy(() -> engine.run(calls, plan, Map.of(), run, null))
@@ -251,7 +251,7 @@ class WorkflowCallsTest {
             var stillInterrupted = new AtomicReference<Boolean>();
             Thread running = Thread.ofPlatform().start(() -> {
                 try {
-                    engine.run(draft.calls(), plan, Map.of(), new WorkflowCalls.Run(Duration.ofSeconds(10), 4), null);
+                    engine.run(draft.calls(), plan, Map.of(), new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null);
                 } catch (RuntimeException e) {
                     failure.set(e);
                 }
@@ -270,11 +270,11 @@ class WorkflowCallsTest {
 
     @Test void anUnexpectedFailureInACallSaysNothingAboutIt() {
         WorkflowHttpClient broken = mock(WorkflowHttpClient.class);
-        given(broken.fetch(any(), anyLong())).willThrow(new IllegalStateException("internal detail"));
+        given(broken.fetch(any(), any(), anyLong())).willThrow(new IllegalStateException("internal detail"));
         var draft = WorkflowFixtures.singleWith(List.of(call("main", "https://api.example/main")));
         var engine = new WorkflowCalls(broken);
         var plan = WorkflowPlan.of(draft);
-        var run = new WorkflowCalls.Run(Duration.ofSeconds(5), 4);
+        var run = new WorkflowCalls.Run(Duration.ofSeconds(5), 4, WorkflowHttpClient.Slots.SHARED);
         var calls = draft.calls();
 
         assertThatThrownBy(() -> engine.run(calls, plan, Map.of(), run, null))
@@ -287,7 +287,7 @@ class WorkflowCallsTest {
         var draft = WorkflowFixtures.singleWith(List.of());
 
         var outcome = new WorkflowCalls(mock(WorkflowHttpClient.class)).run(List.of(), WorkflowPlan.of(draft), known,
-                new WorkflowCalls.Run(Duration.ofSeconds(1), 1), null);
+                new WorkflowCalls.Run(Duration.ofSeconds(1), 1, WorkflowHttpClient.Slots.SHARED), null);
 
         assertThat(outcome.values()).isEqualTo(known);
         assertThat(outcome.responses()).isEmpty();

@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static dev.andre.homecontrol.sources.workflows.WorkflowDraft.Call;
 import static dev.andre.homecontrol.sources.workflows.WorkflowException.Stage;
+import static dev.andre.homecontrol.sources.workflows.WorkflowHttpClient.Slots;
 
 /** Runs calls as soon as the calls they depend on are done, within one run's deadline and share of fetches. */
 final class WorkflowCalls {
@@ -30,15 +31,19 @@ final class WorkflowCalls {
         this.http = http;
     }
 
-    /** One refresh, Play or Test: when it must end and how many of its fetches may run at once. */
+    /** One refresh, Play or Test: when it must end, how many of its fetches may run at once, and in whose slots. */
     static final class Run {
         private final long deadline;
         private final Semaphore share;
+        private final Slots slots;
 
-        Run(Duration budget, int parallel) {
+        Run(Duration budget, int parallel, Slots slots) {
             deadline = System.nanoTime() + budget.toNanos();
             share = new Semaphore(parallel);
+            this.slots = slots;
         }
+
+        Slots slots() { return slots; }
 
         long deadline() { return deadline; }
 
@@ -96,7 +101,7 @@ final class WorkflowCalls {
             try {
                 if (stopped.get()) throw new WorkflowException(Stage.FETCH, "not run because another call failed");
                 var request = WorkflowRunner.request(call, names, values);
-                JsonNode response = WorkflowJson.parse(http.fetch(request, run.deadline()));
+                JsonNode response = WorkflowJson.parse(http.fetch(request, run.slots(), run.deadline()));
                 values.putAll(WorkflowJson.values(call.variables(), response));
                 responses.put(call.name(), response);
             } finally {
