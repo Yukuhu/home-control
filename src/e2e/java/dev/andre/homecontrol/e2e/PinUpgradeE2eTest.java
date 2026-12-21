@@ -57,10 +57,13 @@ class PinUpgradeE2eTest extends E2eApplicationTest {
             page.locator("#sheet-pin-submit").click();
 
             assertThat(page.locator("#toast")).containsText("Pinned Launcher Film. It now opens directly.");
+            // The sheet makes the page behind it inert, so the message is announced from inside the sheet.
+            assertThat(page.locator("#play-sheet #toast-status")).hasText("Pinned Launcher Film. It now opens directly.");
             assertThat(page.locator("#sheet-route")).hasText("Play on Living Room · Open in the Netflix app");
             assertThat(page.locator("#sheet-pin")).isHidden();
 
             page.locator("#play-sheet .sheet-close").click();
+            assertThat(page.locator("body > #toast-announcer")).isAttached();
             Locator pinnedRail = page.locator(".rail[data-rail='pinned/pinned']");
             assertThat(pinnedRail.locator("h2")).hasText("Pinned");
             assertThat(pinnedRail).containsText("Launcher Film");

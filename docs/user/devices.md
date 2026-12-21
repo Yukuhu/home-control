@@ -84,6 +84,11 @@ stays where you scrolled it, and the item you had focused stays focused, also af
 play sheet. A rail whose items did not change is not redrawn at all. If you press **Retry** on a
 rail that could not load and it fails again, a message says why.
 
+Messages about what you pressed appear at the bottom of the page, or of the remote on a phone, and a
+screen reader reads them out. A message goes by itself after four seconds, but not while the mouse
+pointer or the keyboard focus is on it. One that offers another way to play something stays until
+you use it, close it with **✕**, or do something that brings the next message.
+
 When the server restarts, the page reconnects by itself, waiting up to 30 seconds between tries,
 and stays logged in. If its login ended meanwhile (a new password set in another browser), it goes
 to the login page and back to the same page afterwards.

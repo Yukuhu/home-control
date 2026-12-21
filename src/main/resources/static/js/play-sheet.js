@@ -1,5 +1,5 @@
 import { stateOf } from "./state-view.js";
-import { toast } from "./toast.js";
+import { announceToastsIn, toast } from "./toast.js";
 import { bindChoiceKeys } from "./choice-keys.js";
 
 export const APP_LINK_HINT_MS = 5000;
@@ -147,7 +147,7 @@ function watchAppLink(deviceId, deviceName) {
     setTimeout(() => {
         document.removeEventListener("homecontrol:state", listener);
         if (!changed) {
-            toast(`If nothing started on ${deviceName}, the app for this link may not be installed.`);
+            toast(`If nothing started on ${deviceName}, the app for this link may not be installed.`, { urgent: false });
         }
     }, APP_LINK_HINT_MS);
 }
@@ -233,6 +233,7 @@ export function openPlaySheet(tile) {
     art.hidden = !d.artwork;
     if (d.artwork) art.src = d.artwork; else art.removeAttribute("src");
     sheet().showModal();
+    announceToastsIn(sheet());
     selectDevice(target && sheet().querySelector(`[data-sheet-device="${CSS.escape(target)}"]`)
         ? target : document.body.dataset.device);
 }

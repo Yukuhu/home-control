@@ -1,6 +1,7 @@
 // The remote drawer: a modal dialog above the page on a phone or a touch screen, a dock beside the page on a desktop
 // with a fine pointer. It follows the visible viewport, which zoom and the on-screen keyboard can make smaller than
 // the layout viewport.
+import { showToastsIn } from "./toast.js";
 
 const DESKTOP_REMOTE = "(min-width: 64rem) and (hover: hover) and (pointer: fine)";
 
@@ -28,9 +29,7 @@ export function initRemoteDrawer() {
         const docked = shouldDockRemote();
         if (docked) drawer.show();
         else drawer.showModal();
-        // Toasts outside a modal would be hidden behind its backdrop.
-        const toastElement = document.getElementById("toast");
-        if (toastElement) (docked ? document.body : drawer).append(toastElement);
+        showToastsIn(docked ? document.body : drawer);
     }
 
     function setDrawer(open) {
@@ -40,8 +39,7 @@ export function initRemoteDrawer() {
             drawer.scrollTop = 0;
         } else if (!open) {
             drawer.close();
-            const toastElement = drawer.querySelector("#toast");
-            if (toastElement) document.body.append(toastElement);
+            showToastsIn(document.body);
         }
         document.querySelectorAll('[aria-controls="remote-drawer"].drawer-toggle')
             .forEach((b) => b.setAttribute("aria-expanded", String(open)));
