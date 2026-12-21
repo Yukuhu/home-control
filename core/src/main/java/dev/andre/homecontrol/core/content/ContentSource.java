@@ -49,6 +49,16 @@ public interface ContentSource {
         return false;
     }
 
+    /**
+     * How long a search the user asked for may take before it is given up as not answering in time, where that is
+     * longer than the search box's own deadline: at least the source's own transport deadline, so that a search it has
+     * already paid for (YouTube's 100 quota units) is not thrown away. A search as the user types never waits longer
+     * than the search box's deadline. Empty: no deadline of its own.
+     */
+    default Optional<Duration> searchDeadline() {
+        return Optional.empty();
+    }
+
     /** A short note next to the on-demand search button, e.g. "17 of 20 YouTube searches left today". */
     default Optional<String> searchNote() {
         return Optional.empty();

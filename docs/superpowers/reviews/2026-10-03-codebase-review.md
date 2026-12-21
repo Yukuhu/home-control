@@ -594,4 +594,6 @@ With the rulings, R2 holds WS1–WS4 and FB2–FB4, and AC2 moves out of R4 into
 - **Workflow rail order.** `SourcesSetupController.moveRail` computes the order outside `prefs.update`, so two
   near-simultaneous moves can lose one.
 - **YouTube searches.** A search is charged before the request, but `SearchService` cancels at 8 s while YouTube's
-  request timeout is 15 s, so a slow search burns quota and is never cached.
+  request timeout is 15 s, so a slow search burns quota and is never cached. It did: a search now names its own
+  deadline (`ContentSource.searchDeadline`), which YouTube sets to 35 s with the default request timeout: time for a
+  token refresh and the search. As the user types, a source still gets 8 s.

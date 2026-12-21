@@ -327,8 +327,10 @@ YouTube shows three kinds of rails, all read-only:
   rails; they are shown sorted by title (case-insensitive), not in the order you pick them.
 
 Search is on request only, through the **Search YouTube** button next to the unified search
-box, and never runs automatically. There is no recommendations or home-feed rail: YouTube's Data
-API does not expose one.
+box, and never runs automatically. YouTube gets up to 35 seconds to answer, longer than the
+search box waits for the other sources: a search counts against the day's [quota](#quota) as soon
+as it is sent, so its answer is worth waiting for. There is no recommendations or home-feed rail:
+YouTube's Data API does not expose one.
 
 #### Setting up your own Google Cloud project
 

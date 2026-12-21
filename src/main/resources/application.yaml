@@ -277,7 +277,7 @@ home-control:
       refresh-intervals: {}
     search:
       # Each source's own deadline in the search box; one that misses it says so in its own results, and no other
-      # source's results wait for it.
+      # source's results wait for it. A search on demand (YouTube) waits longer where its source asks for it.
       timeout: 8s
     # Defaults until changed on the setup page (TMDB watch region and deep-link domains use them).
     locale: ${HOME_CONTROL_LOCALE:de-DE}

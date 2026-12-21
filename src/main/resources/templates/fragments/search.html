@@ -19,10 +19,12 @@
         </section>
         <!--/* app.css shows this only once no section is loading, has failed or has found something. */-->
         <p class="hint search-nothing" th:text="|Nothing found for “${query}”|">Nothing found</p>
+        <!--/* hx-sync: htmx would keep a second press for after the search, and send it once search.js gives the search
+               up for the next query. */-->
         <div class="search-on-demand" th:each="source : ${onDemand}">
             <button type="button" class="search-more"
                     th:attr="hx-post=@{/search/results/{id}(id=${source.sourceId()},q=${query})}"
-                    hx-target="closest div" hx-swap="outerHTML"
+                    hx-target="closest div" hx-swap="outerHTML" hx-sync="this:drop" hx-indicator=".search-pending"
                     th:text="|Search ${source.sourceName()}|">Search YouTube</button>
             <span class="hint" th:if="${source.note() != null}" th:text="${source.note()}">19 of 20 YouTube searches left today</span>
         </div>

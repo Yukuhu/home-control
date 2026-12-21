@@ -24,6 +24,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 class SearchE2eTest extends E2eApplicationTest {
 
     private static final String RESULTS = "#search-results";
+    /** On "Searching…" while a request it shows for is running. */
+    private static final Pattern RUNNING = Pattern.compile("\\bhtmx-request\\b");
 
     @Autowired
     private FakeSleepingSource archive;
@@ -133,11 +135,38 @@ class SearchE2eTest extends E2eApplicationTest {
             }
 
             Locator searching = page.locator(".search-pending");
-            assertThat(searching).hasClass(Pattern.compile("\\bhtmx-request\\b"));
+            assertThat(searching).hasClass(RUNNING);
             page.locator("#search-q").fill("");
 
             assertThat(page.locator("#rails")).isVisible();
-            assertThat(searching).not().hasClass(Pattern.compile("\\bhtmx-request\\b"));
+            assertThat(searching).not().hasClass(RUNNING);
+        }
+    }
+
+    /**
+     * A search on demand may run for half a minute. Once the query has moved on nobody will see its answer, so neither
+     * "Searching…" nor one of the browser's few connections may wait for it, however often the button was pressed.
+     */
+    @BrowserTest
+    void clearingTheQueryLeavesASlowSearchOnDemandBehind(String browser) {
+        archive.onDemand();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+            page.locator("#search-q").fill("bunny");
+            assertThat(section(page, "e2e").locator(".tile[data-item='clip-1']")).isVisible();
+            Locator searching = page.locator(".search-pending");
+            assertThat(searching).not().hasClass(RUNNING);
+
+            Locator button = page.locator(RESULTS + " .search-on-demand .search-more");
+            assertThat(button).hasText("Search Archive");
+            button.click();
+            assertThat(searching).hasClass(RUNNING);
+            button.click();
+            page.locator("#search-q").fill("");
+
+            assertThat(page.locator("#rails")).isVisible();
+            assertThat(searching).not().hasClass(RUNNING);
         }
     }
 

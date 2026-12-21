@@ -1,11 +1,18 @@
 // The search box's results: a section per source, each loading on its own (fragments/search.html).
 const LOADING = '.search-hits[aria-busy="true"]';
 
+// A source searched on demand ("Search YouTube"), whose search may run for half a minute.
+const ON_DEMAND = ".search-on-demand .search-more";
+
 // The next query's sections replace the last query's. One still loading gives its request up: nobody will see its
 // answer, and it would hold one of the few connections a browser opens to a server. While a source sleeps, a few
-// refinements of the query would take them all, and the next query would wait for it.
+// refinements of the query would take them all, and the next query would wait for it. A search on demand is given up
+// the same way, or "Searching…" would go on for a query that is gone; the server still finishes it and keeps its
+// answer, which is paid for. The event does nothing on an element that has no request running.
 function abandonLoading(results) {
-    for (const section of results.querySelectorAll(LOADING)) window.htmx.trigger(section, "htmx:abort");
+    for (const element of results.querySelectorAll(`${LOADING}, ${ON_DEMAND}`)) {
+        window.htmx.trigger(element, "htmx:abort");
+    }
 }
 
 // The server says itself why a source failed; this is for a section whose own request failed, which would go on
