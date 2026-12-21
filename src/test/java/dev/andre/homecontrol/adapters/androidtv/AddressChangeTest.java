@@ -209,7 +209,7 @@ class AddressChangeTest {
             AndroidTvProperties quickRetries = new AndroidTvProperties(true, "shield", Duration.ofSeconds(10),
                     Duration.ofMillis(100), Duration.ofMillis(200));
 
-            try (Devices _ = start(registry, certificates(ID), quickRetries)) {
+            try (var _ = start(registry, certificates(ID), quickRetries)) {
                 await().atMost(Duration.ofSeconds(5)).until(() -> stranger.connections() >= 1);
 
                 // Its session fails at the old address every 200 ms; each failure does not look for it again.
@@ -313,7 +313,7 @@ class AddressChangeTest {
                     fingerprint(shield), Instant.EPOCH);
             DeviceRegistry registry = registry(old, second);
 
-            try (Devices _ = start(registry, certificates(ID, "127-0-0-3"))) {
+            try (var _ = start(registry, certificates(ID, "127-0-0-3"))) {
                 announce(NEW_ADDRESS, remote.port());
 
                 await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
