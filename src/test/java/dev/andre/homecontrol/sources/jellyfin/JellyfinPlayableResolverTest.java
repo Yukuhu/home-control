@@ -20,6 +20,9 @@ import dev.andre.homecontrol.playback.PlayAttempt;
 import dev.andre.homecontrol.playback.PlaybackServiceDevicePlayback;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
 import java.net.URI;
@@ -32,6 +35,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
 
@@ -40,6 +44,10 @@ class JellyfinPlayableResolverTest {
     private static final String ITEM_ID = "3f2a9c1e7b6d4e5f8a9b0c1d2e3f4a5b";
     private static final JellyfinPlayable.Item WANTED =
             new JellyfinPlayable.Item(FakeJellyfinServer.SERVER_ID, ITEM_ID, 6_120_000_000L);
+
+    /** The series {@link #ITEM_ID} is an episode of, and the one it plays next: half watched, as {@link #WANTED} is. */
+    private static final JellyfinPlayable.Series SERIES =
+            new JellyfinPlayable.Series(FakeJellyfinServer.SERVER_ID, "7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a29");
 
     private final JellyfinClient client = new JellyfinClient(new JellyfinProperties(true, Duration.ofSeconds(2),
             Duration.ofSeconds(5), 20, Duration.ofSeconds(30)));
@@ -84,6 +92,7 @@ class JellyfinPlayableResolverTest {
 
     private static final Set<Capability> MAC = Set.of(Capability.REMOTE_KEYS, Capability.APP_LINK,
             Capability.JELLYFIN_WEB);
+    private static final Device VLC_SHIELD = device("VLC Shield", "10.0.0.6");
     private static final Device THE_MAC = new Device("dev-mac", "Living Room Mac", DeviceKind.MAC, "192.168.1.50",
             Map.of(), Instant.EPOCH);
 
@@ -502,6 +511,120 @@ class JellyfinPlayableResolverTest {
         assertThat(resolution.playables()).hasSize(2);
         assertThat(resolution.playables().get(0)).isEqualTo(new JellyfinPlayable.Web(ITEM_ID, 6_120_000_000L));
         assertThat(resolution.playables().get(1)).isInstanceOf(PlayableRef.CastMessage.class);
+    }
+
+    /** Every kind of device that plays Jellyfin items: whether it plays in an app, a receiver or from a stream. */
+    static Stream<Arguments> everyJellyfinRoute() {
+        Set<Capability> tv = Set.of(Capability.APP_LINK, Capability.REMOTE_KEYS);
+        return Stream.of(
+                arguments("Android TV's Jellyfin app", device("Shield", "10.0.0.5"),
+                        Set.of(Capability.APP_LINK, Capability.REMOTE_KEYS, Capability.ANDROID_APPS),
+                        JellyfinPlayable.App.class),
+                arguments("VLC on Android TV", VLC_SHIELD,
+                        Set.of(Capability.APP_LINK, Capability.REMOTE_KEYS, Capability.ANDROID_APPS),
+                        JellyfinPlayable.Vlc.class),
+                arguments("the open app of a webOS TV", new Device("lg", "Living Room", DeviceKind.WEBOS, "192.168.1.50",
+                        Map.of(), Instant.EPOCH), tv, JellyfinPlayable.Session.class),
+                arguments("the open app of a Tizen TV", new Device("samsung", "Living Room", DeviceKind.TIZEN,
+                        "192.168.1.50", Map.of(), Instant.EPOCH), tv, JellyfinPlayable.Session.class),
+                arguments("the Mac's Jellyfin session", THE_MAC, MAC, JellyfinPlayable.Web.class),
+                arguments("the Cast receiver", device("Kitchen", "10.0.0.9"), Set.of(Capability.CAST_RECEIVER),
+                        PlayableRef.CastMessage.class),
+                arguments("a media renderer", device("Kitchen", "10.0.0.9"), Set.of(Capability.MEDIA_RENDERER),
+                        PlayableRef.StreamUrl.class));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("everyJellyfinRoute")
+    void aSeriesPlaysItsNextUpEpisodeAsIfThatHadBeenAskedFor(String route, Device device, Set<Capability> capabilities,
+                                                             Class<? extends PlayableRef> playable) throws IOException {
+        connected();
+        fake.withSeries();
+        given(setup.settings()).willReturn(Optional.of(
+                settings().withPlayer(VLC_SHIELD.id(), JellyfinSettings.Player.VLC)));
+
+        PlayableResolver.Resolution episode = resolver.resolve(WANTED, item(WANTED), device, capabilities);
+        PlayableResolver.Resolution series = resolver.resolve(SERIES, item(SERIES), device, capabilities);
+
+        assertThat(series.playables()).as(route).singleElement().isInstanceOf(playable);
+        assertThat(series.playables()).isEqualTo(episode.playables());
+        assertThat(series.liveCapabilities()).isEqualTo(episode.liveCapabilities());
+        assertThat(series.notes()).isEqualTo(episode.notes());
+        assertThat(episode.plays()).as("an item plays itself").isNull();
+        assertThat(series.plays().title()).isEqualTo("Northern Lights");
+        assertThat(series.plays().subtitle()).isEqualTo("S2:E5 · The Long Night");
+    }
+
+    @Test
+    void aSeriesFromTheStartPlaysItsNextUpEpisodeFromTheBeginning() throws IOException {
+        connected();
+        fake.withSeries();
+
+        assertThat(resolver.resolve(SERIES.fromStart(), item(SERIES), THE_MAC, MAC).playables())
+                .containsExactly(new JellyfinPlayable.Web(ITEM_ID, 0));
+    }
+
+    @Test
+    void aSeriesWithoutAnEpisodeSaysSo() throws IOException {
+        connected();
+        fake.withSeries().withoutEpisodes();
+
+        PlayableResolver.Resolution resolution = resolver.resolve(SERIES, item(SERIES), THE_MAC, MAC);
+
+        assertThat(resolution.playables()).isEmpty();
+        assertThat(resolution.notes()).containsExactly("Jellyfin has no episode of this series to play");
+        assertThat(resolution.plays()).isNull();
+    }
+
+    @Test
+    void aSeriesIsANoteWhenJellyfinCannotSayWhichEpisodeIsNext() throws IOException {
+        connected();
+        fake.respondJson("GET", "/Shows/NextUp", 500, "{}");
+
+        PlayableResolver.Resolution refused = resolver.resolve(SERIES, item(SERIES), THE_MAC, MAC);
+
+        assertThat(refused.playables()).isEmpty();
+        assertThat(refused.notes()).singleElement().asString()
+                .startsWith("could not ask Jellyfin for the next episode (").contains("answered HTTP 500");
+
+        JellyfinPlayable.Series noId = new JellyfinPlayable.Series(FakeJellyfinServer.SERVER_ID, "../Users");
+        assertThat(resolver.resolve(noId, item(noId), THE_MAC, MAC).notes())
+                .containsExactly("could not ask Jellyfin for the next episode (Not a Jellyfin id)");
+    }
+
+    @Test
+    void aSeriesOfAnotherServerIsNotLookedFor() throws IOException {
+        connected();
+        JellyfinPlayable.Series other = new JellyfinPlayable.Series("other", SERIES.seriesId());
+
+        assertThat(resolver.resolve(other, item(other), THE_MAC, MAC).notes())
+                .containsExactly("this item is from a different Jellyfin server");
+        assertThat(fake.requests()).isEmpty();
+    }
+
+    /** The play sheet and the Mac name the episode before anything runs, and a renderer shows the episode's title. */
+    @Test
+    void thePreviewOfASeriesNamesTheEpisodeAndPlaysNothing() throws IOException {
+        connected();
+        fake.withSeries();
+        Device kitchen = device("Kitchen", "10.0.0.9");
+        DeviceQueries devices = mock(DeviceQueries.class);
+        given(devices.device(kitchen.id())).willReturn(Optional.of(kitchen));
+        given(devices.capabilities(kitchen.id())).willReturn(Set.of(Capability.MEDIA_RENDERER));
+        DeviceCommands commands = mock(DeviceCommands.class);
+        PlaybackPlanner planner = new PlaybackPlanner(RouteStrategies.core());
+        PlaybackService playback = new PlaybackService(devices, commands, planner, List.of(resolver), List.of());
+
+        assertThat(playback.preview(item(SERIES), kitchen.id())).satisfies(preview -> {
+            assertThat(preview.plays()).isEqualTo("S2:E5 · The Long Night");
+            assertThat(preview.routes()).singleElement().isInstanceOfSatisfying(Route.Render.class, render -> {
+                assertThat(render.title()).isEqualTo("Northern Lights");
+                assertThat(render.subtitle()).isEqualTo("S2:E5 · The Long Night");
+            });
+        });
+        assertThat(new PlaybackServiceDevicePlayback(playback, planner, devices).preview(kitchen.id(), item(SERIES))
+                .description()).isEqualTo("S2:E5 · The Long Night · Stream directly to this device (DLNA/UPnP)");
+        verifyNoInteractions(commands);
     }
 
     @Test

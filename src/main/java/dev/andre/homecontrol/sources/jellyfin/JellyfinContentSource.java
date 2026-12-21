@@ -5,6 +5,7 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
+import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
 import java.time.Clock;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /** Continue watching, next up and latest-in-library rails, read straight from Jellyfin every time. */
 public class JellyfinContentSource implements ContentSource {
@@ -135,7 +137,8 @@ public class JellyfinContentSource implements ContentSource {
             return Optional.empty();
         }
         try {
-            return JellyfinItemMapper.toItem(client.get(connection, "/Items/" + id, Map.of(USER_ID, connection.userId())));
+            return JellyfinItemMapper.toItemOrSeries(
+                    client.get(connection, "/Items/" + id, Map.of(USER_ID, connection.userId())));
         } catch (JellyfinException e) {
             if (e.kind() == ContentSourceException.Kind.NOT_FOUND) {
                 return Optional.empty();
@@ -149,19 +152,34 @@ public class JellyfinContentSource implements ContentSource {
         return true;
     }
 
+    /**
+     * The TV series first, then the rest. Jellyfin matches an item's own name, so an episode is not found by its series'
+     * name, and the series is asked for as well. That takes a request of its own: before 10.11.6 Jellyfin does not put
+     * an exact name first, so the sort names decide what the limit leaves, and an episode's or a track's begins with
+     * its number: enough of them with the series' name in theirs would crowd the series out.
+     */
     @Override
     public List<ContentItem> search(String query, int limit) {
         JellyfinConnection connection = connection();
+        List<ContentItem> series = JellyfinItemMapper.toSeriesItems(found(connection, query, "Series", limit));
+        List<ContentItem> rest = JellyfinItemMapper.toItems(
+                found(connection, query, "Movie,Episode,Video,MusicVideo,Audio", limit));
+        // Nor may many series with a common word in their names crowd out the rest, which can fill half the places.
+        int seriesPlaces = Math.max(limit - rest.size(), (limit + 1) / 2);
+        return Stream.concat(series.stream().limit(seriesPlaces), rest.stream()).limit(limit).toList();
+    }
+
+    private JsonNode found(JellyfinConnection connection, String query, String itemTypes, int limit) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(USER_ID, connection.userId());
         params.put("searchTerm", query);
         params.put("recursive", "true");
-        params.put(INCLUDE_ITEM_TYPES, "Movie,Episode,Video,MusicVideo,Audio");
+        params.put(INCLUDE_ITEM_TYPES, itemTypes);
         params.put("limit", String.valueOf(limit));
         params.put("enableUserData", "true");
         params.put("enableImageTypes", IMAGE_TYPES);
         params.put("imageTypeLimit", "1");
-        return JellyfinItemMapper.toItems(client.get(connection, "/Items", params).path(ITEMS));
+        return client.get(connection, "/Items", params).path(ITEMS);
     }
 
     /** Continue watching changes while the household watches. */

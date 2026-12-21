@@ -3,27 +3,51 @@ package dev.andre.homecontrol.sources.jellyfin;
 import dev.andre.homecontrol.core.playback.SourceRef;
 
 /**
- * Jellyfin's references: the {@link Item} a rail offers, and what {@link JellyfinPlayableResolver} turns it into at
- * play time.
+ * Jellyfin's references: what the library offers ({@link InLibrary}), and what {@link JellyfinPlayableResolver} turns
+ * that into at play time.
  */
 public sealed interface JellyfinPlayable extends SourceRef {
 
-    record Item(String serverId, String itemId, long resumeTicks) implements JellyfinPlayable {
+    /** What a rail or a search offers; only the resolver turns it into something playable. */
+    sealed interface InLibrary extends JellyfinPlayable {
+
+        /** The Jellyfin server whose library has it; may be null or blank. */
+        String serverId();
+
         @Override
-        public String kindLabel() {
+        default String kindLabel() {
             return "Jellyfin";
         }
 
-        /** Only the resolver turns an item into something playable; without it, the module is off. */
+        /** Without the resolver, the module is off. */
         @Override
-        public String unroutableReason() {
+        default String unroutableReason() {
             return "Jellyfin is switched off on this server";
         }
+    }
 
+    record Item(String serverId, String itemId, long resumeTicks) implements InLibrary {
         /** The same item without its resume point. */
         @Override
         public Item fromStart() {
             return resumeTicks == 0 ? this : new Item(serverId, itemId, 0);
+        }
+    }
+
+    /**
+     * A TV series. Which of its episodes plays is found out at play time ({@link JellyfinEpisodes}); {@code resumes}
+     * says whether that episode goes on where the household stopped, or starts from its beginning.
+     */
+    record Series(String serverId, String seriesId, boolean resumes) implements InLibrary {
+
+        public Series(String serverId, String seriesId) {
+            this(serverId, seriesId, true);
+        }
+
+        /** The same episode as without this, from its beginning; not the series' first episode. */
+        @Override
+        public Series fromStart() {
+            return resumes ? new Series(serverId, seriesId, false) : this;
         }
     }
 

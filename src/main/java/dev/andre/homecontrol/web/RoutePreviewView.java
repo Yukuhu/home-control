@@ -6,9 +6,12 @@ import dev.andre.homecontrol.playback.PlaybackPreview;
 
 import java.util.List;
 
-/** GET /devices/{id}/route-preview response: the route the play sheet would take, plus its alternatives. */
+/**
+ * GET /devices/{id}/route-preview response: the route the play sheet would take, plus its alternatives, and
+ * {@code plays}, the name of what plays when that is not the item itself (the next episode of a TV series).
+ */
 public record RoutePreviewView(String deviceId, String deviceName, boolean playable, RouteView route,
-                                List<RouteView> alternatives, String reason, PinOfferView pin) {
+                                List<RouteView> alternatives, String reason, PinOfferView pin, String plays) {
     public static RoutePreviewView of(PlaybackPreview preview) {
         return of(preview, null);
     }
@@ -24,6 +27,6 @@ public record RoutePreviewView(String deviceId, String deviceName, boolean playa
         List<RouteView> alternatives = routes.isEmpty() ? List.of()
                 : routes.subList(1, routes.size()).stream().map(r -> RouteView.of(r, kind)).toList();
         return new RoutePreviewView(preview.device().id(), preview.device().name(), !routes.isEmpty(),
-                route, alternatives, preview.reason(), pin);
+                route, alternatives, preview.reason(), pin, preview.plays());
     }
 }

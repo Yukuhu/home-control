@@ -11,6 +11,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -52,7 +53,7 @@ class JellyfinFixtureContractTest {
     /** {@code fixture:field} — field is the array property to map, empty for a root array. */
     @ParameterizedTest
     @ValueSource(strings = {"resume.json:Items", "next-up.json:Items", "latest.json:", "search.json:Items",
-            "music-recent.json:Items", "music-latest.json:"})
+            "music-recent.json:Items", "music-latest.json:", "series-episodes.json:Items"})
     void railAndSearchFixturesProduceWellFormedItems(String spec) {
         int colon = spec.indexOf(':');
         String fixtureName = spec.substring(0, colon);
@@ -96,7 +97,7 @@ class JellyfinFixtureContractTest {
         String injectedAccessToken = "leaked-access-token-c0ffee00";
         String injectedApiKey = "leaked-api-key-babe1234";
         List<String> fixtures = List.of("resume.json:Items", "next-up.json:Items", "latest.json:", "search.json:Items",
-                "music-recent.json:Items", "music-latest.json:");
+                "music-recent.json:Items", "music-latest.json:", "search-series.json:Items", "series-episodes.json:Items");
         for (String spec : fixtures) {
             int colon = spec.indexOf(':');
             JsonNode root = fixture(spec.substring(0, colon));
@@ -107,7 +108,10 @@ class JellyfinFixtureContractTest {
                 item.put("AccessToken", injectedAccessToken);
                 item.put("ApiKey", injectedApiKey);
             }
-            for (ContentItem item : JellyfinItemMapper.toItems(array)) {
+            List<ContentItem> items = new ArrayList<>(JellyfinItemMapper.toItems(array));
+            items.addAll(JellyfinItemMapper.toSeriesItems(array));
+            assertThat(items).as("fixture " + spec).isNotEmpty();
+            for (ContentItem item : items) {
                 assertThat(item.toString())
                         .as("fixture " + spec)
                         .doesNotContain(injectedAccessToken)
@@ -115,6 +119,22 @@ class JellyfinFixtureContractTest {
                         .doesNotContain(FakeJellyfinServer.ACCESS_TOKEN)
                         .doesNotContain("ApiKey");
             }
+        }
+    }
+
+    /** The series fixtures are made by hand after Jellyfin's API, not recorded: at least they must agree. */
+    @Test
+    void theSeriesFixturesDescribeOneSeries() {
+        JsonNode series = fixture("item-series.json");
+        JsonNode found = fixture("search-series.json").path("Items").path(0);
+
+        assertThat(series.path("IsFolder").asBoolean()).isTrue();
+        assertThat(found.path("Id")).isEqualTo(series.path("Id"));
+        assertThat(found.path("Name")).isEqualTo(series.path("Name"));
+        for (JsonNode episode : fixture("series-episodes.json").path("Items")) {
+            assertThat(episode.path("Type").asString()).isEqualTo("Episode");
+            assertThat(episode.path("SeriesId")).isEqualTo(series.path("Id"));
+            assertThat(episode.path("SeriesName")).isEqualTo(series.path("Name"));
         }
     }
 

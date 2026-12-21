@@ -9,6 +9,7 @@ import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.core.playback.ContentItem;
+import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.core.playback.DelegatedRoute;
 import dev.andre.homecontrol.core.playback.DeviceRoute;
 import dev.andre.homecontrol.core.playback.Plan;
@@ -76,8 +77,9 @@ public class PlaybackService {
     /** The route the item would take now plus every alternative, without playing anything. May do I/O through resolvers. */
     public PlaybackPreview preview(ContentItem item, String deviceId) {
         Device device = device(deviceId);
-        Plan plan = plan(resolve(item, device));
-        return new PlaybackPreview(device, plan.routes(), plan.reason());
+        Resolved resolved = resolve(item, device);
+        Plan plan = plan(resolved);
+        return new PlaybackPreview(device, plan.routes(), plan.reason(), resolved.plays());
     }
 
     /**
@@ -102,7 +104,8 @@ public class PlaybackService {
         }
     }
 
-    private record Resolved(ContentItem item, Set<Capability> capabilities, List<String> notes) {
+    /** {@code item} is what plays: the item asked for, unless a resolver said otherwise; then {@code plays} names it. */
+    private record Resolved(ContentItem item, Set<Capability> capabilities, List<String> notes, String plays) {
     }
 
     private Resolved resolve(ContentItem item, Device device) {
@@ -110,6 +113,7 @@ public class PlaybackService {
         capabilities.addAll(devices.capabilities(device.id()));
         List<PlayableRef> playables = new ArrayList<>();
         List<String> notes = new ArrayList<>();
+        ContentItem plays = null;
         for (PlayableRef ref : item.playables()) {
             Optional<PlayableResolver> resolver = resolvers.stream().filter(r -> r.resolves(ref)).findFirst();
             if (resolver.isEmpty()) {
@@ -120,8 +124,18 @@ public class PlaybackService {
             playables.addAll(resolution.playables());
             capabilities.addAll(resolution.liveCapabilities());
             notes.addAll(resolution.notes());
+            if (resolution.plays() != null) {
+                plays = resolution.plays();
+            }
         }
-        return new Resolved(item.withPlayables(playables), capabilities, notes);
+        // A renderer shows the title of what it plays: the episode's, not the series'.
+        return new Resolved((plays == null ? item : plays).withPlayables(playables), capabilities, notes,
+                plays == null ? null : name(plays));
+    }
+
+    /** An episode's subtitle names it ({@code S2:E5 · The Long Night}); its title is the series'. */
+    private static String name(ContentItem plays) {
+        return plays.kind() == ContentKind.EPISODE && plays.subtitle() != null ? plays.subtitle() : plays.title();
     }
 
     /** The planner's plan, its reason prefixed with the resolvers' notes when nothing routes. */

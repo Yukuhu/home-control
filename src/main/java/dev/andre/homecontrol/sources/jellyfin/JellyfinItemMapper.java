@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /** Jellyfin BaseItemDto → ContentItem. Only token-free references are attached. */
 public final class JellyfinItemMapper {
@@ -19,16 +20,50 @@ public final class JellyfinItemMapper {
     public static final String IMAGE_PATH = "/sources/jellyfin/images/";
     static final String PRIMARY = "Primary";
     static final String BACKDROP = "Backdrop";
+    private static final String SERIES = "Series";
 
     private JellyfinItemMapper() {
     }
 
     public static List<ContentItem> toItems(JsonNode array) {
+        return toItems(array, JellyfinItemMapper::toItem);
+    }
+
+    /** The TV series in {@code array}, which {@link #toItems(JsonNode)} leaves out, and nothing else. */
+    static List<ContentItem> toSeriesItems(JsonNode array) {
+        return toItems(array, item -> isSeries(item) ? toSeries(item) : Optional.empty());
+    }
+
+    private static List<ContentItem> toItems(JsonNode array, Function<JsonNode, Optional<ContentItem>> mapper) {
         List<ContentItem> items = new ArrayList<>();
         for (JsonNode node : array) {
-            toItem(node).ifPresent(items::add);
+            mapper.apply(node).ifPresent(items::add);
         }
         return items;
+    }
+
+    /**
+     * What a search may find and Play may name: a playable item or a TV series, which plays one of its episodes. Every
+     * other folder (a season, an album, an artist) stays out: nothing here says what playing it would play.
+     */
+    static Optional<ContentItem> toItemOrSeries(JsonNode item) {
+        return isSeries(item) ? toSeries(item) : toItem(item);
+    }
+
+    private static boolean isSeries(JsonNode item) {
+        return SERIES.equals(item.path("Type").asString(""));
+    }
+
+    private static Optional<ContentItem> toSeries(JsonNode item) {
+        String id = item.path("Id").asString("");
+        if (id.isBlank()) {
+            return Optional.empty();
+        }
+        String year = year(item);
+        return Optional.of(new ContentItem(id, JellyfinSettings.SOURCE_ID, ContentKind.VIDEO,
+                item.path("Name").asString(""), year == null ? "TV series" : "TV series · " + year, artwork(item),
+                List.of(new JellyfinPlayable.Series(item.path("ServerId").asString(""), id)),
+                progress(item, item.path("UserData"))));
     }
 
     public static Optional<ContentItem> toItem(JsonNode item) {
@@ -51,15 +86,23 @@ public final class JellyfinItemMapper {
             }
             default -> {
                 title = name;
-                int year = item.path("ProductionYear").asInt(0);
-                subtitle = year > 0 ? String.valueOf(year) : null;
+                subtitle = year(item);
             }
         }
-        JsonNode userData = item.path("UserData");
-        long position = Math.max(0, userData.path("PlaybackPositionTicks").asLong(0));
         return Optional.of(new ContentItem(id, JellyfinSettings.SOURCE_ID, kind, title, subtitle, artwork(item),
-                List.of(new JellyfinPlayable.Item(item.path("ServerId").asString(""), id, position)),
-                progress(item, userData), null, null, filmBackdrop(item, kind)));
+                List.of(reference(item)), progress(item, item.path("UserData")), null, null,
+                filmBackdrop(item, kind)));
+    }
+
+    /** The reference that plays the item, from where the household stopped it. */
+    static JellyfinPlayable.Item reference(JsonNode item) {
+        long position = Math.max(0, item.path("UserData").path("PlaybackPositionTicks").asLong(0));
+        return new JellyfinPlayable.Item(item.path("ServerId").asString(""), item.path("Id").asString(""), position);
+    }
+
+    private static String year(JsonNode item) {
+        int year = item.path("ProductionYear").asInt(0);
+        return year > 0 ? String.valueOf(year) : null;
     }
 
     /** One line naming what plays: an episode with its series and number, a track with its artists. Blank for a nameless item. */

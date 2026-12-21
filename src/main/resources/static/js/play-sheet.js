@@ -126,7 +126,9 @@ async function preview() {
         showPin(data.pin);
         return;
     }
-    routeEl.textContent = `Play on ${data.deviceName} · ${data.route.description}`;
+    // A TV series plays one of its episodes: say which before anything runs.
+    const what = data.plays ? `Play ${data.plays} on` : "Play on";
+    routeEl.textContent = `${what} ${data.deviceName} · ${data.route.description}`;
     play.textContent = `Play on ${data.deviceName}`;
     play.disabled = false;
     showPin(data.pin);

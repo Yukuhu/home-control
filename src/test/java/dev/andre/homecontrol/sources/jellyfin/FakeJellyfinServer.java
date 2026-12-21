@@ -28,6 +28,7 @@ public final class FakeJellyfinServer implements AutoCloseable {
     }
 
     private final FakeHttpServer server;
+    private final FakeJellyfinSeries series = new FakeJellyfinSeries();
 
     public FakeJellyfinServer() throws IOException {
         server = FakeHttpServer.start();
@@ -80,6 +81,45 @@ public final class FakeJellyfinServer implements AutoCloseable {
     public FakeJellyfinServer holdLogin(CountDownLatch release) {
         server.hold("POST", "/Users/AuthenticateByName", release, Response.of(200, Response.JSON,
                 fixture("authenticate-by-name.json").getBytes(StandardCharsets.UTF_8)));
+        return this;
+    }
+
+    /**
+     * Has the TV series Northern Lights ({@code item-series.json}, {@code series-episodes.json}) in the library and
+     * answers searches, next up and lists of its episodes as Jellyfin does; its episode S2:E5 is half watched.
+     */
+    public FakeJellyfinServer withSeries() {
+        series.answerOn(server);
+        return this;
+    }
+
+    /** Marks these episodes of {@link #withSeries()} watched to their end, and every other one not begun. */
+    public FakeJellyfinServer onlyWatched(String... episodeIds) {
+        series.onlyWatched(List.of(episodeIds));
+        return this;
+    }
+
+    /** Adds as many unwatched episodes to a season of {@link #withSeries()}, named {@code name} and a number. */
+    public FakeJellyfinServer withMoreEpisodes(int season, int count, String name) {
+        series.addEpisodes(season, count, name);
+        return this;
+    }
+
+    /** Has as many TV series more for {@link #withSeries()} to find, named {@code name} and a number. */
+    public FakeJellyfinServer withMoreSeries(int count, String name) {
+        series.addSeries(count, name);
+        return this;
+    }
+
+    /** Has the specials of {@link #withSeries()} air before {@code season}, as Jellyfin reads from their metadata. */
+    public FakeJellyfinServer withSpecialsAiringBefore(int season) {
+        series.specialsAirBefore(season);
+        return this;
+    }
+
+    /** Leaves the series of {@link #withSeries()} without episodes, as a library does whose files are gone. */
+    public FakeJellyfinServer withoutEpisodes() {
+        series.removeEpisodes();
         return this;
     }
 

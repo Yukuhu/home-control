@@ -18,6 +18,8 @@ class JellyfinPlayableTest {
 
         assertThat(unroutableReason(new JellyfinPlayable.Item("srv", "item-1", 0), all))
                 .isEqualTo("Jellyfin is switched off on this server");
+        assertThat(unroutableReason(new JellyfinPlayable.Series("srv", "series-1"), all))
+                .isEqualTo("Jellyfin is switched off on this server");
         assertThat(unroutableReason(new JellyfinPlayable.Session("s", "item-1", 0, "Android TV"), all))
                 .isEqualTo("the open Jellyfin app cannot be controlled");
         assertThat(unroutableReason(new JellyfinPlayable.Vlc("item-1"), all)).isEqualTo("VLC cannot be opened on this device");
@@ -28,6 +30,7 @@ class JellyfinPlayableTest {
     @Test
     void everyJellyfinReferenceNamesItsKind() {
         assertThat(new JellyfinPlayable.Item("srv", "item-1", 0).kindLabel()).isEqualTo("Jellyfin");
+        assertThat(new JellyfinPlayable.Series("srv", "series-1").kindLabel()).isEqualTo("Jellyfin");
         assertThat(new JellyfinPlayable.Session("s", "item-1", 0, "Android TV").kindLabel()).isEqualTo("Jellyfin app");
         assertThat(new JellyfinPlayable.Vlc("item-1").kindLabel())
                 .isEqualTo("Open in VLC (from beginning; no Jellyfin progress tracking)");
@@ -39,6 +42,17 @@ class JellyfinPlayableTest {
                 .isEqualTo(new JellyfinPlayable.Item("srv", "item-1", 0));
         JellyfinPlayable.Item fresh = new JellyfinPlayable.Item("srv", "item-1", 0);
         assertThat(fresh.fromStart()).isSameAs(fresh);
+    }
+
+    /** Which episode a series plays is found out at play time, and so is that episode's resume point. */
+    @Test
+    void aSeriesFromTheStartIsTheSameSeriesThatDoesNotResume() {
+        JellyfinPlayable.Series series = new JellyfinPlayable.Series("srv", "series-1");
+
+        assertThat(series.resumes()).isTrue();
+        JellyfinPlayable.Series fromStart = series.fromStart();
+        assertThat(fromStart).isEqualTo(new JellyfinPlayable.Series("srv", "series-1", false));
+        assertThat(fromStart.fromStart()).isSameAs(fromStart);
     }
 
     @Test

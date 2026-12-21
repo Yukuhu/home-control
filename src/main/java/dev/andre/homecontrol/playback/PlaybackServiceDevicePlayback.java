@@ -51,7 +51,9 @@ public class PlaybackServiceDevicePlayback implements DevicePlayback {
                 return new Preview(Playable.NO, null, null, preview.reason());
             }
             Route route = preview.routes().getFirst();
-            return new Preview(verdict(route), route.key(), route.describe(item.kind()), null);
+            String description = route.describe(item.kind());
+            return new Preview(verdict(route), route.key(),
+                    preview.plays() == null ? description : preview.plays() + " · " + description, null);
         } catch (DeviceNotFoundException e) {
             return new Preview(Playable.NO, null, null, e.getMessage());
         } catch (RuntimeException e) {

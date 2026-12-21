@@ -70,8 +70,22 @@ class ContentPlayPreviewTest extends WebSliceTest {
                 .andExpect(jsonPath("$.route.description").value("Open in the YouTube app"))
                 .andExpect(jsonPath("$.route.optimistic").value(true))
                 .andExpect(jsonPath("$.alternatives[0].key").value("cast:CC1AD845"))
+                .andExpect(jsonPath("$.plays").doesNotExist())
                 .andExpect(jsonPath("$.reason").doesNotExist());
         verify(playback, never()).attempt(any(), any(), any());
+    }
+
+    @Test
+    void thePreviewNamesTheEpisodeATvSeriesPlays() throws Exception {
+        known();
+        Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
+        given(playback.preview(theItem, "living"))
+                .willReturn(new PlaybackPreview(living, List.of(appLink), null, "S2:E5 · The Long Night"));
+
+        mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plays").value("S2:E5 · The Long Night"))
+                .andExpect(jsonPath("$.route.description").value("Open in the YouTube app"));
     }
 
     @Test

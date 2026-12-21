@@ -26,6 +26,9 @@ import static org.mockito.Mockito.mock;
 class JellyfinContentSourceTest {
 
     private static final Instant NOW = Instant.parse("2026-09-16T09:00:00Z");
+    private static final String SERIES_ID = "7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a29";
+    private static final String SEASON_ID = "6b5a4f3e2d1c0b9a8f7e6d5c4b3a2918";
+    private static final String ALBUM_ID = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 
     private final JellyfinClient client = new JellyfinClient(new JellyfinProperties(true, Duration.ofSeconds(2),
             Duration.ofSeconds(5), 20, Duration.ofSeconds(30)));
@@ -204,15 +207,91 @@ class JellyfinContentSourceTest {
 
         assertThat(results).extracting(ContentItem::title).containsExactly("Big Buck Bunny", "Meadow Tales", "Bunny Song");
         assertThat(results).extracting(item -> item.kind().name()).containsExactly("MOVIE", "EPISODE", "TRACK");
-        assertThat(fake.last("GET", "/Items").query()).isEqualTo(Map.of(
+        assertThat(fake.requests("GET", "/Items")).extracting(FakeJellyfinServer.Recorded::query).containsExactly(
+                searchQuery("bunny hop", "Series", "10"),
+                searchQuery("bunny hop", "Movie,Episode,Video,MusicVideo,Audio", "10"));
+    }
+
+    private static Map<String, String> searchQuery(String term, String types, String limit) {
+        return Map.of(
                 "userId", FakeJellyfinServer.USER_ID,
-                "searchTerm", "bunny hop",
+                "searchTerm", term,
                 "recursive", "true",
-                "includeItemTypes", "Movie,Episode,Video,MusicVideo,Audio",
-                "limit", "10",
+                "includeItemTypes", types,
+                "limit", limit,
                 "enableUserData", "true",
                 "enableImageTypes", "Primary,Thumb,Backdrop",
-                "imageTypeLimit", "1"));
+                "imageTypeLimit", "1");
+    }
+
+    /** The fake matches an item's own name, as Jellyfin does: the series' name finds the series, not its episodes. */
+    @Test
+    void aSearchFindsATvSeriesByItsName() throws IOException {
+        connected();
+        fake.withSeries();
+
+        List<ContentItem> results = source.search("northern lights", 10);
+
+        assertThat(results).extracting(ContentItem::title).containsExactly("Northern Lights");
+        ContentItem series = results.getFirst();
+        assertThat(series.id()).isEqualTo(SERIES_ID);
+        assertThat(series.kind()).isEqualTo(ContentKind.VIDEO);
+        assertThat(series.subtitle()).isEqualTo("TV series · 2019");
+        assertThat(series.artwork()).hasToString("/sources/jellyfin/images/" + SERIES_ID + "/Primary?tag=b8a7c6d5e4f3");
+        assertThat(series.progress()).isNull();
+    }
+
+    /** Jellyfin sorts an episode by its numbers, so before every series, and only then cuts the matches to the limit. */
+    @Test
+    void episodesNamedLikeTheSeriesDoNotCrowdItOut() throws IOException {
+        connected();
+        fake.withSeries().withMoreEpisodes(2, 25, "Northern Lights, part");
+
+        List<ContentItem> results = source.search("northern lights", 20);
+
+        assertThat(results).hasSize(20);
+        assertThat(results.getFirst().id()).isEqualTo(SERIES_ID);
+        assertThat(results.subList(1, 20)).extracting(ContentItem::kind).containsOnly(ContentKind.EPISODE);
+    }
+
+    @Test
+    void manySeriesLeaveHalfThePlacesToTheRest() throws IOException {
+        connected();
+        fake.withSeries().withMoreSeries(9, "Northern Lights").withMoreEpisodes(2, 4, "Northern Lights, part");
+
+        assertThat(source.search("northern lights", 6)).extracting(ContentItem::kind).containsExactly(
+                ContentKind.VIDEO, ContentKind.VIDEO, ContentKind.VIDEO,
+                ContentKind.EPISODE, ContentKind.EPISODE, ContentKind.EPISODE);
+        assertThat(source.search("northern lights", 12)).as("four episodes leave eight places").hasSize(12)
+                .extracting(ContentItem::kind).filteredOn(ContentKind.VIDEO::equals).hasSize(8);
+    }
+
+    @Test
+    void anEpisodeIsStillFoundByItsOwnName() throws IOException {
+        connected();
+        fake.withSeries();
+
+        List<ContentItem> results = source.search("aurora", 10);
+
+        assertThat(results).extracting(ContentItem::subtitle).containsExactly("S2:E6 · Aurora");
+    }
+
+    /** Play sends an id only, so the series found must be readable again by it. */
+    @Test
+    void readsASeriesAgainAndRefusesOtherFolders() throws IOException {
+        connected();
+        fake.withSeries();
+        fake.respondJson("GET", "/Items/" + SEASON_ID, 200, """
+                {"Id":"%s","Name":"Season 2","IsFolder":true,"Type":"Season"}""".formatted(SEASON_ID));
+        fake.respondJson("GET", "/Items/" + ALBUM_ID, 200, """
+                {"Id":"%s","Name":"Hits","IsFolder":true,"Type":"MusicAlbum"}""".formatted(ALBUM_ID));
+
+        ContentItem series = source.item(SERIES_ID).orElseThrow();
+        assertThat(series.title()).isEqualTo("Northern Lights");
+        assertThat(series.playables()).hasSize(1);
+        assertThat(series.progress()).as("the share of its episodes watched").isEqualTo(0.4);
+        assertThat(source.item(SEASON_ID)).isEmpty();
+        assertThat(source.item(ALBUM_ID)).isEmpty();
     }
 
     @Test

@@ -102,6 +102,12 @@ public final class FakeHttpServer implements AutoCloseable {
         });
     }
 
+    /** Answers {@code method path}, for requests {@code when} accepts, with what {@code answer} makes of each one. */
+    public FakeHttpServer answer(String method, String path, Predicate<Request> when,
+                                 Function<Request, Response> answer) {
+        return route(method, path, when, exchange -> write(exchange, answer.apply(Request.of(exchange))));
+    }
+
     /** Lets {@code handler} answer {@code method path}. The server closes the exchange afterwards. */
     public FakeHttpServer handle(String method, String path, HttpHandler handler) {
         return route(method, path, request -> true, handler);
