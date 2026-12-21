@@ -27,4 +27,7 @@
 - A new source does not open an HTTP client of its own; the second pull request of 2C makes that an ArchUnit rule.
 - A source that must reach this machine needs a setting that allows loopback.
 - Transport failures read the same in every source. A source adds its own advice to them rather than rewording them.
+- A server on the internet cannot send a source into the LAN: when one answers with a redirect to an address that is
+  not public, the client refuses it, so a calendar that moves from a public link to a LAN one is added again by its
+  LAN link. Redirects from a LAN server, and between public servers, are followed as before.
 - All source traffic uses HTTP/1.1, as Apache HttpClient's classic API speaks it.

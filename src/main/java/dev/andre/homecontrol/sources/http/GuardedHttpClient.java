@@ -5,7 +5,9 @@ import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.client5.http.protocol.HttpClientContext;
 import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.EndpointDetails;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
@@ -16,6 +18,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.time.Duration;
@@ -49,7 +52,11 @@ import java.util.function.Function;
  */
 public final class GuardedHttpClient implements AutoCloseable {
 
-    /** Which redirects a GET follows: none (the 3xx is returned), within the origin, or anywhere, re-checked. */
+    /**
+     * Which redirects a GET follows: none (the 3xx is returned), within the origin, or anywhere, re-checked. That
+     * anywhere is not the household's network once a server on the internet has answered: whoever adds a LAN link
+     * trusts the LAN, but such a server does not get to choose what Home Control asks for there.
+     */
     public enum Redirects { NONE, SAME_ORIGIN, CHECKED }
 
     /**
@@ -98,7 +105,7 @@ public final class GuardedHttpClient implements AutoCloseable {
         http = VettedHttpClients.create(host -> {
             Exchange<?> exchange = current.get();
             exchange.check();
-            InetAddress[] addresses = policy.addresses(host);
+            InetAddress[] addresses = approved(host, exchange);
             // A platform resolver can ignore interruption. Never connect after it returns late.
             exchange.check();
             return addresses;
@@ -236,7 +243,7 @@ public final class GuardedHttpClient implements AutoCloseable {
             exchange.hop.set(host(uri));
             // HttpClient can connect to a literal without asking the DNS hook, so judge literals here as well.
             if (OutboundAddressPolicy.isLiteral(uri.getHost())) {
-                policy.addresses(uri.getHost());
+                approved(uri.getHost(), exchange);
             }
             exchange.check();
             OutboundResponse response = once(hop, uri, exchange);
@@ -256,6 +263,40 @@ public final class GuardedHttpClient implements AutoCloseable {
                 hop = hop.keepingOnly(CROSS_ORIGIN_HEADERS);
             }
         }
+    }
+
+    /** The addresses this hop may connect to: those the policy allows, and only public ones after a public server. */
+    private InetAddress[] approved(String host, Exchange<?> exchange) throws UnknownHostException {
+        boolean publicOnly = profile.redirects() == Redirects.CHECKED && exchange.answeredByPublicServer;
+        try {
+            InetAddress[] addresses = policy.addresses(host);
+            if (!publicOnly || allPublic(addresses)) {
+                return addresses;
+            }
+        } catch (OutboundAddressPolicy.BlockedAddressException e) {
+            if (!publicOnly) {
+                throw e;
+            }
+        }
+        throw new Failed(new OutboundFailure(Kind.BLOCKED, exchange.host(), OutboundFailure.INTO_THE_NETWORK, 0));
+    }
+
+    private boolean allPublic(InetAddress[] addresses) throws UnknownHostException {
+        for (InetAddress address : addresses) {
+            if (!policy.isPublic(address)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Judges the address that answered, not every address of its name: a name can list a LAN address beside the
+     * public one its server answers at, and a router names a device in the LAN with its public IPv6 address too.
+     */
+    private boolean isPublic(EndpointDetails connection) throws UnknownHostException {
+        return !(connection.getRemoteAddress() instanceof InetSocketAddress server)
+                || policy.isPublic(server.getAddress());
     }
 
     private boolean follows(String method, int status) {
@@ -294,8 +335,10 @@ public final class GuardedHttpClient implements AutoCloseable {
         exchange.active.set(message);
         try {
             exchange.check();
-            var response = CloseableHttpResponse.adapt(http.executeOpen(null, message, null));
+            var context = HttpClientContext.create();
+            var response = CloseableHttpResponse.adapt(http.executeOpen(null, message, context));
             try {
+                exchange.answeredByPublicServer = isPublic(context.getEndpointDetails());
                 Map<String, String> headers = headersOf(response.getHeaders());
                 String contentType = headers.get("content-type");
                 int status = response.getCode();
@@ -394,6 +437,8 @@ public final class GuardedHttpClient implements AutoCloseable {
         // Set once by the worker before it runs; cancel() only reads it to interrupt that thread.
         @SuppressWarnings("java:S3077")
         private volatile Thread worker;
+        /** Whether the latest hop's server answered at an address on the internet. Only the worker uses it. */
+        private boolean answeredByPublicServer;
 
         Exchange(String host, long deadline) {
             this.hop = new AtomicReference<>(host);

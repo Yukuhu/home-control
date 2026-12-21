@@ -14,6 +14,8 @@ class OutboundFailureTest {
                 .isEqualTo("Could not reach the calendar at cal.example (request timed out)");
         assertThat(new OutboundFailure(Kind.BLOCKED, "cal.example", OutboundFailure.ADDRESS_NOT_ALLOWED, 0).describe("the calendar"))
                 .isEqualTo("Home Control does not connect to cal.example (address not allowed)");
+        assertThat(new OutboundFailure(Kind.BLOCKED, "192.168.1.1", OutboundFailure.INTO_THE_NETWORK, 0).describe("the calendar"))
+                .isEqualTo("Home Control does not connect to 192.168.1.1 (a public server redirected into your network)");
         assertThat(new OutboundFailure(Kind.TOO_LARGE, "cal.example", OutboundFailure.TOO_LARGE, 5_242_880).describe("the calendar"))
                 .isEqualTo("The calendar at cal.example sent more than 5 MB");
         assertThat(new OutboundFailure(Kind.TOO_LARGE, "cal.example", OutboundFailure.TOO_LARGE, 64).describe("the calendar"))

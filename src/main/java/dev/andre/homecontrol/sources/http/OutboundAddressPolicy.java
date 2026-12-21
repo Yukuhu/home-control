@@ -71,6 +71,19 @@ public final class OutboundAddressPolicy {
                 || (!allowLoopback && judged.isLoopbackAddress()));
     }
 
+    /**
+     * Whether an address is on the internet: not this machine, its link, the LAN (IPv6 unique local addresses too) or
+     * the range 100.64.0.0/10 that carriers and VPNs such as Tailscale give out.
+     */
+    boolean isPublic(InetAddress address) throws UnknownHostException {
+        InetAddress judged = unmapped(address);
+        byte[] bytes = judged.getAddress();
+        boolean uniqueLocal = bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
+        boolean shared = bytes.length == 4 && bytes[0] == 100 && (bytes[1] & 0xc0) == 64;
+        return !(uniqueLocal || shared || judged.isLoopbackAddress() || judged.isSiteLocalAddress()
+                || judged.isLinkLocalAddress() || judged.isAnyLocalAddress() || judged.isMulticastAddress());
+    }
+
     private static InetAddress unmapped(InetAddress address) throws UnknownHostException {
         byte[] bytes = address.getAddress();
         boolean mapped = bytes.length == 16 && Arrays.equals(bytes, 0, 10, new byte[10], 0, 10)

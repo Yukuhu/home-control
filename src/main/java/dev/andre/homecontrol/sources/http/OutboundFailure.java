@@ -20,6 +20,7 @@ public record OutboundFailure(Kind kind, String host, String reason, int limit) 
     public static final String REFUSED = "connection refused";
     public static final String ADDRESS_NOT_ALLOWED = "address not allowed";
     public static final String OTHER_ORIGIN = "redirect changes origin; configure the final source URL";
+    public static final String INTO_THE_NETWORK = "a public server redirected into your network";
     public static final String TOO_LARGE = "response is too large";
     public static final String COMPRESSED = "response compression is not supported";
     public static final String TOO_MANY_REDIRECTS = "too many redirects";

@@ -200,4 +200,6 @@ For the others it is off unless you turn it on, for example to reach a local mir
 | Workflows | `HOME_CONTROL_WORKFLOWS_ALLOW_LOOPBACK` |
 
 Redirects are not followed, except by calendars, which check every hop again, and by
-workflows, which follow one only within the same server.
+workflows, which follow one only within the same server. A calendar on the internet may not redirect
+into your network: its server could otherwise make Home Control open any address there, such as your
+router's. If a calendar really moved to your LAN, add its LAN link instead.
