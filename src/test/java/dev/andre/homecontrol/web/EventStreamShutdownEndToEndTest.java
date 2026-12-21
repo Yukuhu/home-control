@@ -70,7 +70,7 @@ class EventStreamShutdownEndToEndTest {
 
     /** Nothing to report, so the heartbeat is the stream's first write: it opens the response and keeps it open. */
     @Test
-    void anIdleStreamGetsAKeepAliveCommentOnItsOwn() throws Exception {
+    void anIdleStreamGetsHeartbeatsOnItsOwn() throws Exception {
         String dataDir = Files.createTempDirectory("shield-sse-heartbeat").toString();
         ConfigurableApplicationContext app = new SpringApplicationBuilder(HomeControlApplication.class)
                 .run("--server.port=0", "--home-control.data-dir=" + dataDir, "--home-control.events.heartbeat-interval=1s");
@@ -87,12 +87,16 @@ class EventStreamShutdownEndToEndTest {
             EventStreamReader reader = new EventStreamReader(response);
             events = reader;
 
+            // A comment line for a proxy, and the event a page hears.
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(reader.lines())
-                    .anySatisfy(line -> assertThat(line).startsWith(":").contains("keep-alive")));
-            // An empty install's snapshot is just its empty list of rails; everything after it is the keep-alive.
-            assertThat(reader.lines()).filteredOn(line -> line.startsWith("data:"))
+                    .anySatisfy(line -> assertThat(line).startsWith(":").contains("keep-alive"))
+                    .anySatisfy(line -> assertThat(line).startsWith("event:").contains("heartbeat")));
+            // An empty install's snapshot is just its empty list of rails; everything after it is heartbeats, which
+            // carry nothing.
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(reader.lines())
+                    .filteredOn(line -> line.startsWith("data:"))
                     .extracting(line -> line.substring("data:".length()).replaceFirst("^ ", ""))
-                    .containsExactly("{\"rails\":[]}");
+                    .startsWith("{\"rails\":[]}", "{}"));
         } finally {
             http.shutdownNow();
             app.close();

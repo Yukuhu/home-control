@@ -6,7 +6,7 @@
     <script th:src="@{/vendor/htmx.min.js}" defer></script>
     <script type="module" th:src="@{/js/app.js}"></script>
 </head>
-<body class="dashboard" th:attr="data-device=${selected.id()}">
+<body class="dashboard" th:attr="data-device=${selected.id()},data-heartbeat-ms=${heartbeatMs}">
 <a class="skip-link" href="#content">Skip to content</a>
 <header th:replace="~{fragments/layout :: appHeader('home')}"></header>
 <main id="content">

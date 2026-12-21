@@ -50,6 +50,7 @@ import dev.andre.homecontrol.sources.youtube.YouTubeSettings;
 import dev.andre.homecontrol.sources.youtube.YouTubeSetupSection;
 import dev.andre.homecontrol.sources.youtube.YouTubeSetupService;
 import dev.andre.homecontrol.web.EventStream;
+import dev.andre.homecontrol.web.EventStreamProperties;
 import dev.andre.homecontrol.themes.ThemeCatalog;
 import dev.andre.homecontrol.themes.ThemeDescriptor;
 import org.junit.jupiter.api.BeforeEach;
@@ -215,6 +216,11 @@ public abstract class WebSliceTest {
         DeepLinkTestProperties deepLinkTestProperties() {
             return new DeepLinkTestProperties(URI.create("https://www.youtube.com/watch?v=aqz-KE-bpKQ"),
                     Duration.ofSeconds(10));
+        }
+
+        @Bean
+        EventStreamProperties eventStreamProperties() {
+            return new EventStreamProperties(Duration.ofSeconds(25));
         }
 
         @Bean

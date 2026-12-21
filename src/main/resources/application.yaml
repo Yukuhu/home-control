@@ -148,7 +148,8 @@ home-control:
     command-timeout: 3s
     host-check-cache-ttl: 30s
   events:
-    # A comment line on every open event stream this often, so a reverse proxy does not close a quiet one.
+    # A heartbeat on every open event stream this often, so a reverse proxy does not close a quiet one. An open page
+    # that hears nothing for two and a half of them takes its stream for dead and opens a new one.
     heartbeat-interval: 25s
   deep-link-test:
     # Blender Foundation's "Big Buck Bunny": long-lived and region-free.

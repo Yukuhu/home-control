@@ -203,6 +203,41 @@ class TouchpadE2eTest extends E2eApplicationTest {
     }
 
     /**
+     * Leaving the page closes its event stream too. Were that announced as a lost stream, the touchpad would end the
+     * hold first, with a request the browser cancels along with the page, and the device would keep the key held.
+     */
+    @BrowserTest
+    void leavingThePageDuringAHoldEndsItWithARequestThatOutlivesThePage(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.addInitScript("""
+                    window.endings = [];
+                    const send = window.fetch;
+                    window.fetch = (url, options) => {
+                        if (String(url).includes("press=end_long")) window.endings.push(Boolean(options?.keepalive));
+                        return send(url, options);
+                    };
+                    """);
+            page.clock().install();
+            page.navigate("/?device=living&remote=open");
+            selectTouchpad(page);
+            double[] center = centerOf(page.locator("#touchpad"));
+            page.mouse().move(center[0], center[1]);
+            page.mouse().down();
+            page.clock().runFor(500);
+            await().until(() -> fakeDevices.recorded("living").contains(
+                    new Action.PressKey(RemoteKey.DPAD_CENTER, KeyPress.START_LONG)));
+
+            page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pagehide'))");
+
+            await().until(() -> fakeDevices.recorded("living").contains(
+                    new Action.PressKey(RemoteKey.DPAD_CENTER, KeyPress.END_LONG)));
+            org.assertj.core.api.Assertions.assertThat(page.evaluate("() => window.endings.join()")).isEqualTo("true");
+            page.mouse().up();
+        }
+    }
+
+    /**
      * Review finding: the hold timer fired START_LONG without awaiting it, and pointerup/cancel
      * fired END_LONG independently — a quick release could let END's (faster) request reach the
      * Shield before START's (slower) one, leaving DPAD_CENTER stuck held. {@code delayNextPress}

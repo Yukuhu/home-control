@@ -87,6 +87,21 @@ class DashboardPageTest extends WebSliceTest {
                 .andExpect(content().string(not(containsString("/devices/living/volume"))));
     }
 
+    /** The page takes its event stream for dead once it has been silent for longer than this interval explains. */
+    @Test
+    void tellsThePageHowOftenItsEventStreamSendsAHeartbeat() throws Exception {
+        Device living = device("living", "Living Room", Instant.now());
+        given(devices.devices()).willReturn(List.of(living));
+        given(devices.defaultDevice()).willReturn(Optional.of(living));
+        given(devices.state(any())).willReturn(DeviceState.initial());
+        given(devices.capabilities(any())).willReturn(EnumSet.noneOf(Capability.class));
+        given(rails.snapshots()).willReturn(List.of());
+
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(" data-heartbeat-ms=\"25000\"")));
+    }
+
     @Test
     void thePlaySheetHasAPinForm() throws Exception {
         Device living = device("living", "Living Room", Instant.now());

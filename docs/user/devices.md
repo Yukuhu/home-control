@@ -88,6 +88,11 @@ When the server restarts, the page reconnects by itself, waiting up to 30 second
 and stays logged in. If its login ended meanwhile (a new password set in another browser), it goes
 to the login page and back to the same page afterwards.
 
+A page you have not looked at for 30 seconds, in a background tab or on a locked phone, closes its
+connection. Once you see it again it reconnects and shows the current state; until then its header
+says **Reconnecting…**. The same happens when the connection dies unnoticed, for example because a
+phone changed networks: the page notices after about a minute without a word from the server.
+
 The **Setup** page groups devices, content connections, dashboard preferences, and app
 installation with section navigation. Forms stack on smaller screens and have visible labels.
 
