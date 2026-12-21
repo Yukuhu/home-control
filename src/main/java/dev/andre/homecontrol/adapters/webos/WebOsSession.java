@@ -27,6 +27,7 @@ import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.InputListing;
 import dev.andre.homecontrol.core.KeyPress;
 import dev.andre.homecontrol.core.LearnedSettings;
+import dev.andre.homecontrol.core.RedactedUris;
 import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.TvInput;
 import dev.andre.homecontrol.core.UnsupportedActionException;
@@ -152,7 +153,7 @@ public class WebOsSession implements DeviceHandle, InputListing {
             case Action.PressKey(var key, var press) -> pressKey(key, press);
             case Action.OpenAppLink(var uri, _) -> {
                 WebOsLaunch launch = WebOsLaunches.forUri(uri);
-                call(launch.ssapUri(), launch.payload(), "open " + uri);
+                call(launch.ssapUri(), launch.payload(), "open " + RedactedUris.withoutQuery(uri));
             }
             case Action.SelectInput(var inputId) -> call(SsapUris.SWITCH_INPUT,
                     SsapMessages.empty().put("inputId", inputId), "switch to input " + inputId);

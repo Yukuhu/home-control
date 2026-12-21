@@ -531,6 +531,21 @@ class WebOsSessionTest {
         assertThat(session.state().status()).isEqualTo(DeviceStatus.CONNECTED);
     }
 
+    /** The message reaches the toast; the query and the user info of a link can carry a key or a password. */
+    @Test
+    void aLinkTheTvDoesNotOpenIsNamedWithoutItsQueryAndUserInfo() throws Exception {
+        started();
+        connected();
+        tv.ignoreRequests(SsapUris.OPEN);
+
+        var link = new Action.OpenAppLink(URI.create("https://andre:hunter2@nas.example/clip?api_key=s3cret"));
+        assertThatThrownBy(() -> session.execute(link))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("LG TV did not answer in time when asked to open https://nas.example/clip?…");
+        assertThat(tv.nextRequest(SsapUris.OPEN).path("payload").path("target").asString())
+                .isEqualTo("https://andre:hunter2@nas.example/clip?api_key=s3cret");
+    }
+
     @Test
     void aConnectionThatAnswersNothingIsDetectedByTheLivenessCheckAndReopened() throws Exception {
         Device device = new Device("lg", "LG TV", DeviceKind.WEBOS, "127.0.0.1",
