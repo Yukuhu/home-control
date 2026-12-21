@@ -183,6 +183,7 @@ class SetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(containsString("pair again")))
                 .andExpect(content().string(containsString("While Android TV is switched off")))
                 .andExpect(content().string(containsString("name=\"host\"")))
+                .andExpect(content().string(containsString("data-confirm=\"Forget Kitchen TV? ")))
                 .andReturn().getResponse().getContentAsString();
 
         Matcher forgetIds = Pattern.compile("name=\"id\"").matcher(html);

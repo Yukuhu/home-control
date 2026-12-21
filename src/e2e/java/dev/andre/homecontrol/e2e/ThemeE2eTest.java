@@ -206,6 +206,7 @@ class ThemeE2eTest extends E2eApplicationTest {
                     .getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Export")).click());
             shared = Files.readAllBytes(reshare.path());
             card(page, "ocean").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Remove")).click();
+            confirm(page, "Remove Ocean?", "Remove");
             assertThat(card(page, "ocean")).hasCount(0);
             assertThat(page.locator("html")).hasAttribute("data-theme", "default");
         }

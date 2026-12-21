@@ -13,6 +13,9 @@ connect the source. From then on it guards every page, the live-update stream an
 every client. Disconnecting the last source keeps the password; remove it in **Setup →
 Account** once no connected source needs it.
 
+**Disconnect** for a source, and **Remove** for a pinned link, a calendar, a competition or a workflow, cannot be
+undone with one click, so Home Control asks first.
+
 ### Dynamic workflows
 
 In **Setup → Workflows**, create a workflow when JSON from one or more web addresses can supply

@@ -113,7 +113,8 @@ class PinnedSetupControllerTest extends WebSliceTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(section(page, "pinned")).contains("A title", "B title", "https://example.org/p-aaaaaaaaaaaa",
-                "action=\"/setup/sources/pinned/p-aaaaaaaaaaaa/move\"", "name=\"url\"", "type=\"url\"");
+                "action=\"/setup/sources/pinned/p-aaaaaaaaaaaa/move\"",
+                "data-confirm=\"Remove A title from your pinned links?\"", "name=\"url\"", "type=\"url\"");
 
         given(pins.all()).willReturn(List.of());
         mockMvc.perform(get("/setup"))

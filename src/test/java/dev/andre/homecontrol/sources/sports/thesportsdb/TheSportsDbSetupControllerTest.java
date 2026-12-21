@@ -121,6 +121,7 @@ class TheSportsDbSetupControllerTest extends WebSliceTest {
                 .contains("5 events · updated 16:00")
                 .contains("Could not refresh: TheSportsDB is limiting requests; try again in a minute")
                 .contains("action=\"/setup/sources/sports/competitions/4331/remove\"")
+                .contains("data-confirm=\"Remove German Bundesliga from your competitions?\"")
                 .contains("type=\"password\" name=\"key\"")
                 .contains("Data from <a href=\"https://www.thesportsdb.com\"")
                 .doesNotContain("9876543210")

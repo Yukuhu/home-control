@@ -61,7 +61,8 @@ class WorkflowSetupControllerTest extends WebSliceTest {
         if (generated) when(workflowStore.all()).thenReturn(List.of(new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, id, 3, WorkflowFixtures.generated())));
         String html = mvc.perform(get("/setup")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(html).contains(generated ? "Generated tiles" : "Single tile", ">Edit</a>", "/setup/workflows/" + id + "/test", "Fetches fresh data", "without playback")
-                .containsPattern("(?s)action=\"/setup/workflows/" + id + "/test\".*?name=\"expectedRevision\" value=\"3\"");
+                .containsPattern("(?s)action=\"/setup/workflows/" + id + "/test\".*?name=\"expectedRevision\" value=\"3\"")
+                .contains("data-confirm=\"Remove the workflow " + workflowStore.all().getFirst().draft().name() + "? ");
         verifyNoInteractions(workflowTests);
     }
 

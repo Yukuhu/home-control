@@ -2,10 +2,12 @@ package dev.andre.homecontrol.e2e;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -68,8 +70,10 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
 
             page.navigate("/setup#pinned");
             button(pinned.locator(".pinned-list > li").first(), "Remove").click();
+            confirm(page, "Remove Bunny from your pinned links?", "Remove");
             assertThat(pinned).containsText("Removed Bunny");
             button(pinned.locator(".pinned-list > li").first(), "Remove").click();
+            confirm(page, "Remove Stranger Things S1 from your pinned links?", "Remove");
             assertThat(pinned).containsText("No pinned links yet.");
         }
     }
@@ -126,15 +130,118 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
         }
     }
 
+    private static Locator paired(Page page, String name) {
+        return page.locator("#paired-devices li").filter(new Locator.FilterOptions().setHasText(name + " at 127.0.0.1"));
+    }
+
+    private static Locator speaker(Page page) {
+        return paired(page, "Speaker");
+    }
+
+    @BrowserTest
+    void forgettingADeviceAsksFirstAndNamesIt(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            List<String> sent = new CopyOnWriteArrayList<>();
+            page.onRequest(request -> {
+                if (request.url().endsWith("/setup/forget")) {
+                    sent.add(request.url());
+                }
+            });
+            page.navigate("/setup#paired-devices");
+            Locator forget = button(speaker(page), "Forget");
+            Locator dialog = page.getByRole(AriaRole.DIALOG);
+
+            forget.click();
+            assertThat(dialog).hasAccessibleName(Pattern.compile("^Forget Speaker\\? .+"));
+            assertThat(button(dialog, "Cancel")).isFocused();
+            button(dialog, "Cancel").click();
+            assertThat(dialog).isHidden();
+            assertThat(forget).isFocused();
+
+            page.keyboard().press("Enter");
+            assertThat(dialog).isVisible();
+            page.keyboard().press("Escape");
+            assertThat(dialog).isHidden();
+            assertThat(forget).isFocused();
+
+            // Pressing Enter twice changes nothing: the dialog opens on its harmless button.
+            page.keyboard().press("Enter");
+            assertThat(dialog).isVisible();
+            page.keyboard().press("Enter");
+            assertThat(dialog).isHidden();
+
+            page.reload();
+            assertThat(speaker(page)).isVisible();
+            org.assertj.core.api.Assertions.assertThat(sent).isEmpty();
+        }
+    }
+
+    /** The dialog remembers its last answer, and Escape gives none, so it must not count as the "yes" from before. */
+    @BrowserTest
+    void escapeAfterAnEarlierYesForgetsNothing(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            List<String> sent = new CopyOnWriteArrayList<>();
+            page.route("**/setup/forget", route -> {
+                sent.add(route.request().postData());
+                route.fulfill(new Route.FulfillOptions().setStatus(204)); // the browser stays on the page
+            });
+            page.navigate("/setup#paired-devices");
+            button(speaker(page), "Forget").click();
+            confirm(page, "Forget Speaker?", "Forget");
+            page.waitForCondition(() -> sent.contains("id=speaker"));
+
+            button(paired(page, "Living Room"), "Forget").click();
+            assertThat(page.getByRole(AriaRole.DIALOG)).containsText("Forget Living Room?");
+            page.keyboard().press("Escape");
+            assertThat(page.getByRole(AriaRole.DIALOG)).isHidden();
+            button(paired(page, "Bedroom"), "Forget").click();
+            confirm(page, "Forget Bedroom?", "Forget");
+            page.waitForCondition(() -> sent.contains("id=bedroom"));
+
+            org.assertj.core.api.Assertions.assertThat(sent).containsExactly("id=speaker", "id=bedroom");
+        }
+    }
+
+    @BrowserTest
+    void aLongNameStaysInsideTheQuestionOnAPhone(String browser) {
+        String name = "http://media.server.home.example.org:8096/Items/0123456789abcdef0123456789abcdef";
+        adopt("long", name, "", "");
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/setup#paired-devices");
+
+            button(paired(page, name), "Forget").click();
+
+            Locator dialog = page.getByRole(AriaRole.DIALOG);
+            assertThat(dialog).containsText("Forget " + name);
+            org.assertj.core.api.Assertions.assertThat(dialog.evaluate("el => el.scrollWidth <= el.clientWidth"))
+                    .as("nothing is cut off at the dialog's edge").isEqualTo(true);
+        }
+    }
+
+    @BrowserTest
+    void aDeviceIsForgottenAlsoWithoutTheScriptThatAsks(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.route("**/js/confirm.js", Route::abort);
+            page.navigate("/setup#paired-devices");
+
+            button(speaker(page), "Forget").click();
+
+            assertThat(page.locator("#paired-devices")).not().containsText("Speaker at 127.0.0.1");
+        }
+    }
+
     @BrowserTest
     void aForgottenDeviceLeavesTheDashboard(String browser) {
         try (BrowserSession session = open(browser)) {
             Page page = session.page();
             page.navigate("/setup#paired-devices");
-            Locator speaker = page.locator("#paired-devices li").filter(
-                    new Locator.FilterOptions().setHasText("Speaker at 127.0.0.1"));
 
-            button(speaker, "Forget").click();
+            button(speaker(page), "Forget").click();
+            confirm(page, "Forget Speaker?", "Forget");
 
             assertThat(page.locator("#paired-devices")).not().containsText("Speaker at 127.0.0.1");
             page.navigate("/?device=living");

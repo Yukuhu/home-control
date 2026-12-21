@@ -87,6 +87,8 @@ class ThemePageTest extends FullAppTest {
         mvc.perform(get(descriptor.path("stylesheet").asText())).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/css"));
         assertThat(export("shared-neon")).isNotEmpty();
+        mvc.perform(get("/setup/appearance"))
+                .andExpect(content().string(containsString("data-confirm=\"Remove Shared &lt;Neon&gt;? ")));
         mvc.perform(post("/setup/appearance/shared-neon/remove")).andExpect(status().is3xxRedirection());
         mvc.perform(get("/themes/catalog.json"))
                 .andExpect(content().string(not(containsString("shared-neon"))));
