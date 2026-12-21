@@ -74,6 +74,22 @@ class PlaySheetFailureE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** What a reverse proxy sends while the server restarts. */
+    @BrowserTest
+    void aProxysErrorPageIsNotShownAsAMessage(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.route("**/play-attempt", route -> route.fulfill(new Route.FulfillOptions().setStatus(502)
+                    .setContentType("text/html").setBody("<html><h1>502 Bad Gateway</h1></html>")));
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").click();
+
+            page.locator("#sheet-play").click();
+
+            assertThat(page.locator("#toast .toast-text")).hasText("Cannot play this");
+        }
+    }
+
     @BrowserTest
     void anAppLinkThatVisiblyStartedSomethingIsNotSecondGuessed(String browser) {
         try (BrowserSession session = open(browser)) {

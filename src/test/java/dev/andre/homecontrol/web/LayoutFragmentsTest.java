@@ -55,7 +55,7 @@ class LayoutFragmentsTest extends FullAppTest {
 
     /** The shared head, then the page's own title, which checkers and readers look for in the page itself. */
     @ParameterizedTest
-    @ValueSource(strings = {"dashboard.html", "setup.html", "login.html", "workflow-editor.html", "appearance.html", "offline.html"})
+    @ValueSource(strings = {"dashboard.html", "setup.html", "login.html", "workflow-editor.html", "appearance.html", "offline.html", "error.html"})
     void everyPageUsesTheSharedHeadAndNamesItself(String page) throws IOException {
         assertThat(Files.readString(TEMPLATES.resolve(page))).contains("fragments/layout :: pageHead(").contains("<title");
     }

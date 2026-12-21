@@ -12,33 +12,44 @@ import dev.andre.homecontrol.core.playback.UnroutableException;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.storage.StorageException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerMapping;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * The one mapping from core exceptions to a status and a plain-text body, for every controller. The dashboard shows the
- * body as it is. A controller's own handler still wins, e.g. for an {@code IllegalArgumentException} that means bad
- * input there.
+ * The one mapping from core exceptions, and from a controller's own refusal ({@link ResponseStatusException}), to a
+ * status and a reason, for every controller. A script gets the reason as plain text, which the dashboard shows as it
+ * is; a browser that follows a link or sends a form gets it on the page {@code error.html}, with a way back. A
+ * controller's own handler still wins, e.g. for an {@code IllegalArgumentException} that means bad input there.
+ * Whatever is not mapped here is answered by Spring Boot, without a reason: with the same page for a browser, and with
+ * JSON, which the dashboard does not show, for anything else.
  *
  * <p>A device, source or file that failed also leaves one line in the log: the request's mapping, the device it was
  * for, the exception's kind, its cause's kind and its user-facing message, which is clean where it was made (see
- * {@link FailureText}). The browser's own mistakes, an unknown device or a missing login, leave none.
+ * {@link FailureText}). The browser's own mistakes, an unknown device or a missing login, and a controller's refusal
+ * leave none.
  */
 @RestControllerAdvice
 public class ErrorAdvice {
+
+    /** The request attribute from which {@code error.html} takes the reason of a failed page request. */
+    static final String REASON = "errorReason";
 
     private static final Logger log = LoggerFactory.getLogger(ErrorAdvice.class);
 
@@ -48,34 +59,13 @@ public class ErrorAdvice {
         this.devices = devices;
     }
 
-    @ExceptionHandler(DeviceNotFoundException.class)
-    public ResponseEntity<String> notFound(DeviceNotFoundException e) {
-        return text(HttpStatus.NOT_FOUND, e);
-    }
-
-    @ExceptionHandler(DeviceOfflineException.class)
-    public ResponseEntity<String> offline(DeviceOfflineException e, HttpServletRequest request) {
-        logFailure(Level.INFO, e, request);
-        return text(HttpStatus.CONFLICT, e);
-    }
-
-    @ExceptionHandler({UnsupportedActionException.class, UnroutableException.class})
-    public ResponseEntity<String> cannot(RuntimeException e, HttpServletRequest request) {
-        logFailure(Level.INFO, e, request);
-        return text(HttpStatus.UNPROCESSABLE_CONTENT, e);
-    }
-
-    @ExceptionHandler({ActionFailedException.class, ContentSourceException.class})
-    public ResponseEntity<String> failed(RuntimeException e, HttpServletRequest request) {
-        logFailure(Level.INFO, e, request);
-        return text(HttpStatus.BAD_GATEWAY, e);
-    }
-
-    /** A file under /data could not be read or written: the reason names it and what to check, e.g. the mount. */
-    @ExceptionHandler(StorageException.class)
-    public ResponseEntity<String> storage(StorageException e, HttpServletRequest request) {
-        logFailure(Level.WARN, e, request);
-        return text(HttpStatus.SERVICE_UNAVAILABLE, e);
+    /** For scripts, whatever they accept: only a page request prefers {@link #page}. */
+    @ExceptionHandler({DeviceNotFoundException.class, DeviceOfflineException.class, UnsupportedActionException.class,
+            UnroutableException.class, ActionFailedException.class, ContentSourceException.class,
+            StorageException.class, ResponseStatusException.class})
+    public ResponseEntity<String> text(RuntimeException e, HttpServletRequest request) {
+        logFailure(e, request);
+        return ResponseEntity.status(statusOf(e)).contentType(MediaType.TEXT_PLAIN).body(reasonOf(e));
     }
 
     /**
@@ -84,11 +74,22 @@ public class ErrorAdvice {
      */
     @ExceptionHandler(LoginRequiredException.class)
     public ResponseEntity<String> loginRequired(LoginRequiredException e, HttpServletRequest request) {
-        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.UNAUTHORIZED);
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(statusOf(e));
         if ("true".equals(request.getHeader("HX-Request"))) {
             response.header("HX-Redirect", "/login");
         }
-        return response.contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+        return response.contentType(MediaType.TEXT_PLAIN).body(reasonOf(e));
+    }
+
+    /** Names every exception the handlers above name, so that no form or link ends on a bare line of text. */
+    @ExceptionHandler(exception = {DeviceNotFoundException.class, DeviceOfflineException.class,
+            UnsupportedActionException.class, UnroutableException.class, ActionFailedException.class,
+            ContentSourceException.class, StorageException.class, ResponseStatusException.class,
+            LoginRequiredException.class}, produces = MediaType.TEXT_HTML_VALUE)
+    public void page(RuntimeException e, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        logFailure(e, request);
+        request.setAttribute(REASON, reasonOf(e));
+        response.sendError(statusOf(e).value());
     }
 
     /**
@@ -97,7 +98,12 @@ public class ErrorAdvice {
      * its path, and the device by the registry's id. Only the message can repeat something the browser sent, such as
      * an input's id or a link without its query: {@link FailureText} keeps that to one line of limited length.
      */
-    private void logFailure(Level level, RuntimeException e, HttpServletRequest request) {
+    private void logFailure(RuntimeException e, HttpServletRequest request) {
+        if (e instanceof DeviceNotFoundException || e instanceof LoginRequiredException
+                || e instanceof ResponseStatusException) {
+            return;
+        }
+        Level level = e instanceof StorageException ? Level.WARN : Level.INFO;
         if (log.isEnabledForLevel(level)) {
             String device = device(request).map(found -> " for " + found.id()).orElse("");
             log.atLevel(level).log("{}{} failed: {}", mapping(request), device, FailureText.of(e));
@@ -125,7 +131,22 @@ public class ErrorAdvice {
         return (mapping.method().length == 0 ? "" : mapping.method()[0] + " ") + mapping.path()[0];
     }
 
-    private static ResponseEntity<String> text(HttpStatus status, RuntimeException e) {
-        return ResponseEntity.status(status).contentType(MediaType.TEXT_PLAIN).body(e.getMessage());
+    private static HttpStatusCode statusOf(RuntimeException e) {
+        return switch (e) {
+            case ResponseStatusException refusal -> refusal.getStatusCode();
+            case LoginRequiredException _ -> HttpStatus.UNAUTHORIZED;
+            case DeviceNotFoundException _ -> HttpStatus.NOT_FOUND;
+            case DeviceOfflineException _ -> HttpStatus.CONFLICT;
+            case UnsupportedActionException _, UnroutableException _ -> HttpStatus.UNPROCESSABLE_CONTENT;
+            // A file under /data could not be read or written: the reason names it and what to check, e.g. the mount.
+            case StorageException _ -> HttpStatus.SERVICE_UNAVAILABLE;
+            // ActionFailedException and ContentSourceException: the device or the service failed, not this server.
+            default -> HttpStatus.BAD_GATEWAY;
+        };
+    }
+
+    /** These exceptions' messages are written for the household; only a refusal's adds its status to the reason. */
+    private static String reasonOf(RuntimeException e) {
+        return e instanceof ResponseStatusException refusal ? refusal.getReason() : e.getMessage();
     }
 }

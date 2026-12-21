@@ -2,6 +2,7 @@ package dev.andre.homecontrol.e2e;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.Device;
@@ -189,6 +190,44 @@ class DeviceControlsE2eTest extends E2eApplicationTest {
 
             assertThat(page.locator("#toast .toast-text")).hasText("Den Speaker refused to PressKey");
             org.assertj.core.api.Assertions.assertThat(fakeDevices.recorded("den")).hasSize(1);
+        }
+    }
+
+    /** A crash is answered in JSON, which nobody at home can read: once to a key's own request, once to htmx's. */
+    @BrowserTest
+    void anAnswerThatIsNoReasonBecomesASentence(String browser) {
+        adoptDen("REMOTE_KEYS,MEDIA_RENDERER", "", Map.of());
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator remote = openRemote(page);
+            for (String path : new String[] {"**/devices/den/key/HOME", "**/devices/den/pause"}) {
+                page.route(path, route -> route.fulfill(new Route.FulfillOptions().setStatus(500)
+                        .setContentType("application/json")
+                        .setBody("{\"status\":500,\"error\":\"Internal Server Error\"}")));
+            }
+            Locator message = page.locator("#toast .toast-text");
+
+            button(remote, "Home").click();
+            assertThat(message).hasText("Home Control could not do that. Try again in a moment.");
+            button(page.locator("#toast"), "Close this message").click();
+
+            button(remote, "Pause").click();
+            assertThat(message).isVisible();
+            assertThat(message).hasText("Home Control could not do that. Try again in a moment.");
+        }
+    }
+
+    @BrowserTest
+    void aKeyThatDoesNotReachTheServerSaysSo(String browser) {
+        adoptDen("REMOTE_KEYS", "", Map.of());
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator remote = openRemote(page);
+            page.route("**/devices/den/key/HOME", Route::abort);
+
+            button(remote, "Home").click();
+
+            assertThat(page.locator("#toast .toast-text")).hasText("Cannot reach the server");
         }
     }
 

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!--/* A page request that fails in a controller, or that none takes, ends here, through Spring Boot's error controller.
+       An unexpected exception's message may name a file or an address, so the page shows only a reason that ErrorAdvice
+       passed on: one written for the household. */-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en" data-theme="default">
+<head>
+    <th:block th:replace="~{fragments/layout :: pageHead(false)}"></th:block>
+    <title>Home Control · Something went wrong</title>
+</head>
+<body class="auth-page">
+<main class="auth-card" th:switch="true">
+    <th:block th:replace="~{fragments/layout :: brand}"></th:block>
+    <p class="eyebrow">LET'S GET YOU BACK</p>
+    <th:block th:case="${status == 404}">
+        <h1>There is nothing here.</h1>
+        <p th:text="${errorReason} ?: _">This page does not exist, or what it showed is gone.</p>
+    </th:block>
+    <th:block th:case="${status >= 400 and status < 500}">
+        <h1>That did not work.</h1>
+        <p th:text="${errorReason} ?: _">Home Control could not take this request. Go back and try again.</p>
+    </th:block>
+    <th:block th:case="*">
+        <h1>Something went wrong.</h1>
+        <p th:text="${errorReason} ?: _">Home Control ran into a problem. Try again in a moment. If it happens again, the
+            server's log says why.</p>
+    </th:block>
+    <a class="button primary" th:href="@{/}">Back to Home</a>
+    <p class="hint">Or go to <a th:href="@{/setup}">Setup</a>.</p>
+</main>
+</body>
+</html>
