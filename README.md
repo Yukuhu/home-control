@@ -20,7 +20,8 @@ docker compose up --build
 
 The bundled `compose.yaml` stores persistent state in `./data` beside the Compose
 file. Preserve that directory when updating or recreating the ordinary Docker
-deployment.
+deployment; [Back up, restore and move to another machine](docs/user/configuration.md#back-up-restore-and-move-to-another-machine)
+says how to copy it.
 
 Then open `http://<host>:8080`. Set `SERVER_PORT` to listen elsewhere — under
 the bundled host-networking setup that is the only change required. In the
@@ -91,7 +92,9 @@ https://raw.githubusercontent.com/Yukuhu/home-control/main/casaos/docker-compose
 
 The manifest uses host networking so mDNS discovery works and persists `/data` at
 `/DATA/AppData/$AppID/data` on the CasaOS host. Back up and move that directory as a whole: its files
-only work together. One that you bring from another installation must belong to root, so hand it over with
+only work together, and
+[Back up, restore and move to another machine](docs/user/configuration.md#back-up-restore-and-move-to-another-machine)
+lists the steps. A directory that you bring from another installation must belong to root, so hand it over with
 `sudo chown -R 0:0` first. The important files are:
 
 - `/DATA/AppData/$AppID/data/keystore.p12` — the Remote v2 client credential;

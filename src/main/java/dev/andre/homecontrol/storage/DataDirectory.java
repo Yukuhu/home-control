@@ -30,6 +30,8 @@ public final class DataDirectory {
     public static final String LOGINS = "logins.json";
     /** Present while {@code home-control.security.reset-login} is set and has run once. */
     public static final String LOGIN_RESET = "login-reset.done";
+    /** A directory: the installed themes and their catalog. */
+    public static final String THEMES = "themes";
     /** Always empty: the running Home Control holds a lock on it ({@link #lock()}). */
     static final String LOCK = ".lock";
     /** Which Home Control holds the lock, for the message of a second one. */
