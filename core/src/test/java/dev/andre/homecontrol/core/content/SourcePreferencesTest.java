@@ -2,6 +2,7 @@ package dev.andre.homecontrol.core.content;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,6 +99,70 @@ class SourcePreferencesTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("At most 200 rails can be ordered");
         assertThat(defaults.withRailOrder(order.subList(0, 200)).railOrder()).hasSize(200);
+    }
+
+    @Test
+    void aRailMovesPastItsNearestOfferedNeighbourAndEveryOtherKeyKeepsItsPlace() {
+        var stored = SourcePreferences.defaults("de-DE", "DE")
+                .withRailOrder(List.of("tube/a", "jellyfin/resume", "sports/next", "gone/rail", "tube/b"))
+                .withSourceEnabled("sports", false);
+        // Jellyfin is unavailable, sports is switched off in Setup, and the module of "gone" is off altogether.
+        List<String> offered = List.of("tube/a", "tube/b", "tube/new", "sports/next");
+        Set<String> known = Set.of("tube", "jellyfin", "sports");
+
+        assertThat(stored.withRailMoved("tube/b", true, offered, known).railOrder())
+                .containsExactly("tube/b", "jellyfin/resume", "sports/next", "gone/rail", "tube/a", "tube/new");
+        assertThat(stored.withRailMoved("tube/b", false, offered, known).railOrder())
+                .containsExactly("tube/a", "jellyfin/resume", "sports/next", "gone/rail", "tube/new", "tube/b");
+        assertThat(stored.withRailMoved("tube/a", true, offered, known).railOrder()).as("the first stays first")
+                .containsExactly("tube/a", "jellyfin/resume", "sports/next", "gone/rail", "tube/b", "tube/new");
+    }
+
+    @Test
+    void aMoveForgetsTheRailsThatASourceNoLongerOffersUnlessItOffersNoneAtAll() {
+        var stored = SourcePreferences.defaults("de-DE", "DE")
+                .withRailOrder(List.of("workflows/deleted", "workflows/kept", "tube/a", "tube/b"));
+
+        assertThat(stored.withRailMoved("workflows/kept", false, List.of("workflows/kept", "tube/a", "tube/b"),
+                Set.of("workflows", "tube")).railOrder()).containsExactly("tube/a", "workflows/kept", "tube/b");
+        assertThat(stored.withRailMoved("tube/b", true, List.of("tube/a", "tube/b"),
+                Set.of("workflows", "tube")).railOrder())
+                .containsExactly("workflows/deleted", "workflows/kept", "tube/b", "tube/a");
+    }
+
+    @Test
+    void aRailThatNoEnabledSourceOffersCannotBeMoved() {
+        var stored = SourcePreferences.defaults("de-DE", "DE").withRailOrder(List.of("tube/a", "sports/next"))
+                .withSourceEnabled("sports", false);
+        List<String> offered = List.of("tube/a", "sports/next");
+        Set<String> known = Set.of("tube", "sports");
+
+        assertThatThrownBy(() -> stored.withRailMoved("sports/next", true, offered, known))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("No rail sports/next");
+        assertThatThrownBy(() -> stored.withRailMoved("tube/gone", true, offered, known))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("No rail tube/gone");
+    }
+
+    /** A full order makes room for a new rail with the places that matter least, instead of refusing the move. */
+    @Test
+    void aMoveInAFullOrderDropsTheLastPlacesOfUnknownSourcesFirst() {
+        List<String> places = new ArrayList<>(List.of("gone/first", "jellyfin/resume", "gone/last", "jellyfin/latest"));
+        IntStream.range(0, 196).mapToObj(i -> "tube/rail-" + i).forEach(places::add);
+        List<String> offered = new ArrayList<>(places.subList(4, 200));
+        var stored = SourcePreferences.defaults("de-DE", "DE").withRailOrder(places);
+        Set<String> known = Set.of("tube", "jellyfin");
+
+        offered.add("tube/new");
+        assertThat(stored.withRailMoved("tube/rail-0", true, offered, known).railOrder()).hasSize(200)
+                .startsWith("gone/first", "jellyfin/resume", "jellyfin/latest", "tube/rail-0").endsWith("tube/new");
+
+        offered.addAll(List.of("tube/newer", "tube/newest"));
+        assertThat(stored.withRailMoved("tube/rail-0", true, offered, known).railOrder()).hasSize(200)
+                .startsWith("jellyfin/resume", "tube/rail-0").endsWith("tube/newest");
+
+        offered.addAll(List.of("tube/one-more", "tube/too-many"));
+        assertThat(stored.withRailMoved("tube/rail-1", true, offered, known).railOrder()).hasSize(200)
+                .startsWith("tube/rail-1", "tube/rail-0").endsWith("tube/one-more");
     }
 
     @Test

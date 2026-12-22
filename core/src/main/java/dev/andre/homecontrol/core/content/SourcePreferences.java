@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * A household's choices about which rails and sources it wants, and which streaming services it
@@ -120,6 +121,60 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
 
     public SourcePreferences withRailOrder(List<String> railOrder) {
         return new SourcePreferences(railOrder, hiddenRails, disabledSources, refreshMinutes, locale, region, providers);
+    }
+
+    /**
+     * Moves a rail past its nearest neighbour among the rails on offer. Every other key keeps its place, also that of
+     * a source which is unavailable, disabled or not known at all because its module is off: its rails come back where
+     * the household had put them. Only what a source has stopped offering is forgotten, such as the rail of a workflow
+     * that was deleted or switched off while another one is on, and not while the source offers nothing at all, as it
+     * may just be failing.
+     *
+     * <p>An order that would grow past the limit gives up its last places instead of refusing the move: first those of
+     * sources not in {@code knownSources}, then those of rails not on offer, then the rest.
+     *
+     * @param offered the keys of the rails the available sources offer now, in source order; those of disabled sources
+     *                are passed over
+     * @throws IllegalArgumentException when no enabled source offers {@code railKey}
+     */
+    public SourcePreferences withRailMoved(String railKey, boolean up, List<String> offered,
+                                           Set<String> knownSources) {
+        Set<String> movable = new LinkedHashSet<>(offered);
+        movable.removeIf(key -> disabledSources.contains(sourceOf(key)));
+        if (!movable.contains(railKey)) {
+            throw new IllegalArgumentException("No rail " + railKey);
+        }
+        Set<String> offering = movable.stream().map(SourcePreferences::sourceOf).collect(Collectors.toSet());
+        Set<String> places = new LinkedHashSet<>(railOrder);
+        places.removeIf(key -> offering.contains(sourceOf(key)) && !movable.contains(key));
+        places.addAll(movable);
+
+        List<String> order = new ArrayList<>(places);
+        int step = up ? -1 : 1;
+        int from = order.indexOf(railKey);
+        int to = from + step;
+        while (to >= 0 && to < order.size() && !movable.contains(order.get(to))) {
+            to += step;
+        }
+        if (to >= 0 && to < order.size()) {
+            Collections.swap(order, from, to);
+        }
+        dropLastWhileTooLong(order, key -> !knownSources.contains(sourceOf(key)));
+        dropLastWhileTooLong(order, key -> !movable.contains(key));
+        dropLastWhileTooLong(order, _ -> true);
+        return withRailOrder(order);
+    }
+
+    private static void dropLastWhileTooLong(List<String> order, Predicate<String> dispensable) {
+        for (int i = order.size() - 1; i >= 0 && order.size() > MAX_RAIL_ORDER; i--) {
+            if (dispensable.test(order.get(i))) {
+                order.remove(i);
+            }
+        }
+    }
+
+    private static String sourceOf(String railKey) {
+        return railKey.substring(0, railKey.indexOf('/'));
     }
 
     public SourcePreferences withRailVisible(String railKey, boolean visible) {
