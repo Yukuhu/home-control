@@ -301,8 +301,7 @@ To run them:
 ```
 
 Without a local JDK, `scripts/e2e.sh` builds a `gradle:jdk25`-based image with all three browsers
-already installed and runs `e2eTest` inside it (a tracked copy of the same
-`.superpowers/e2e.sh` this project's agents use). Playwright traces from any run land in
+already installed and runs `e2eTest` inside it. Playwright traces from any run land in
 `build/e2e-artifacts/<test>-<browser>.zip`; open one at https://trace.playwright.dev.
 
 The pages send a Content-Security-Policy that allows scripts only from this server. Every `BrowserSession` records what

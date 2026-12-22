@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Tracked copy of .superpowers/e2e.sh: .superpowers/ is gitignored (agent scratch space), but a
-# human without a local JDK needs this to survive in version control. Keep it in sync with
-# .superpowers/e2e.sh. CI does NOT use this script — its `e2e` job has a real JDK via
-# actions/setup-java and just runs `./gradlew installPlaywrightBrowsers`/`./gradlew e2eTest`
-# directly; this is for local runs only.
-#
 # Runs the Playwright browser tests inside gradle:jdk25 + browsers (no local JDK or browsers needed).
+# For local runs only: CI's jobs e2e-chromium, e2e-firefox and e2e-webkit have a JDK of their own, and
+# run `./gradlew installPlaywrightBrowsers` and `./gradlew e2eTest`, each for its one browser.
 # Usage: scripts/e2e.sh                      # Chromium, Firefox and WebKit
 #        scripts/e2e.sh -Pe2eBrowsers=chromium --tests '*PlaySheet*'
 set -euo pipefail
