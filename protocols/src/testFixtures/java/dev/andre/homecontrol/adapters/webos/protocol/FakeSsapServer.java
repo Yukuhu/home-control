@@ -30,13 +30,19 @@ public class FakeSsapServer implements AutoCloseable {
     private record Subscription(FakeWebSocketServer.Connection connection, String id) {
     }
 
+    private record Unanswered(FakeWebSocketServer.Connection connection, String id, JsonNode payload) {
+    }
+
     private final FakeWebSocketServer server;
     private final BlockingQueue<JsonNode> requests = new LinkedBlockingQueue<>();
     private final BlockingQueue<String> buttons = new LinkedBlockingQueue<>();
     private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();
     private final AtomicInteger registrations = new AtomicInteger();
+    private final Map<String, AtomicInteger> requestCounts = new ConcurrentHashMap<>();
     private final Set<String> ignored = ConcurrentHashMap.newKeySet();
+    private final Map<String, Unanswered> unanswered = new ConcurrentHashMap<>();
     private final List<FakeWebSocketServer.Connection> mainConnections = new CopyOnWriteArrayList<>();
+    private final List<FakeWebSocketServer.Connection> pointerConnections = new CopyOnWriteArrayList<>();
     private volatile Prompt prompt = Prompt.ACCEPT;
     private volatile String clientKey = CLIENT_KEY;
     private volatile String foregroundApp = "com.webos.app.home";
@@ -48,9 +54,7 @@ public class FakeSsapServer implements AutoCloseable {
         FakeWebSocketServer.Handler handler = new FakeWebSocketServer.Handler() {
             @Override
             public void onOpen(FakeWebSocketServer.Connection connection) {
-                if (!POINTER_PATH.equals(connection.path())) {
-                    mainConnections.add(connection);
-                }
+                (POINTER_PATH.equals(connection.path()) ? pointerConnections : mainConnections).add(connection);
             }
 
             @Override
@@ -70,6 +74,11 @@ public class FakeSsapServer implements AutoCloseable {
         pointerSocket = socketPath;
     }
 
+    /** The TV closes the pointer input socket and keeps the main one. */
+    public void closePointerSocket() {
+        pointerConnections.getLast().closeNormally();
+    }
+
     /** Requests for {@code uri} are still recorded but never answered: a TV that hangs on one service. */
     public void ignoreRequests(String uri) {
         ignored.add(uri);
@@ -77,6 +86,19 @@ public class FakeSsapServer implements AutoCloseable {
 
     public void answerRequests(String uri) {
         ignored.remove(uri);
+    }
+
+    /** As {@link #answerRequests}, and the newest request for {@code uri} that was left waiting gets its answer now. */
+    public void answerLate(String uri) {
+        answerRequests(uri);
+        Unanswered waiting = unanswered.remove(uri);
+        respond(waiting.connection(), waiting.id(), uri, waiting.payload());
+    }
+
+    /** How often {@code uri} was requested or subscribed to so far. */
+    public int requests(String uri) {
+        AtomicInteger count = requestCounts.get(uri);
+        return count == null ? 0 : count.get();
     }
 
     /** Sends {@code text} as-is on every main connection opened so far (closed ones fail silently). */
@@ -166,8 +188,12 @@ public class FakeSsapServer implements AutoCloseable {
         if (!type.equals("request") && !type.equals("subscribe")) {
             return;
         }
-        requests.add(message);
         String uri = message.path("uri").asString("");
+        if (ignored.contains(uri)) {
+            unanswered.put(uri, new Unanswered(connection, id, message.path("payload")));
+        }
+        requestCounts.computeIfAbsent(uri, any -> new AtomicInteger()).incrementAndGet();
+        requests.add(message);
         if (type.equals("subscribe")) {
             subscriptions.put(uri, new Subscription(connection, id));
         }
