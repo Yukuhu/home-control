@@ -44,7 +44,7 @@
 </dialog>
 
 <!--/* Says to screen readers what a form with data-pending waits for; js/pending.js writes it. */-->
-<p th:fragment="pendingStatus" id="pending-status" class="visually-hidden" role="status"></p>
+<output th:fragment="pendingStatus" id="pending-status" class="visually-hidden"></output>
 
 <!--/*
     The first login password, asked for with the first account credentials; each form keeps its own intro and th:if.
