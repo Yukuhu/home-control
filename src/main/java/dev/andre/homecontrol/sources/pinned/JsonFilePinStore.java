@@ -45,7 +45,7 @@ public class JsonFilePinStore {
 
     public JsonFilePinStore(Path path) {
         this.file = new VersionedJsonFile<>(path, "pinned shortcuts", VERSION, List::of,
-                JsonFilePinStore::readPins, JsonFilePinStore::writePins);
+                this::readPins, JsonFilePinStore::writePins);
     }
 
     public synchronized List<Pin> load() {
@@ -56,20 +56,33 @@ public class JsonFilePinStore {
         file.write(List.copyOf(pins));
     }
 
-    /** Valid entries in file order; an invalid one is skipped with a warning, a repeated id keeps its first entry. */
-    private static List<Pin> readPins(JsonNode root) {
+    /**
+     * Valid entries in file order; an invalid one is skipped with a warning, a repeated id keeps its first entry. The
+     * file is kept once before a save would delete a skipped entry.
+     */
+    private List<Pin> readPins(JsonNode root) {
         if (!root.isObject()) {
             throw new IllegalArgumentException("document must be a JSON object");
+        }
+        JsonNode entries = root.path("pins");
+        if (!entries.isArray()) {
+            // Every version wrote one. Without it the file would read as no pins, and the next save would delete them.
+            throw new IllegalArgumentException("pins must be a JSON array");
         }
         List<Pin> pins = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
         int index = 0;
-        for (JsonNode entry : root.path("pins")) {
+        for (JsonNode entry : entries) {
             Pin pin = parsePin(entry, index);
-            index++;
             if (pin != null && seenIds.add(pin.id())) {
                 pins.add(pin);
+            } else if (pin != null) {
+                log.warn("Skipping pinned shortcut at index {}: its id is taken by an earlier one", index);
             }
+            index++;
+        }
+        if (pins.size() < index) {
+            file.keepBeforeNextWrite();
         }
         return List.copyOf(pins);
     }

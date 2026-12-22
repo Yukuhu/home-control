@@ -181,7 +181,8 @@ public class RememberedLogins {
                     logins.add(new Login(hash, version, expires));
                 }
             } catch (DateTimeParseException _) {
-                // An entry without a readable end logs nobody in.
+                // An entry without a readable end logs nobody in. The next write drops it, and no copy is kept: there
+                // is nothing in it to repair, and its browser gets a new entry when it logs in again.
             }
         }
         return List.copyOf(logins);

@@ -135,7 +135,7 @@ public class JsonFileSourceSettings {
      * Empty when nothing was ever saved. A {@code preferences} object of the wrong shape is a named
      * {@link StorageException}. A value of the right shape that this release does not accept, such as a streaming
      * service it no longer offers, is left out ({@link SourcePreferences#readLeniently}) and logged once; it stays in
-     * the file until the next save.
+     * the file until {@link #putPreferences} drops it, which keeps a copy of the file first.
      */
     public synchronized Optional<SourcePreferences> preferences() {
         JsonNode node = file.read().preferences();
@@ -175,7 +175,11 @@ public class JsonFileSourceSettings {
         node.put("locale", preferences.locale());
         node.put("region", preferences.region());
         preferences.providers().forEach(node.putArray("providers")::add);
+        if (!leftOut.isEmpty()) {
+            file.keepBeforeNextWrite();
+        }
         file.update(document -> document.withPreferences(node));
+        leftOut = List.of();
     }
 
     private <T> T bind(String sourceId, JsonNode section, Class<T> type) {

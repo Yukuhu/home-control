@@ -96,7 +96,8 @@ class JsonFilePinStoreTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not json", "[]", "{\"pins\":[]}"})
+    @ValueSource(strings = {"not json", "[]", "{\"pins\":[]}", "{\"version\":1,\"pins\":\"none\"}",
+            "{\"version\":1,\"Pins\":[{\"id\":\"p-00000000000a\",\"url\":\"https://example.org/1\",\"title\":\"Misnamed\"}]}"})
     void malformedFilesAreNamedErrors(String content) throws IOException {
         Path file = dir.resolve("pinned.json");
         Files.writeString(file, content);
@@ -186,5 +187,48 @@ class JsonFilePinStoreTest {
         assertThat(kept.upgradeOf()).isNull();
         assertThat(kept.createdAt()).isEqualTo(Instant.EPOCH);
         assertThat(pins.getLast().artwork()).isEqualTo(URI.create("/sources/x.png"));
+    }
+
+    /**
+     * A pin whose link was mistyped by hand, one of a kind only a newer release knows, or one with a copied id is
+     * skipped. The next pin saved in the app must not be the end of it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"id\":\"p-00000000000b\",\"url\":\"htps://example.org/2\",\"title\":\"Mistyped\"}",
+            "{\"id\":\"p-00000000000b\",\"url\":\"https://example.org/2\",\"title\":\"New kind\",\"kind\":\"PODCAST\"}",
+            "{\"id\":\"p-00000000000a\",\"url\":\"https://example.org/2\",\"title\":\"Copied id\"}"})
+    void aFileWithASkippedPinIsKeptOnceBeforeTheNextSave(String skipped) throws IOException {
+        String original = """
+                {"version":1,"pins":[{"id":"p-00000000000a","url":"https://example.org/1","title":"Kept"},%s]}"""
+                .formatted(skipped);
+        Files.writeString(dir.resolve("pinned.json"), original);
+        JsonFilePinStore store = store("pinned.json");
+        List<Pin> pins = store.load();
+        assertThat(pins).extracting(Pin::title).containsExactly("Kept");
+
+        store.save(pins);
+        store.save(List.of());
+
+        assertThat(rejectedCopies()).singleElement().satisfies(copy -> assertThat(copy).hasContent(original));
+    }
+
+    @Test
+    void aFileWithoutASkippedPinIsNotKept() throws IOException {
+        Files.writeString(dir.resolve("pinned.json"), """
+                {"version":1,"pins":[{"id":"p-00000000000a","url":"https://example.org/1","title":"Kept",
+                 "artwork":"https://bad host/a.png"}]}""");
+        JsonFilePinStore store = store("pinned.json");
+        store.load();
+
+        store.save(List.of());
+
+        assertThat(rejectedCopies()).isEmpty();
+    }
+
+    private List<Path> rejectedCopies() throws IOException {
+        try (var files = Files.list(dir)) {
+            return files.filter(file -> file.getFileName().toString().startsWith("pinned.rejected-")).toList();
+        }
     }
 }
