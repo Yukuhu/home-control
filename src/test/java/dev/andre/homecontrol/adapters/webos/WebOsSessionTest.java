@@ -526,17 +526,18 @@ class WebOsSessionTest {
     void closingWhileTheTvAsksEndsTheWaitAtOnce() throws Exception {
         tv.setPrompt(FakeSsapServer.Prompt.IGNORE);
         tv.forgetClients(NEW_KEY);
-        started();
-        await().atMost(Duration.ofSeconds(5)).until(() -> WAITING.equals(session.state().statusHint()));
-        states.clear();
         try (var log = new LoggedLines(WebOsSession.class)) {
+            started();
+            // It logs that the TV asks only after it has published it, so nothing of that comes after this.
+            await().atMost(Duration.ofSeconds(5)).until(() -> !log.all().isEmpty());
+            states.clear();
             session.close();
             await().atMost(Duration.ofSeconds(5)).until(() -> tv.openConnections() == 0);
             tv.answerPrompt(FakeSsapServer.Prompt.ACCEPT);
 
             await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> states.all().isEmpty());
             assertThat(secrets.deviceSecret(WebOsSettings.secretName(KEY_REF))).contains(FakeSsapServer.CLIENT_KEY);
-            assertThat(log.all()).isEmpty();
+            assertThat(log.all()).singleElement().asString().startsWith("LG TV asks on its screen");
         }
     }
 
@@ -547,8 +548,8 @@ class WebOsSessionTest {
         DeviceSecrets full = mock(DeviceSecrets.class);
         given(full.deviceSecret(any())).willReturn(Optional.of(FakeSsapServer.CLIENT_KEY));
         willThrow(new StorageException("Could not write /data/secrets.json", null)).given(full).putDeviceSecret(any(), any());
-        session(Map.of("clientKey", FakeSsapServer.CLIENT_KEY), states, TIMINGS, full).start();
         try (var log = new LoggedLines(WebOsSession.class)) {
+            session(Map.of("clientKey", FakeSsapServer.CLIENT_KEY), states, TIMINGS, full).start();
             connected();
 
             await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).until(() -> tv.registrations() == 1);
