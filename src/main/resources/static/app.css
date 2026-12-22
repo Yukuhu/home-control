@@ -59,7 +59,7 @@ p { margin-bottom: 1rem; }
 @layer components {
 .app-header { min-height: 86px; display: flex; align-items: center; gap: 2.5rem; padding: calc(1rem + var(--safe-top)) clamp(1.25rem, 4vw, 4rem) 1rem; border-bottom: 1px solid var(--border); }
 .brand { display: inline-flex; align-items: center; gap: .8rem; color: var(--fg); font-size: var(--font-size-brand); font-weight: var(--font-weight-brand); text-decoration: none; letter-spacing: var(--tracking-brand); white-space: nowrap; }
-.brand-light { font-weight: var(--font-weight-normal); color: var(--muted); margin-left: .22em; }
+.brand-light { font-weight: var(--font-weight-normal); color: var(--muted); }
 .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--brand-border); border-radius: var(--radius-mark); color: var(--accent); font-size: var(--font-size-mark); line-height: var(--line-height-icon); }
 .brand-mark svg { width: 23px; height: 23px; }
 .header-nav { display: flex; align-items: center; gap: .3rem; }

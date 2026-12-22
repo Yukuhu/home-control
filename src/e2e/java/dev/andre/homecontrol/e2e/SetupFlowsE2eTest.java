@@ -54,7 +54,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             button(pinned, "Pin link").click();
             assertThat(pinned).containsText("Pinned Bunny");
 
-            button(pinned, "Move Bunny up").click();
+            button(pinned, "Move up: Bunny").click();
             assertThat(pinned).containsText("Order saved");
             Locator first = pinned.locator(".pinned-list > li").first();
             assertThat(first).containsText("Bunny");
@@ -71,10 +71,10 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             assertThat(tiles.nth(1)).hasAttribute("data-title", "Stranger Things S1");
 
             page.navigate("/setup#pinned");
-            button(pinned.locator(".pinned-list > li").first(), "Remove").click();
+            button(pinned.locator(".pinned-list > li").first(), "Remove: Bunny").click();
             confirm(page, "Remove Bunny from your pinned links?", "Remove");
             assertThat(pinned).containsText("Removed Bunny");
-            button(pinned.locator(".pinned-list > li").first(), "Remove").click();
+            button(pinned.locator(".pinned-list > li").first(), "Remove: Stranger Things S1").click();
             confirm(page, "Remove Stranger Things S1 from your pinned links?", "Remove");
             assertThat(pinned).containsText("No pinned links yet.");
         }
@@ -90,18 +90,18 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             page.navigate("/setup#sources");
             Locator picks = page.locator("ol.rail-preferences > li").filter(
                     new Locator.FilterOptions().setHasText("Picks · E2E"));
-            assertThat(button(picks, "Move up")).isDisabled();
-            button(picks, "Move down").click();
+            assertThat(button(picks, "Move up: Picks · E2E")).isDisabled();
+            button(picks, "Move down: Picks · E2E").click();
             assertThat(page.locator("#sources")).containsText("Rail order saved");
             org.assertj.core.api.Assertions.assertThat(railsOnTheDashboard(page)).startsWith("e2e/flaky", "e2e/picks");
 
             page.navigate("/setup#sources");
-            button(picks, "Hide").click();
+            button(picks, "Hide: Picks · E2E").click();
             assertThat(page.locator("#sources")).containsText("Picks is hidden");
             org.assertj.core.api.Assertions.assertThat(railsOnTheDashboard(page)).doesNotContain("e2e/picks");
 
             page.navigate("/setup#sources");
-            button(picks, "Show").click();
+            button(picks, "Show: Picks · E2E").click();
             assertThat(page.locator("#sources")).containsText("Picks is shown");
             org.assertj.core.api.Assertions.assertThat(railsOnTheDashboard(page)).contains("e2e/picks");
         }

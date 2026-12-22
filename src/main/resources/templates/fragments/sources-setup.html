@@ -31,23 +31,26 @@
         <h3>Content row order</h3>
         <p class="hint">Move your most-used rows to the top, or hide the ones you do not need.</p>
         <ol class="rail-preferences">
-            <li th:each="rail : ${view.rails()}">
-                <span th:text="${rail.title()} + ' · ' + ${rail.sourceName()}">Continue watching · Jellyfin</span>
+            <!--/* Every row has the same three buttons. The name of each starts with its words, which voice control goes
+                   by, and says which row it changes. */-->
+            <li th:each="rail : ${view.rails()}" th:with="row=|${rail.title()} · ${rail.sourceName()}|">
+                <span th:text="${row}">Continue watching · Jellyfin</span>
 
                 <form method="post" th:action="@{/setup/sources/preferences/rails/move}">
                     <input type="hidden" name="rail" th:value="${rail.key()}">
                     <input type="hidden" name="direction" value="up">
-                    <button type="submit" th:disabled="${rail.first()}">Move up</button>
+                    <button type="submit" th:disabled="${rail.first()}" th:aria-label="|Move up: ${row}|">Move up</button>
                 </form>
                 <form method="post" th:action="@{/setup/sources/preferences/rails/move}">
                     <input type="hidden" name="rail" th:value="${rail.key()}">
                     <input type="hidden" name="direction" value="down">
-                    <button type="submit" th:disabled="${rail.last()}">Move down</button>
+                    <button type="submit" th:disabled="${rail.last()}" th:aria-label="|Move down: ${row}|">Move down</button>
                 </form>
                 <form method="post" th:action="@{/setup/sources/preferences/rails/visibility}">
                     <input type="hidden" name="rail" th:value="${rail.key()}">
                     <input type="hidden" name="visible" th:value="${!rail.visible()}">
-                    <button type="submit" th:text="${rail.visible()} ? 'Hide' : 'Show'">Hide</button>
+                    <button type="submit" th:with="action=${rail.visible() ? 'Hide' : 'Show'}" th:text="${action}"
+                            th:aria-label="|${action}: ${row}|">Hide</button>
                 </form>
             </li>
         </ol>

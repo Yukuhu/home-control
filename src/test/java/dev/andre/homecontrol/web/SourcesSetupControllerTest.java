@@ -95,6 +95,18 @@ class SourcesSetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(containsString("value=\"netflix\"")));
     }
 
+    /** Every row of the list has the same three buttons, and a screen reader may list buttons without their rows. */
+    @Test
+    void theButtonsOfARowNameTheRowTheyChange() throws Exception {
+        String page = mockMvc.perform(get("/setup")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(section(page, "sources")).contains(
+                "aria-label=\"Move up: Next up · Jellyfin\">Move up<",
+                "aria-label=\"Move down: Next up · Jellyfin\">Move down<",
+                "aria-label=\"Hide: Next up · Jellyfin\">Hide<");
+    }
+
     @Test
     void preferencesThatCannotBeReadAreShownInTheirSectionAndTheRestOfSetupOpens() throws Exception {
         given(sourcePreferences.current()).willThrow(
