@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.storage;
 
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -272,6 +273,34 @@ class VersionedJsonFileTest {
 
         assertThat(file).hasContent(broken);
         assertThat(rejected()).isEmpty();
+    }
+
+    @Test
+    void aFileThatMayNotBeWrittenSaysWhy() {
+        Path file = RefusedWrites.directory().resolve("notes.json");
+        VersionedJsonFile<Note> notes = new VersionedJsonFile<>(file, "the notes", 1, () -> new Note(""),
+                root -> new Note(""), note -> MAPPER.createObjectNode());
+        Note milk = new Note("milk");
+
+        assertThatThrownBy(() -> notes.write(milk)).isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not write the notes to " + file));
+    }
+
+    @Test
+    void aCopyThatMayNotBeWrittenSaysWhy() throws Exception {
+        Files.writeString(path(), "{\"version\":1,\"note\":\"bread\"}");
+        Files.writeString(dir.resolve("words.json"), "{\"version\":2,\"words\":[\"BREAD\"]}");
+        VersionedJsonFile<List<String>> words = words();
+        words.read();
+
+        assertThat(RefusedWrites.whileReadOnly(dir, notes()::read)).isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not keep " + path() + " as " + dir.resolve("notes.v1.json")
+                        + " before migrating it"));
+        assertThat(RefusedWrites.whileReadOnly(dir, () -> words.write(List.of())))
+                .isInstanceOf(StorageException.class)
+                .hasMessageStartingWith("Could not keep " + dir.resolve("words.json") + " as ")
+                .hasMessageContaining(" before the first change to it: ")
+                .hasMessageContaining("chown -R ");
     }
 
     @Test

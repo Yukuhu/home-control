@@ -348,7 +348,7 @@ public class SecretStore implements DeviceSecrets {
         try {
             AtomicFiles.write(file, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(root), true);
         } catch (IOException e) {
-            throw new StorageException("Could not write " + file + "; check that /data is bind-mounted and writable", e);
+            throw StorageException.cannotWrite("Could not write " + file, e);
         }
         header = h;
         credential = nextLogin;

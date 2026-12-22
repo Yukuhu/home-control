@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.storage;
 
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -395,6 +396,17 @@ class SecretStoreTest {
                 .satisfies(e -> assertThat(e.getMessage()).doesNotContain("token-abc"));
         assertThat(store.hasSecrets()).isFalse();
         assertThat(store.login()).isEmpty();
+    }
+
+    @Test
+    void aSecretsFileThatMayNotBeWrittenSaysWhy() {
+        Path file = RefusedWrites.directory().resolve("secrets.json");
+        SecretStore store = new SecretStore(file,
+                new SecretKeySource(null, dir.resolve("secret.key"), new SecureRandom()), new SecureRandom());
+
+        assertThatThrownBy(() -> store.putDeviceSecret("device.webos.0123456789abcdef.client-key", "k"))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not write " + file));
     }
 
     @Test

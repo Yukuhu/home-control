@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.storage;
 
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,6 +42,15 @@ class DataDirectoryTest {
                 .hasMessageContaining(blocked.toString())
                 .hasMessageContaining("bind-mounted")
                 .hasCauseInstanceOf(Exception.class);
+    }
+
+    @Test
+    void aDirectoryThatMayNotBeWrittenSaysWhy() {
+        Path refused = RefusedWrites.directory();
+
+        assertThatThrownBy(new DataDirectory(refused)::verifyWritable)
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Data directory is not writable: " + refused));
     }
 
     @Test

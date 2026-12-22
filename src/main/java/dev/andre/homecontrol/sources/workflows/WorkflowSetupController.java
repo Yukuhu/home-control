@@ -6,8 +6,11 @@ import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.storage.StorageException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -28,6 +31,8 @@ import java.util.regex.Pattern;
 @Controller
 @ConditionalOnModule(Module.WORKFLOWS)
 public final class WorkflowSetupController {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkflowSetupController.class);
 
     private static final String INVALID = "invalid";
     private static final String CHANGED = "changed";
@@ -194,10 +199,19 @@ public final class WorkflowSetupController {
             binding.rejectValue("loginPassword", "password", "Passwords must match and contain 10–1024 characters.");
         } catch (WorkflowException failure) {
             rejectSaveFailure(failure, form, binding, response);
+        } catch (StorageException failure) {
+            binding.reject("storage", unsaved(failure, "Could not save the workflow", response));
         } catch (RuntimeException _) {
             binding.reject("save", "Could not save the workflow. Check the settings and try again.");
         }
         return editor(id, form, binding, model);
+    }
+
+    /** Nothing in the form is wrong: says what to do about the disk, and leaves the file's name to the log. */
+    private static String unsaved(StorageException failure, String what, HttpServletResponse response) {
+        log.warn(what, failure);
+        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        return failure.withAdvice(what) + ".";
     }
 
     private static void rejectSaveFailure(WorkflowException failure, WorkflowForm form, BindingResult binding,
@@ -281,18 +295,21 @@ public final class WorkflowSetupController {
 
     private String mutate(String id, LoginContext context, HttpServletResponse response, Model model, Runnable operation) {
         privateResponse(response);
+        String error = "Could not change this workflow. Reopen Setup and try again.";
         try {
             context.requireLogin(); operation.run(); return "redirect:/setup#workflows";
         } catch (LoginRequiredException _) {
             response.setStatus(401);
         } catch (IllegalArgumentException _) {
             response.setStatus(400);
+        } catch (StorageException failure) {
+            error = unsaved(failure, "Could not change this workflow", response);
         } catch (RuntimeException _) {
             response.setStatus(409);
         }
         WorkflowForm form = id == null ? new WorkflowForm() : store.find(id).map(WorkflowForm::from).orElseGet(WorkflowForm::new);
         var binding = new DirectFieldBindingResult(form, WORKFLOW_FORM);
-        binding.reject("action", "Could not change this workflow. Reopen Setup and try again.");
+        binding.reject("action", error);
         return editor(id, form, binding, model);
     }
 

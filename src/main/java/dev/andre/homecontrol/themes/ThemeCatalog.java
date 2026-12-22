@@ -208,7 +208,7 @@ public final class ThemeCatalog {
         } catch (IOException | StorageException e) {
             warn("Could not save theme " + id, e);
             if (published) reclaim(id, candidate.sourceRevision());
-            throw new ThemeException(507, "Could not save the theme. The previous catalog is unchanged; check available storage and permissions.", e);
+            throw unsaved("Could not save the theme. The previous catalog is unchanged", e);
         }
     }
 
@@ -240,7 +240,7 @@ public final class ThemeCatalog {
             registry.write(Map.copyOf(next));
         } catch (StorageException e) {
             warn("Could not remove theme " + id + " from the catalog", e);
-            throw new ThemeException(507, "Could not remove the theme; the catalog is unchanged.", e);
+            throw unsaved("Could not remove the theme. The catalog is unchanged", e);
         }
         entries = Map.copyOf(next);
         installed.remove(id);
@@ -471,6 +471,10 @@ public final class ThemeCatalog {
 
     private void writable() {
         if (damagedRegistry) throw new ThemeException(409, "The theme catalog is damaged or incompatible. Restore or repair it before changing themes.");
+    }
+    /** With what to do about it, as for every other write under /data. */
+    private static ThemeException unsaved(String what, Exception cause) {
+        return new ThemeException(507, StorageException.cannotWrite(what, cause, "check available storage and permissions").getMessage() + ".", cause);
     }
     private static void protect(String id) {
         if (ThemeArchive.reserved(id)) throw new ThemeException(409, "Built-in themes cannot be removed or replaced.");

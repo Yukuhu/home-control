@@ -133,8 +133,7 @@ public final class VersionedJsonFile<T> {
         try {
             AtomicFiles.write(file, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(document), true);
         } catch (IOException | JacksonException e) {
-            throw new StorageException("Could not write " + description + " to " + file
-                    + "; check that /data is bind-mounted and writable", e);
+            throw StorageException.cannotWrite("Could not write " + description + " to " + file, e);
         }
         snapshot = value;
         nothingToKeep();
@@ -205,8 +204,7 @@ public final class VersionedJsonFile<T> {
         try {
             copy(original, root, backup);
         } catch (IOException e) {
-            throw new StorageException("Could not keep " + file + " as " + backup
-                    + " before migrating it; check that /data is bind-mounted and writable", e);
+            throw StorageException.cannotWrite("Could not keep " + file + " as " + backup + " before migrating it", e);
         }
     }
 
@@ -231,8 +229,8 @@ public final class VersionedJsonFile<T> {
         } catch (JacksonException e) {
             throw unreadable(e); // edited since it was read, and the edit is as much worth keeping
         } catch (IOException e) {
-            throw new StorageException("Could not keep " + file + " as " + copy
-                    + " before the first change to it; check that /data is bind-mounted and writable", e);
+            throw StorageException.cannotWrite("Could not keep " + file + " as " + copy
+                    + " before the first change to it", e);
         }
         log.warn("{} held something this version cannot use; it is kept as {} before the change that leaves it out",
                 file, copy);

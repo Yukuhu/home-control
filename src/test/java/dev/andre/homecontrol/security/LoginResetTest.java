@@ -3,6 +3,8 @@ package dev.andre.homecontrol.security;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.LoginCredential;
 import dev.andre.homecontrol.storage.SecretStore;
+import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** A forgotten login password: {@code home-control.security.reset-login} removes it without the device pairings. */
 class LoginResetTest {
@@ -63,5 +66,16 @@ class LoginResetTest {
         start(false).putFirstSecrets(Map.of("jellyfin.token", "t"), new LoginCredential("h", "v1"));
 
         assertThat(start(false).login()).isPresent();
+    }
+
+    @Test
+    void aResetThatCannotBeRecordedSaysWhy() {
+        SecretStore store = start(false);
+        DataDirectory refused = new DataDirectory(RefusedWrites.directory());
+
+        assertThatThrownBy(() -> LoginReset.apply(true, store, refused))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not record the login reset in "
+                        + refused.resolve(DataDirectory.LOGIN_RESET)));
     }
 }

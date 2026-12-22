@@ -66,4 +66,15 @@ class PinUpgradeControllerTest extends WebSliceTest {
 
         org.assertj.core.api.Assertions.assertThat(body).doesNotContain("/data");
     }
+
+    @Test
+    void aFullDiskIsNamedWithoutTheFile() throws Exception {
+        willThrow(StorageException.cannotWrite("Could not write pinned shortcuts to /data/pinned.json",
+                new java.io.IOException("No space left on device"))).given(pins).addUpgrade(any(), any());
+
+        mockMvc.perform(post("/setup/sources/pinned/upgrade").param("url", "x").param("upgradeOf", "tmdb/tv-1"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message")
+                        .value("Could not save the pinned link: /data is full; free space on the host"));
+    }
 }

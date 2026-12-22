@@ -57,10 +57,7 @@ public final class DataDirectory {
             Path probe = Files.createTempFile(path, ".write-check-", ".tmp");
             Files.delete(probe);
         } catch (IOException e) {
-            throw new StorageException(
-                    "Data directory is not writable: " + path
-                            + "; check that /data is bind-mounted and writable",
-                    e);
+            throw StorageException.cannotWrite("Data directory is not writable: " + path, e);
         }
     }
 

@@ -4,7 +4,10 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -15,12 +18,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@ExtendWith(OutputCaptureExtension.class)
 class QuotaLedgerTest {
 
     @TempDir
@@ -159,6 +164,34 @@ class QuotaLedgerTest {
                 .isInstanceOf(YouTubeException.class)
                 .extracting(e -> ((YouTubeException) e).kind())
                 .isEqualTo(ContentSourceException.Kind.QUOTA_EXHAUSTED);
+    }
+
+    /** A full disk must not stop YouTube: the call itself needs none, and Google keeps the real count. */
+    @Test
+    void aCountThatCannotBeStoredIsKeptInMemoryAndLoggedOnceADay(CapturedOutput output) throws IOException {
+        Path blocked = Files.writeString(tempDir.resolve("not-a-directory"), "");
+        QuotaLedger ledger = new QuotaLedger(blocked.resolve("youtube-quota.json"), clock, 102, 20);
+
+        ledger.charge(QuotaLedger.Call.SEARCH_LIST);
+        ledger.charge(QuotaLedger.Call.VIDEOS_LIST);
+        ledger.markExhausted();
+
+        assertThat(ledger.usage().units()).isEqualTo(102);
+        assertThat(ledger.usage().searches()).isEqualTo(1);
+        assertThatThrownBy(() -> ledger.charge(QuotaLedger.Call.VIDEOS_LIST)).isInstanceOf(YouTubeException.class);
+        assertThat(warnings(output)).singleElement().asString()
+                .contains("Could not store today's YouTube quota use", "kept in memory");
+
+        clock.advance(Duration.ofDays(1));
+        ledger.charge(QuotaLedger.Call.VIDEOS_LIST);
+        ledger.charge(QuotaLedger.Call.VIDEOS_LIST);
+
+        assertThat(ledger.usage().units()).isEqualTo(2);
+        assertThat(warnings(output)).hasSize(2);
+    }
+
+    private static List<String> warnings(CapturedOutput output) {
+        return output.getAll().lines().filter(line -> line.contains(" WARN ")).toList();
     }
 
     @Test

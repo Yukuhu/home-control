@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.storage;
 
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -97,5 +98,15 @@ class SecretKeySourceTest {
                 .isInstanceOf(StorageException.class)
                 .hasMessageContaining("Could not create")
                 .hasMessageContaining("check that /data is bind-mounted and writable");
+    }
+
+    @Test
+    void aKeyFileThatMayNotBeCreatedSaysWhy() {
+        Path file = RefusedWrites.directory().resolve("secret.key");
+        var refused = new SecretKeySource(null, file, new SecureRandom());
+
+        assertThatThrownBy(() -> refused.forWriting(null))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not create " + file));
     }
 }

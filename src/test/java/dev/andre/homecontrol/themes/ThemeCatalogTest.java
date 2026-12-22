@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.themes;
 
 import dev.andre.homecontrol.storage.DataDirectory;
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -515,11 +516,20 @@ class ThemeCatalogTest {
         Files.createDirectory(registry);
         byte[] candidate = zip(files("custom", ":root { color: #234; }"));
         String revision = original.revision();
-        assertThatThrownBy(() -> catalog.install(candidate, revision)).isInstanceOf(ThemeException.class);
-        assertThatThrownBy(() -> catalog.remove("custom")).isInstanceOf(ThemeException.class);
+        assertThatThrownBy(() -> catalog.install(candidate, revision)).isInstanceOf(ThemeException.class)
+                .hasMessage("Could not save the theme. The previous catalog is unchanged; check available storage and permissions.");
+        assertThatThrownBy(() -> catalog.remove("custom")).isInstanceOf(ThemeException.class)
+                .hasMessage("Could not remove the theme. The catalog is unchanged; check available storage and permissions.");
         assertThat(warnings(output)).hasSize(2)
                 .anySatisfy(line -> assertThat(line).contains("Could not save theme custom", "catalog.json"))
                 .anySatisfy(line -> assertThat(line).contains("Could not remove theme custom from the catalog"));
+    }
+
+    @Test void aThemeThatMayNotBeSavedSaysWhy() {
+        ThemeCatalog refused = new ThemeCatalog(new DataDirectory(RefusedWrites.directory()));
+        byte[] candidate = zip(files("custom", null));
+        assertThatThrownBy(() -> refused.install(candidate, null)).isInstanceOf(ThemeException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not save the theme. The previous catalog is unchanged"));
     }
 
     @Test void aRejectedUploadIsNotLogged(CapturedOutput output) {

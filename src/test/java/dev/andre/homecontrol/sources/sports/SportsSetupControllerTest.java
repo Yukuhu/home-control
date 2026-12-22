@@ -231,12 +231,31 @@ class SportsSetupControllerTest extends WebSliceTest {
         mockMvc.perform(post("/setup/sources/sports/calendars/c-3f9a1c2b7d4e/remove"))
                 .andExpect(flash().attribute("sportsError", "Could not save sports settings"));
 
-        willThrow(new StorageException("disk full", null)).given(sportsSettings).update(any());
+        willThrow(new StorageException("Could not read /data/sports.json; fix or delete it")).given(sportsSettings).update(any());
         mockMvc.perform(post("/setup/sources/sports/time-zone").param("timeZone", "Europe/London"))
                 .andExpect(flash().attribute("sportsError", "Could not save sports settings"));
         mockMvc.perform(post("/setup/sources/sports/providers").param("provider:thesportsdb:4331", "dazn"))
                 .andExpect(redirectedUrl("/setup#sports-providers"))
                 .andExpect(flash().attribute("sportsError", "Could not save sports settings"));
+    }
+
+    /** What to do about it, without the file: the page never names one. */
+    @Test
+    void savesAFullDiskRefusesSayThatItIsFull() throws Exception {
+        var full = StorageException.cannotWrite("Could not write sports settings to /data/sports.json",
+                new java.io.IOException("No space left on device"));
+        willThrow(full).given(sportsCalendars).add(any(), any());
+        willThrow(full).given(sportsCalendars).remove("c-3f9a1c2b7d4e");
+        willThrow(full).given(sportsSettings).update(any());
+
+        for (var request : List.of(
+                post("/setup/sources/sports/calendars").param("url", "https://calendar.example.org/bl.ics"),
+                post("/setup/sources/sports/calendars/c-3f9a1c2b7d4e/remove"),
+                post("/setup/sources/sports/time-zone").param("timeZone", "Europe/London"),
+                post("/setup/sources/sports/providers").param("provider:thesportsdb:4331", "dazn"))) {
+            mockMvc.perform(request).andExpect(flash().attribute("sportsError",
+                    "Could not save sports settings: /data is full; free space on the host"));
+        }
     }
 
     @Test

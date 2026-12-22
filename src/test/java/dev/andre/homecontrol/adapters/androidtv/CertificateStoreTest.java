@@ -2,6 +2,7 @@ package dev.andre.homecontrol.adapters.androidtv;
 
 import dev.andre.homecontrol.adapters.androidtv.protocol.ClientCertificate;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.RefusedWrites;
 import dev.andre.homecontrol.testsupport.TestCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,6 +104,35 @@ class CertificateStoreTest {
                 .isInstanceOf(StorageException.class)
                 .hasMessageStartingWith("Could not write keystore")
                 .hasMessageContaining("check file permissions");
+    }
+
+    @Test
+    void aKeystoreThatMayNotBeWrittenSaysWhy() {
+        Path file = RefusedWrites.directory().resolve("keystore.p12");
+        CertificateStore store = new CertificateStore(file, "secret".toCharArray());
+        ClientCertificate credential = TestCredentials.clientCertificate();
+
+        assertThatThrownBy(() -> store.save("living", credential))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not write keystore " + file));
+    }
+
+    @Test
+    void aKeystoreThatMayNotBeChangedSaysWhy() throws Exception {
+        Path file = dir.resolve("keystore.p12");
+        char[] password = "secret".toCharArray();
+        CertificateStore store = new CertificateStore(file, password);
+        store.save("living", TestCredentials.clientCertificate());
+
+        assertThat(RefusedWrites.whileReadOnly(dir, () -> store.delete("living")))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not delete credential living from keystore " + file));
+        assertThat(RefusedWrites.whileReadOnly(dir, () -> store.retainOnly(Set.of())))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not remove unused credentials from keystore " + file));
+        assertThat(RefusedWrites.whileReadOnly(dir, () -> CertificateStore.reprotect(file, password, "new".toCharArray())))
+                .isInstanceOf(StorageException.class)
+                .satisfies(RefusedWrites.saysWhy("Could not re-protect keystore " + file));
     }
 
     @Test

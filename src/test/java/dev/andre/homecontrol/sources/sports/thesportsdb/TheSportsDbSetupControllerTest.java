@@ -149,8 +149,9 @@ class TheSportsDbSetupControllerTest extends WebSliceTest {
     }
 
     @Test
-    void storageFailuresShowOneMessageWithoutFileDetails() throws Exception {
-        StorageException disk = new StorageException("Could not write /data/sports.json", new java.io.IOException("disk full"));
+    void storageFailuresShowOneMessageWithWhatToDoAndWithoutFileDetails() throws Exception {
+        StorageException disk = StorageException.cannotWrite("Could not write /data/sports.json",
+                new java.io.IOException("No space left on device"));
         doThrow(disk).when(sportsCompetitions).add("4331");
         doThrow(disk).when(sportsCompetitions).remove("4331");
         doThrow(disk).when(sportsCompetitions).search("Germany", "Soccer");
@@ -166,7 +167,8 @@ class TheSportsDbSetupControllerTest extends WebSliceTest {
             mockMvc.perform(request)
                     .andExpect(status().is3xxRedirection())
                     .andExpect(redirectedUrl("/setup#sports"))
-                    .andExpect(flash().attribute("sportsError", "Could not save sports settings"));
+                    .andExpect(flash().attribute("sportsError",
+                            "Could not save sports settings: /data is full; free space on the host"));
         }
     }
 

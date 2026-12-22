@@ -424,7 +424,9 @@ Turn the whole module off with `HOME_CONTROL_YOUTUBE_ENABLED=false`.
 Google gives each Cloud project 10 000 YouTube Data API units a day, reset at midnight Pacific
 time. With the defaults, refreshing subscriptions costs about 30 units an hour and each search
 costs 100 units, capped at 20 searches a day — comfortably inside the daily budget for one
-household. Usage so far today, and how it resets, is shown on the setup page. Tunable through
+household. Usage so far today, and how it resets, is shown on the setup page. While `/data` is full
+or cannot be written, YouTube keeps working and the count goes on in memory, so a restart then
+forgets it; the log says so once a day. Tunable through
 `home-control.youtube.daily-quota-units`, `searches-per-day`, `channels-per-refresh` and
 `refresh-interval`.
 
