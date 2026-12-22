@@ -1,4 +1,6 @@
 // The search box's results: a section per source, each loading on its own (fragments/search.html).
+import { handFocus, holdFocus, keyboardIn } from "./focus.js";
+
 const LOADING = '.search-hits[aria-busy="true"]';
 
 // A source searched on demand ("Search YouTube"), whose search may run for half a minute.
@@ -43,14 +45,28 @@ function summary(results) {
     return hint?.textContent ?? "";
 }
 
+// The results of a search on demand replace the button that started it. Whoever is still on it with the keyboard goes on
+// from the first result, or from the message that says why there is none.
+function focusFound(found) {
+    const first = found.querySelector(".tile[data-item]");
+    if (first) handFocus(first);
+    else holdFocus(found.querySelector(".rail-empty") ?? found);
+}
+
 export function initSearch() {
     const results = document.getElementById("search-results");
     if (!results) return;
     const status = document.getElementById("search-status");
     new MutationObserver(() => { status.textContent = summary(results); })
         .observe(results, { childList: true, subtree: true });
+    let handOver = false; // whether the next swap takes away what someone at the keyboard is on
     results.addEventListener("htmx:beforeSwap", ({ target, detail }) => {
+        handOver = detail.shouldSwap && target !== document.activeElement && keyboardIn(target);
         if (target === results && detail.shouldSwap) abandonLoading(results);
+    });
+    results.addEventListener("htmx:afterSwap", ({ target }) => {
+        if (handOver) focusFound(target);
+        handOver = false;
     });
     for (const failure of ["htmx:responseError", "htmx:sendError"]) {
         results.addEventListener(failure, ({ target }) => {

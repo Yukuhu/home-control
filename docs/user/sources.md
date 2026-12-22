@@ -537,7 +537,8 @@ which appears as soon as that source answers: a Jellyfin server that is asleep h
 own row, never the others. A source that cannot be reached, or has not answered within 8 seconds
 (`home-control.content.search.timeout`), says so in its row. "Nothing found" shows once every
 source has answered without a result. YouTube is searched only when you press **Search YouTube**
-(see [YouTube](#youtube)).
+(see [YouTube](#youtube)). If you pressed it with the keyboard and are still on it when the answer
+comes, the first result gets the focus, or the message that nothing was found.
 
 In Jellyfin a search finds films, videos, TV series, episodes and music tracks by their own names.
 The series come first, each marked "TV series" with its year, and pressing Play plays the next
