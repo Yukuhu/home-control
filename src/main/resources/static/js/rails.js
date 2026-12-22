@@ -44,6 +44,35 @@ function restore(el, kept) {
     tile?.focus({ preventScroll: true });
 }
 
+// The rails that have failed, from when the page opened. One that loads anew, as after a change to its account, stays
+// among them until it says how it is.
+let failed = new Set();
+
+// Looked at after each swap, of one rail or of the whole list; answers the rails that have failed since the last look.
+function newlyFailed() {
+    const before = failed;
+    failed = new Set();
+    const news = [];
+    for (const rail of document.querySelectorAll("#rails > .rail")) {
+        const { rail: key, status } = rail.dataset;
+        if (status === "FAILED" || (status === "LOADING" && before.has(key))) failed.add(key);
+        if (status === "FAILED" && !before.has(key)) news.push(rail);
+    }
+    return news;
+}
+
+// A rail that fails while the page is open interrupts a screen reader once. One that had failed before has said so, and
+// a Retry gets a toast. An alert is read out when it comes into the page, so the words come into it again as one.
+function announceFailures() {
+    for (const rail of newlyFailed()) {
+        const error = rail.querySelector(".rail-error");
+        if (error) {
+            error.setAttribute("role", "alert");
+            rail.append(error);
+        }
+    }
+}
+
 function update(sourceId, railId) {
     const key = `${sourceId}/${railId}`;
     if (inFlight.has(key)) return;
@@ -80,7 +109,9 @@ function refetch(el, key, sourceId, railId) {
     window.htmx.ajax("GET", path, { source: el, target: el, swap: SWAP })
         .then(() => {
             const swapped = railElement(sourceId, railId);
-            if (kept && !el.isConnected && swapped) restore(swapped, kept);
+            if (!kept || el.isConnected || !swapped) return;
+            restore(swapped, kept);
+            announceFailures();
         })
         .catch(() => {})
         .finally(() => {
@@ -100,6 +131,7 @@ function answerRetry({ sourceId, railId, status, error }) {
 }
 
 export function watchRails() {
+    newlyFailed(); // those that had failed when the page opened interrupt nobody
     document.body.addEventListener("htmx:beforeRequest", (event) => {
         const key = retriedRail(event);
         if (key) retried.add(key);
@@ -121,7 +153,10 @@ export function watchRails() {
         if (shown.join("|") === rails.join("|")) return;
         // A rail's event that arrived meanwhile may be newer than the list, or its rail was not in the page yet.
         window.htmx.ajax("GET", "/rails", { source: "#rails", target: "#rails", swap: SWAP })
-            .then(() => newest.forEach((event) => update(event.sourceId, event.railId)))
+            .then(() => {
+                announceFailures();
+                newest.forEach((event) => update(event.sourceId, event.railId));
+            })
             .catch(() => {});
     });
 }

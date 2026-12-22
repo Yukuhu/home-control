@@ -54,6 +54,8 @@ public class FakeContentSource implements ContentSource {
     private volatile String failure = SOURCE_DOWN;
     /** What the shelf rail offers: nothing until a test stocks it, so every other test sees no shelf. */
     private volatile List<ContentItem> shelf = List.of();
+    /** Why the shelf rail fails; null while it works. */
+    private volatile String shelfFailure;
     /** What each load of the shelf rail waits for before it answers. */
     private volatile Semaphore shelfLoads = unlimited();
 
@@ -120,6 +122,9 @@ public class FakeContentSource implements ContentSource {
         }
         if ("shelf".equals(railId)) {
             shelfLoads.acquireUninterruptibly();
+            if (shelfFailure != null) {
+                throw new ContentSourceException(ContentSourceException.Kind.UNREACHABLE, shelfFailure);
+            }
             return new Rail(SHELF, shelf, Instant.now());
         }
         AtomicBoolean flag = broken.get(railId);
@@ -187,6 +192,15 @@ public class FakeContentSource implements ContentSource {
     /** Stocks the shelf rail with the items of these {@code numbers}, in their order. */
     public void stockShelf(IntStream numbers) {
         shelf = numbers.mapToObj(FakeContentSource::shelfItem).toList();
+    }
+
+    /** From now on a load of the shelf rail fails; an empty one then says why, as no item is left to show. */
+    public void failShelf(String reason) {
+        shelfFailure = reason;
+    }
+
+    public void healShelf() {
+        shelfFailure = null;
     }
 
     private static ContentItem shelfItem(int number) {
