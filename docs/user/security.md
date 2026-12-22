@@ -55,13 +55,20 @@ once, so a setting left in place does no harm, but remove it again: only a start
 another reset later. Then set a new password in **Setup → Account**, reconnect your content sources
 and create your workflows again. Do not delete `secrets.json` for this: it also holds the TV pairings.
 
-Behind an HTTPS reverse proxy, set `HOME_CONTROL_SECURE_COOKIE=true` so the login cookie is
+Wrong passwords are limited per address: after five within 15 minutes, that address must wait,
+even with the right password.
+
+## Behind a reverse proxy
+
+Home Control speaks plain HTTP; HTTPS is a reverse proxy's job. These settings are in
+[Configuration](configuration.md).
+
+Behind an HTTPS proxy, set `HOME_CONTROL_SECURE_COOKIE=true` so the login cookie is
 marked `Secure`. If the proxy rewrites the `Host` header, also set
-`HOME_CONTROL_TRUSTED_ORIGINS` (see [Configuration](configuration.md)) to the origin your browser actually
+`HOME_CONTROL_TRUSTED_ORIGINS` to the origin your browser actually
 sees, or requests will be refused as cross-site.
 
-Wrong passwords are limited per address: after five within 15 minutes, that address must wait,
-even with the right password. Behind a reverse proxy every browser comes from the proxy's
+[Wrong passwords](#secrets) are limited per address, and behind a proxy every browser comes from the proxy's
 address, so set `HOME_CONTROL_TRUSTED_PROXIES` to the proxy's IP address (several separated by
 commas). Its `X-Forwarded-For` then names each browser, and its `X-Forwarded-Proto`,
 `X-Forwarded-Host` and `X-Forwarded-Port` the address the browser used; without it, one
@@ -73,6 +80,18 @@ sent, and do not enable `SERVER_FORWARD_HEADERS_STRATEGY` or its Spring Boot 4.2
 refuses to combine either with trusted proxies. The bundled configuration keeps the legacy
 strategy set to `none` for existing installations. Spring Boot rejects configurations that
 set both strategy names, even when both values are `none`.
+
+The dashboard's live updates are one long answer to `/events` that never ends, so the proxy must pass on each piece as
+it comes and must not close an answer that is quiet for a while. nginx (and so Nginx Proxy Manager), Caddy and Traefik
+do both as they come: the answer tells nginx not to buffer it, and the other two recognise its type. If you changed the
+proxy's settings, or use another one:
+
+- A dashboard that changes late, or only when you reload it: switch buffering off for `/events`. In nginx that is
+  `proxy_buffering off` in a `location /events`, and needed only where `proxy_ignore_headers X-Accel-Buffering` keeps
+  nginx from doing what the answer tells it.
+- A connection that breaks again and again: let an answer be quiet for longer than Home Control's heartbeat, which comes
+  every 25 seconds (`home-control.events.heartbeat-interval`). In nginx that is `proxy_read_timeout`, 60 seconds unless
+  you set it. The page reconnects by itself, but shows nothing new until it has.
 
 ## A paired Mac and Jellyfin
 
@@ -154,7 +173,8 @@ The app needs nothing else: each release starts its image this way and stores a 
 
 **Honest limit:** such code could still do everything the app can. It could read and change all of `/data`, and
 decrypt the pairing keys and tokens in it. It could also talk to everything on your LAN, control your devices, and
-announce itself there as a TV.
+announce itself there as a TV. And because the container uses the host's network, it could talk to services that answer
+only this machine, on `127.0.0.1`.
 
 If your host needs one of these settings undone, do so in a file named `compose.override.yaml` beside `compose.yaml`.
 Compose reads it on its own, and an update leaves it alone:
@@ -178,7 +198,8 @@ installed with.
 
 The two variants for [Bluetooth speakers](bluetooth-speakers.md) keep Docker's defaults. They run as root and need at
 least `DAC_OVERRIDE` to reach the audio socket of the host's user, and what else BlueZ and the audio server need has yet
-to be tried on a machine with a Bluetooth adapter.
+to be tried on a machine with a Bluetooth adapter. More than that, root on the host's D-Bus can take over the host; see
+[What this variant may do to the host](bluetooth-speakers.md#what-this-variant-may-do-to-the-host).
 
 ## What content sources may connect to
 
