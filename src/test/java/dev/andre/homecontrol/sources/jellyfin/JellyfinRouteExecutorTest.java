@@ -41,7 +41,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.*;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.awaitility.Awaitility.await;
 
 class JellyfinRouteExecutorTest {
@@ -366,9 +365,9 @@ class JellyfinRouteExecutorTest {
         DelegatedRoute route = new JellyfinRoute.App("item-1", 0);
 
         try {
-            assertTimeout(Duration.ofSeconds(1), () ->
-                    assertThatThrownBy(() -> bounded.execute(route, shield))
-                            .isInstanceOf(ActionFailedException.class).hasMessageContaining("ready"));
+            // The lookup is held until the test ends, so an executor that waited for it would never answer.
+            assertThatThrownBy(() -> bounded.execute(route, shield))
+                    .isInstanceOf(ActionFailedException.class).hasMessageContaining("ready");
 
             assertThat(cancelled.await(1, TimeUnit.SECONDS)).isTrue();
             verify(sessions, never()).playNow(anyString(), anyString(), anyLong());
@@ -717,8 +716,8 @@ class JellyfinRouteExecutorTest {
         });
 
         try {
-            assertTimeout(Duration.ofSeconds(2), () ->
-                    assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class));
+            // Held until the test ends, as in the tests below: an executor that waited for it would never answer.
+            assertThatThrownBy(() -> executor.execute(ON_MAC, mac)).isInstanceOf(ActionFailedException.class);
 
             assertThat(cancelled.await(1, TimeUnit.SECONDS)).isTrue();
             verify(commands).execute("mac", OPEN_ON_MAC);
@@ -743,9 +742,9 @@ class JellyfinRouteExecutorTest {
         doAnswer(_ -> awaitUntilGivenUp(sender, release, givenUp)).when(commands).execute("mac", OPEN_ON_MAC);
 
         try {
-            assertTimeout(Duration.ofSeconds(2), () -> assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+            assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
                     .isInstanceOf(ActionFailedException.class)
-                    .hasMessage("Jellyfin did not open on Living Room Mac"));
+                    .hasMessage("Jellyfin did not open on Living Room Mac");
 
             assertThat(givenUp.await(1, TimeUnit.SECONDS)).isTrue();
             assertThat(sender.get()).isNotEqualTo(Thread.currentThread());
@@ -767,9 +766,9 @@ class JellyfinRouteExecutorTest {
                 .when(commands).execute(eq("mac"), isA(Action.PressKey.class));
 
         try {
-            assertTimeout(Duration.ofSeconds(2), () -> assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
+            assertThatThrownBy(() -> executor.execute(ON_MAC, mac))
                     .isInstanceOf(ActionFailedException.class)
-                    .hasMessage("Living Room Mac did not wake up in time"));
+                    .hasMessage("Living Room Mac did not wake up in time");
 
             assertThat(givenUp.await(1, TimeUnit.SECONDS)).isTrue();
             verify(commands, never()).execute("mac", OPEN_ON_MAC);
@@ -896,9 +895,8 @@ class JellyfinRouteExecutorTest {
                 Duration.ofMillis(100), Duration.ofMillis(10));
 
         try {
-            assertTimeout(Duration.ofSeconds(1), () ->
-                    assertThatThrownBy(() -> bounded.execute(ON_MAC, mac))
-                            .isInstanceOf(ActionFailedException.class).hasMessage("Jellyfin did not answer in time"));
+            assertThatThrownBy(() -> bounded.execute(ON_MAC, mac))
+                    .isInstanceOf(ActionFailedException.class).hasMessage("Jellyfin did not answer in time");
 
             verifyNoInteractions(commands);
             verifyNoPlayNow();
@@ -930,27 +928,28 @@ class JellyfinRouteExecutorTest {
 
     @Test
     void playNowForAMacGetsWhatIsLeftOfItsTimeAndTwoSecondsMore() {
-        macSessionFoundAfterATenthOfASecond();
-        ArgumentCaptor<Duration> within = ArgumentCaptor.forClass(Duration.class);
-
-        executor.execute(ON_MAC, mac);
-
-        verify(sessions).playNow(eq("open"), eq("item-1"), eq(600L), within.capture());
-        assertThat(within.getValue()).isGreaterThan(Duration.ofSeconds(2)).isLessThanOrEqualTo(Duration.ofMillis(2400));
+        playNowGetsWhatIsLeftOf(Duration.ofSeconds(10), Duration.ofSeconds(10));
     }
 
     @Test
     void aMacsTimeIsTwelveSecondsWhenTheStartupTimeoutIsLonger() {
+        playNowGetsWhatIsLeftOf(Duration.ofSeconds(12), Duration.ofSeconds(30));
+    }
+
+    /** What is left depends on how fast this machine is: at least what the whole play left, at most the lookup's rest. */
+    private void playNowGetsWhatIsLeftOf(Duration time, Duration startupTimeout) {
         macSessionFoundAfterATenthOfASecond();
-        var patient = new JellyfinRouteExecutor(sessions, devices, commands, Duration.ofSeconds(30),
+        var patient = new JellyfinRouteExecutor(sessions, devices, commands, startupTimeout,
                 Duration.ofSeconds(1), Duration.ofMillis(10));
         ArgumentCaptor<Duration> within = ArgumentCaptor.forClass(Duration.class);
 
+        long started = System.nanoTime();
         patient.execute(ON_MAC, mac);
+        Duration took = Duration.ofNanos(System.nanoTime() - started);
 
         verify(sessions).playNow(eq("open"), eq("item-1"), eq(600L), within.capture());
-        assertThat(within.getValue()).isGreaterThan(Duration.ofSeconds(13))
-                .isLessThanOrEqualTo(Duration.ofMillis(13_900));
+        Duration whole = time.plusSeconds(2);
+        assertThat(within.getValue()).isBetween(whole.minus(took), whole.minusMillis(100));
     }
 
     /** The Mac's session is open, and Jellyfin takes 100 ms to say so: less than the whole time is left after it. */

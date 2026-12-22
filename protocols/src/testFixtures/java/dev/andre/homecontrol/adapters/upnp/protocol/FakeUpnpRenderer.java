@@ -44,8 +44,7 @@ public class FakeUpnpRenderer implements AutoCloseable {
                 "/upnp/control/RenderingControl1", "/upnp/control/ConnectionManager1", "upnp/renderer-description.xml");
     }
 
-    /** {@code receivedNanos} is the {@link System#nanoTime()} at which the request arrived. */
-    public record Call(String path, String soapAction, String action, Map<String, String> arguments, long receivedNanos) {
+    public record Call(String path, String soapAction, String action, Map<String, String> arguments) {
         public String argument(String name) {
             return arguments.getOrDefault(name, "");
         }
@@ -289,7 +288,7 @@ public class FakeUpnpRenderer implements AutoCloseable {
         Map<String, String> arguments = new LinkedHashMap<>();
         UpnpXml.childElements(request).forEach(argument -> arguments.put(UpnpXml.localName(argument), argument.getTextContent()));
         calls.add(new Call(path, exchange.getRequestHeaders().getFirst("SOAPACTION"), action,
-                Collections.unmodifiableMap(arguments), System.nanoTime()));
+                Collections.unmodifiableMap(arguments)));
         Duration delay = answerDelay;
         if (!delay.isZero() && !answersAfter(delay)) {
             return;

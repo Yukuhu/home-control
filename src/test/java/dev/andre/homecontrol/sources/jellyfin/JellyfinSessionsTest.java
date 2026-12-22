@@ -20,7 +20,6 @@ import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -327,17 +326,19 @@ class JellyfinSessionsTest {
         String session = "1d2c3b4a59687f6e5d4c3b2a19081726";
         String playing = "/Sessions/" + session + "/Playing";
         CountDownLatch release = new CountDownLatch(1);
-        // Long enough for the request to reach the fake on a stalled runner before the client gives up, and well
-        // under the client's request timeout of 5 s, so that the call ends by its own time.
+        // Long enough for the request to reach the fake on a stalled runner before the client gives up. The client's
+        // own request timeout never comes, so only the time given can end the call.
         Duration within = Duration.ofSeconds(1);
-        try (FakeHttpServer silent = FakeHttpServer.start()) {
+        try (FakeHttpServer silent = FakeHttpServer.start();
+             JellyfinClient patient = new JellyfinClient(new JellyfinProperties(true, Duration.ofSeconds(2),
+                     Duration.ofMinutes(5), 20, Duration.ofSeconds(30)))) {
+            var patientSessions = new JellyfinSessions(patient, setup, JellyfinSessions::resolve);
             silent.hold("POST", playing, release, Response.empty(204));
             given(setup.connection()).willReturn(Optional.of(
                     new JellyfinConnection(silent.url(), "tok", "hc-test-device", FakeJellyfinServer.USER_ID)));
             try {
-                assertTimeout(Duration.ofSeconds(4), () ->
-                        assertThatThrownBy(() -> sessions.playNow(session, ITEM_ID, 0, within))
-                                .isInstanceOf(JellyfinException.class));
+                assertThatThrownBy(() -> patientSessions.playNow(session, ITEM_ID, 0, within))
+                        .isInstanceOf(JellyfinException.class);
 
                 assertThat(silent.count("POST", playing)).isEqualTo(1);
             } finally {

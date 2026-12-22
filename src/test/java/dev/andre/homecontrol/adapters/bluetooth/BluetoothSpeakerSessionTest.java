@@ -462,13 +462,14 @@ class BluetoothSpeakerSessionTest {
     void aSlowBluezDoesNotPileUpPolls() {
         bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(true).uuids(BluetoothDeviceInfo.A2DP_SINK);
         bluez.delay("device", Duration.ofMillis(240));
+        long started = System.nanoTime();
         start(properties);
 
         // A 240 ms read against a 100 ms poll interval: a session that waits for each poll to finish before
-        // scheduling the next reads BlueZ 3 times in the first second; one that piles polls up instead (racing the
-        // next poll against the current read) reads 5+ times, so 4 tells the two apart with margin either way.
-        await().pollDelay(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2))
-                .untilAsserted(() -> assertThat(bluez.reads()).isLessThanOrEqualTo(4));
+        // scheduling the next takes 1260 ms for four reads and the three waits between them; one that piles polls up
+        // instead (the next is due before the current read ends) takes 960 ms.
+        await().atMost(WAIT).until(() -> bluez.reads() >= 4);
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(1200));
     }
 
     @Test

@@ -32,6 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -492,13 +493,14 @@ class UpnpSessionTest {
     void closeStopsPolling() {
         startConnected();
 
-        long closedAt = System.nanoTime();
         session.close();
 
-        // A call already on the wire may still land shortly after; nothing may be sent later.
-        long lastAllowed = closedAt + Duration.ofMillis(300).toNanos();
-        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).untilAsserted(() ->
-                assertThat(fake.calls()).allSatisfy(call -> assertThat(call.receivedNanos()).isLessThan(lastAllowed)));
+        // A call on the wire may still arrive. Then the calls stand still, for as long as ten polls would have taken.
+        AtomicInteger seen = new AtomicInteger(-1);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(10)).until(() -> {
+            int now = fake.calls().size();
+            return seen.getAndSet(now) == now;
+        });
     }
 
     @Test

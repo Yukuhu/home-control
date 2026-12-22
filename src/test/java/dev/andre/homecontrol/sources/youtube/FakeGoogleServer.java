@@ -67,10 +67,19 @@ public final class FakeGoogleServer implements AutoCloseable {
 
     /** {@code allowLoopback} false is the production default, which refuses this fake. */
     public YouTubeProperties properties(boolean allowLoopback) {
+        return properties(allowLoopback, Duration.ofSeconds(5));
+    }
+
+    /** For a test that holds an answer back for as long as it likes. */
+    public YouTubeProperties propertiesOfAPatientClient() {
+        return properties(true, Duration.ofMinutes(5));
+    }
+
+    private YouTubeProperties properties(boolean allowLoopback, Duration requestTimeout) {
         URI base = base();
         return new YouTubeProperties(true, URI.create(base + "/oauth"), URI.create(base + "/youtube/v3"),
                 URI.create(base + "/lounge"), URI.create(base + "/thumbs"), Duration.ofSeconds(2),
-                Duration.ofSeconds(5), 10000, 20, 30, 30, 5,
+                requestTimeout, 10000, 20, 30, 30, 5,
                 Duration.ofHours(24), 20, Duration.ofMinutes(60), Duration.ofMinutes(15), Duration.ofHours(6), allowLoopback);
     }
 

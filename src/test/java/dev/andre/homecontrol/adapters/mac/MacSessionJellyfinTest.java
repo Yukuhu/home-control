@@ -436,14 +436,12 @@ class MacSessionJellyfinTest {
         access.hold = new CountDownLatch(1); // released only after the test: the interrupt ends the wait
         started(new MacTimings(Duration.ofMillis(50), Duration.ofMillis(100), Duration.ofSeconds(30),
                 Duration.ofMillis(200)));
-        long start = System.nanoTime();
 
         mac.pushState("jellyfin-quick-connect.json");
 
         assertThat(nextResult()).isEqualTo(JSON.readTree("""
                 {"type":"jellyfinQuickConnectResult","id":3,"ok":false,"reasonCode":"unreachable",\
                 "reason":"Jellyfin did not answer."}"""));
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
         await().atMost(WAIT).until(() -> access.interrupted);
     }
 

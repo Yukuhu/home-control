@@ -312,13 +312,13 @@ class JellyfinDeviceAccessTest {
         connect();
         var release = new CountDownLatch(1);
         fake.holdQuickConnect(release);
-        try {
-            long started = System.nanoTime();
-
-            Approval approval = access.approveQuickConnect("482913", Duration.ofMillis(300));
+        // The client's own request timeout never comes, so only the time given can end the call.
+        try (var patient = new JellyfinClient(new JellyfinProperties(true, Duration.ofSeconds(2), Duration.ofMinutes(5),
+                20, Duration.ofSeconds(30)), "0.8.0")) {
+            Approval approval = new JellyfinDeviceAccess(setup, patient)
+                    .approveQuickConnect("482913", Duration.ofMillis(300));
 
             assertThat(approval).isEqualTo(new Approval.Refused(Refusal.UNREACHABLE, "Jellyfin did not answer."));
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
         } finally {
             release.countDown();
         }

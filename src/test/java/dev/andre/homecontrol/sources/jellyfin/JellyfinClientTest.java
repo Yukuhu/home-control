@@ -10,11 +10,14 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.HashMap;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -54,20 +57,21 @@ class JellyfinClientTest {
         CountDownLatch release = new CountDownLatch(1);
         fake = new FakeJellyfinServer().holdImage(itemId, release)
                 .respond("GET", "/System/Info/Public", 200, "system-info-public.json");
-        try (ExecutorService posters = Executors.newVirtualThreadPerTaskExecutor()) {
+        List<Future<?>> images = new ArrayList<>();
+        try (ExecutorService posters = Executors.newVirtualThreadPerTaskExecutor();
+             JellyfinClient patient = new JellyfinClient(new JellyfinProperties(true, Duration.ofSeconds(2),
+                     Duration.ofMinutes(5), 20, Duration.ofSeconds(30)), "0.8.0")) {
             try {
                 for (int i = 0; i < JellyfinClient.MAX_CONCURRENT; i++) {
-                    posters.submit(() -> client.image(fake.url(), itemId, "Primary", null, 480));
+                    images.add(posters.submit(() -> patient.image(fake.url(), itemId, "Primary", null, 480)));
                 }
                 await().until(() -> fake.requests("GET", "/Items/" + itemId + "/Images/Primary").size()
                         == JellyfinClient.MAX_CONCURRENT);
 
-                long started = System.nanoTime();
-                JsonNode info = client.publicInfo(fake.url());
+                JsonNode info = patient.publicInfo(fake.url());
 
                 assertThat(info.path("ServerName").asString()).isEqualTo("nas");
-                assertThat(Duration.ofNanos(System.nanoTime() - started)).as("did not wait for an image slot")
-                        .isLessThan(Duration.ofSeconds(2));
+                assertThat(images).as("images still being fetched").noneMatch(Future::isDone);
             } finally {
                 release.countDown();
             }

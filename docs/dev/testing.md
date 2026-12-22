@@ -260,6 +260,12 @@ test jobs: only verification against committed metadata may unblock them.
   whole seconds for timeouts that must not fire; a "nothing happens" check (`await().during(...)`) covers at least five
   of the intervals it watches. Tests assert outcomes (the exception, its message, the order of events), never an upper
   bound on elapsed time unless that time is the behaviour under test (`EventStreamShutdownEndToEndTest`).
+  `ElapsedTimeLimits` finds the usual forms of such a bound in the app's and the protocols' tests, JUnit's
+  `assertTimeout` and an `atMost` below a second included, but not a time that a helper method measures or a fake
+  records. For a call that must not wait for something, hold that something until the test ends and give every other
+  timeout minutes: a call that waits then never returns, and the 60 seconds each test has end it. For a wait that must
+  not grow, check the wait that was planned (`ReconnectorTest`), or await so many attempts that growing waits would
+  take several times as long as the test allows for them (`AndroidTvSessionTest`).
 - A device session composes the toolkit in `adapters.support`: a `SessionLoop` (one virtual thread), a
   `StatePublisher`, a `ConnectionSlot` and, for Cast, Android TV, webOS and Mac Media Center, a `Reconnector`. The
   publisher drops a state that repeats the last one in everything the UI shows, so a test counts connection attempts

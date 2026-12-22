@@ -26,6 +26,9 @@ import static org.assertj.core.api.Assertions.*;
 
 @Timeout(15)
 class WorkflowHttpClientTest {
+    /** Longer than a test may take. */
+    private static final Duration NEVER = Duration.ofMinutes(5);
+
     private static WorkflowHttpClient client(Duration timeout) {
         return client(timeout, host -> new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")});
     }
@@ -76,14 +79,13 @@ class WorkflowHttpClientTest {
     @Test void aRunDeadlineEarlierThanTheCallTimeoutEndsTheFetch() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        try (var server = new FakeWorkflowServer(); var client = client(Duration.ofSeconds(5), 2)) {
+        // The call's own timeout never comes, so only the run's deadline can end it.
+        try (var server = new FakeWorkflowServer(); var client = client(NEVER, 2)) {
             server.block("/slow", true, entered, release);
-            long started = System.nanoTime();
             var slow = request(server.url("/slow"));
             var deadline = in(Duration.ofMillis(300));
             assertThatThrownBy(() -> client.fetch(slow, Slots.SHARED, deadline))
                     .isInstanceOf(WorkflowException.class).hasMessageContaining("timed out");
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
         } finally { release.countDown(); }
     }
 
@@ -126,13 +128,13 @@ class WorkflowHttpClientTest {
             assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
             var next = request(server.url("/next"));
             var media = server.url("/next");
-            long deadline = in(Duration.ofSeconds(20));
+            long deadline = in(NEVER);
 
+            // Neither waits for the slot: that wait would outlast the test.
             assertThatThrownBy(() -> client.fetch(next, Slots.PLAY, deadline)).hasMessage("Fetch JSON: busy; try again later");
             assertThatThrownBy(() -> client.checkMedia(media, Slots.PLAY, deadline))
                     .hasMessage("Build media URL: busy; try again later");
 
-            assertThat(deadline - System.nanoTime()).as("neither waited for the slot").isGreaterThan(TimeUnit.SECONDS.toNanos(10));
             assertThat(server.count("/next")).isZero();
         } finally { release.countDown(); }
     }
