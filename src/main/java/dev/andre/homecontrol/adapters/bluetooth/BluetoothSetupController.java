@@ -29,8 +29,9 @@ public class BluetoothSetupController {
     }
 
     @PostMapping("/setup/bluetooth/check")
-    public String check() {
+    public String check(RedirectAttributes flash) {
         checks.invalidate();
+        flash.addFlashAttribute(MESSAGE, "Checked the host again");
         return REDIRECT;
     }
 

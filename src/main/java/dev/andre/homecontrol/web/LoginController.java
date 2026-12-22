@@ -27,7 +27,7 @@ public class LoginController {
     private static final String ERROR = "error";
     private static final String LOGIN_ERROR = "loginError";
     private static final String LOGIN_MESSAGE = "loginMessage";
-    private static final String SETUP_REDIRECT = "redirect:/setup";
+    private static final String SETUP_REDIRECT = "redirect:/setup#account";
 
     private final LoginService loginService;
     private final LoginRateLimiter limiter;

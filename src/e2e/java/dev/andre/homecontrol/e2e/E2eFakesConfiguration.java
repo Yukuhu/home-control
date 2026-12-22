@@ -7,8 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 /**
- * Adds the fake device adapter, content source and code pairing the browser tests drive to the real application
- * context.
+ * Adds the fake device adapter, content source and pairings the browser tests drive to the real application context.
  */
 @TestConfiguration
 public class E2eFakesConfiguration {
@@ -28,5 +27,10 @@ public class E2eFakesConfiguration {
     @Primary
     public FakeCodePairing fakeCodePairing() {
         return new FakeCodePairing();
+    }
+
+    @Bean
+    public FakePromptPairing fakePromptPairing() {
+        return new FakePromptPairing();
     }
 }

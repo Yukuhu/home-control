@@ -4,8 +4,10 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
+import dev.andre.homecontrol.sources.jellyfin.FakeJellyfinServer;
 import org.springframework.test.annotation.DirtiesContext;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
@@ -243,10 +245,37 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             button(speaker(page), "Forget").click();
             confirm(page, "Forget Speaker?", "Forget");
 
+            assertThat(page.locator("#paired-devices").getByText("Forgot Speaker")).isInViewport();
+            assertThat(page).hasURL(Pattern.compile(".*/setup#paired-devices$"));
             assertThat(page.locator("#paired-devices")).not().containsText("Speaker at 127.0.0.1");
             page.navigate("/?device=living");
             assertThat(page.locator("a.chip[data-device='speaker']")).hasCount(0);
             assertThat(page.locator("a.chip[data-device='living']")).isVisible();
+        }
+    }
+
+    @BrowserTest
+    void aJellyfinPlayerIsSavedWithoutLeavingTheJellyfinSection(String browser) throws IOException {
+        adopt("shield", "Shield", "APP_LINK,ANDROID_APPS", "");
+        try (FakeJellyfinServer server = new FakeJellyfinServer().withConnectableServer();
+             BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/setup#jellyfin");
+            Locator jellyfin = page.locator("#jellyfin");
+            jellyfin.getByLabel("Server address").fill(server.url().toString());
+            jellyfin.getByLabel("Jellyfin user name").fill("andre");
+            jellyfin.getByLabel("Jellyfin password").fill("user password");
+            jellyfin.getByLabel("Home Control password (at least 10 characters)").fill(PASSWORD);
+            jellyfin.getByLabel("Confirm Home Control password").fill(PASSWORD);
+            button(jellyfin, "Connect").click();
+            assertThat(jellyfin.getByText("Connected to nas as andre")).isInViewport();
+
+            jellyfin.getByLabel("Shield").selectOption("vlc");
+            button(jellyfin, "Save player").click();
+
+            assertThat(jellyfin.getByText("Player preference saved")).isInViewport();
+            assertThat(page).hasURL(Pattern.compile(".*/setup#jellyfin$"));
+            assertThat(jellyfin.getByLabel("Shield")).hasValue("vlc");
         }
     }
 
@@ -260,7 +289,9 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             account.getByLabel("New password", new Locator.GetByLabelOptions().setExact(true)).fill(PASSWORD);
             account.getByLabel("Confirm new password", new Locator.GetByLabelOptions().setExact(true)).fill(PASSWORD);
             button(account, "Set password").click();
-            assertThat(account).containsText("Password set. Every browser now needs it to open Home Control.");
+            assertThat(account.getByText("Password set. Every browser now needs it to open Home Control."))
+                    .isInViewport();
+            assertThat(page).hasURL(Pattern.compile(".*/setup#account$"));
 
             button(account, "Log out").click();
             assertThat(page).hasURL(Pattern.compile(".*/login.*"));

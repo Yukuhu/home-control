@@ -113,7 +113,8 @@ class BluetoothSetupControllerTest extends WebSliceTest {
     void checkAgainInvalidates() throws Exception {
         mockMvc.perform(post("/setup/bluetooth/check"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup#bluetooth"));
+                .andExpect(redirectedUrl("/setup#bluetooth"))
+                .andExpect(flash().attribute("bluetoothMessage", "Checked the host again"));
         verify(bluetoothChecks).invalidate();
     }
 

@@ -11,6 +11,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.validation.DirectFieldBindingResult;
+import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.io.IOException;
 import java.net.URI;
@@ -41,6 +42,7 @@ class WorkflowSetupControllerActionsTest {
             new WorkflowSetupController(store, mock(LoginService.class), tests);
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ExtendedModelMap model = new ExtendedModelMap();
+    private final RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
     private static WorkflowDefinition saved() {
         return new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, ID, 3,
@@ -111,14 +113,14 @@ class WorkflowSetupControllerActionsTest {
         var request = withRevision("3");
         request.addParameter("enabled", "false");
 
-        controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model);
+        controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model, redirect);
 
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(errors()).extracting(WorkflowSetupController.ErrorView::message)
                 .containsExactly("Could not change this workflow: /data is full; free space on the host.");
 
         var second = new ExtendedModelMap();
-        controller.remove(ID, withRevision("3"), FakeLoginContext.loggedInBrowser(), response, second);
+        controller.remove(ID, withRevision("3"), FakeLoginContext.loggedInBrowser(), response, second, redirect);
         assertThat(second.getAttribute("errors")).asString()
                 .contains("Could not change this workflow: /data is full; free space on the host.");
     }
@@ -184,7 +186,7 @@ class WorkflowSetupControllerActionsTest {
         var maybe = withRevision("3");
         maybe.addParameter("enabled", "maybe");
 
-        controller.enabled(ID, maybe, FakeLoginContext.loggedInBrowser(), response, model);
+        controller.enabled(ID, maybe, FakeLoginContext.loggedInBrowser(), response, model, redirect);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(errors()).extracting(WorkflowSetupController.ErrorView::message)
                 .containsExactly("Could not change this workflow. Reopen Setup and try again.");
@@ -192,7 +194,7 @@ class WorkflowSetupControllerActionsTest {
         var noRevision = withRevision("0");
         noRevision.addParameter("enabled", "true");
         var second = new MockHttpServletResponse();
-        controller.enabled(ID, noRevision, FakeLoginContext.loggedInBrowser(), second, new ExtendedModelMap());
+        controller.enabled(ID, noRevision, FakeLoginContext.loggedInBrowser(), second, new ExtendedModelMap(), redirect);
         assertThat(second.getStatus()).isEqualTo(400);
         verify(store, never()).setEnabled(anyString(), anyLong(), anyBoolean(), any());
     }
@@ -204,7 +206,7 @@ class WorkflowSetupControllerActionsTest {
         request.addParameter("enabled", "false");
         doThrow(new IllegalStateException("revision mismatch")).when(store).setEnabled(eq(ID), eq(3L), eq(false), any());
 
-        String view = controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model);
+        String view = controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model, redirect);
 
         assertThat(view).isEqualTo("workflow-editor");
         assertThat(response.getStatus()).isEqualTo(409);
@@ -213,7 +215,7 @@ class WorkflowSetupControllerActionsTest {
 
     @Test
     void removingAnInvalidWorkflowNeedsALogin() {
-        String view = controller.removeInvalid("token", FakeLoginContext.loggedOutBrowser(), response, model);
+        String view = controller.removeInvalid("token", FakeLoginContext.loggedOutBrowser(), response, model, redirect);
 
         assertThat(view).isEqualTo("workflow-editor");
         assertThat(response.getStatus()).isEqualTo(401);
@@ -226,7 +228,7 @@ class WorkflowSetupControllerActionsTest {
         var request = withRevision("3");
         request.addParameter("enabled", "true");
 
-        assertThat(controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model))
+        assertThat(controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model, redirect))
                 .isEqualTo("redirect:/setup#workflows");
         verify(store).setEnabled(eq(ID), eq(3L), eq(true), any());
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

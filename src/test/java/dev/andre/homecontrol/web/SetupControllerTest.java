@@ -21,6 +21,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,15 +34,25 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 class SetupControllerTest extends WebSliceTest {
 
+    private static final String DEVICES = "/setup#devices";
+    private static final String PAIRED_DEVICES = "/setup#paired-devices";
+
     @Autowired
     MockMvc mockMvc;
+
+    private static Device deviceNamed(String name, String... adapters) {
+        Map<String, Map<String, String>> settings = new LinkedHashMap<>();
+        for (String adapter : adapters) {
+            settings.put(adapter, Map.of());
+        }
+        return new Device("some-id", name, DeviceKind.CAST, "10.0.0.9", settings, Instant.EPOCH);
+    }
 
     @BeforeEach
     void noDevicesUnlessATestSaysOtherwise() {
@@ -58,11 +69,9 @@ class SetupControllerTest extends WebSliceTest {
                 .given(pairing).begin("192.168.1.50", null);
 
         mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("setup"))
-                // The whole message: the sports section's </datalist> alone contains "/data".
-                .andExpect(content().string(containsString(
-                        "Data directory is not writable: /data; check that /data is bind-mounted and writable")));
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesError",
+                        "Data directory is not writable: /data; check that /data is bind-mounted and writable"));
     }
 
     @Test
@@ -79,13 +88,16 @@ class SetupControllerTest extends WebSliceTest {
     @Test
     void beginningAndroidTvPairingAsksForTheCodeShownOnTheTv() throws Exception {
         mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50").param("name", "Living Room Shield"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("setup"))
-                .andExpect(model().attribute("awaitingCode", true))
-                .andExpect(model().attributeDoesNotExist("error"))
-                .andExpect(content().string(containsString("action=\"/setup/code\"")));
-
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attributeCount(0));
         verify(pairing).begin("192.168.1.50", "Living Room Shield");
+
+        // The page asks for the code because the pairing is in progress, so also after a reload.
+        given(pairing.inProgress()).willReturn(true);
+        mockMvc.perform(get("/setup"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("action=\"/setup/code\"")));
     }
 
     @Test
@@ -93,9 +105,10 @@ class SetupControllerTest extends WebSliceTest {
         willThrow(new IOException("Connection refused")).given(pairing).begin("192.168.1.50", null);
 
         mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50"))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("awaitingCode", false))
-                .andExpect(model().attribute("error", "Could not connect to 192.168.1.50: Connection refused"))
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesError", "Could not connect to 192.168.1.50: Connection refused"));
+
+        mockMvc.perform(get("/setup"))
                 .andExpect(content().string(not(containsString("action=\"/setup/code\""))));
     }
 
@@ -103,9 +116,8 @@ class SetupControllerTest extends WebSliceTest {
     void anAddressThatIsNotAHostIsRefusedBeforeAnythingConnects() throws Exception {
         for (String path : List.of("/setup/pair", "/setup/prompt-pair")) {
             mockMvc.perform(post(path).param("adapter", "tizen").param("host", "127.0.0.1/admin?a="))
-                    .andExpect(status().isOk())
-                    .andExpect(view().name("setup"))
-                    .andExpect(model().attribute("error",
+                    .andExpect(redirectedUrl(DEVICES))
+                    .andExpect(flash().attribute("devicesError",
                             "Enter the device's address as a host name or an IP address, such as 192.168.1.50"));
         }
 
@@ -115,7 +127,7 @@ class SetupControllerTest extends WebSliceTest {
     @Test
     void spacesAroundAnAddressAreIgnored() throws Exception {
         mockMvc.perform(post("/setup/pair").param("host", " 192.168.1.50 "))
-                .andExpect(model().attributeDoesNotExist("error"));
+                .andExpect(flash().attributeCount(0));
 
         verify(pairing).begin("192.168.1.50", null);
     }
@@ -134,12 +146,10 @@ class SetupControllerTest extends WebSliceTest {
         given(pairing.submit("ZZZZZZ")).willReturn(new CodePairingOutcome.WrongCode());
 
         mockMvc.perform(post("/setup/code").param("code", "ZZZZZZ"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("setup"))
-                .andExpect(model().attribute("awaitingCode", false))
-                .andExpect(model().attribute("error",
-                        "That code was not accepted. The device will show a new one — start again."))
-                .andExpect(content().string(containsString("That code was not accepted.")));
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesError",
+                        "That code was not accepted. The device will show a new one — start again."));
     }
 
     @Test
@@ -147,9 +157,8 @@ class SetupControllerTest extends WebSliceTest {
         given(pairing.submit("A1B2C3")).willReturn(new CodePairingOutcome.Failed("The TV closed the connection"));
 
         mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("awaitingCode", false))
-                .andExpect(content().string(containsString("The TV closed the connection")));
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesError", "The TV closed the connection"));
     }
 
     @Test
@@ -159,10 +168,9 @@ class SetupControllerTest extends WebSliceTest {
                 new AccessDeniedException("/data/devices.json")));
 
         mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("setup"))
-                .andExpect(model().attribute("awaitingCode", false))
-                .andExpect(content().string(containsString("bind-mounted and writable")));
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesError",
+                        "Could not write /data/devices.json; check that /data is bind-mounted and writable"));
     }
 
     @Test
@@ -223,23 +231,46 @@ class SetupControllerTest extends WebSliceTest {
     }
 
     @Test
-    void addsADiscoveredReceiver() throws Exception {
-        mockMvc.perform(post("/setup/add").param("adapter", "cast").param("host", "10.0.0.9").param("port", "8009"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"));
+    void addsADiscoveredReceiverAndStaysWithTheDevicesLeftToAdd() throws Exception {
+        given(enrollment.addDiscovered("cast", "10.0.0.9", 8009)).willReturn(deviceNamed("Kitchen speaker", "cast"));
 
-        verify(enrollment).addDiscovered("cast", "10.0.0.9", 8009);
+        mockMvc.perform(post("/setup/add").param("adapter", "cast").param("host", "10.0.0.9").param("port", "8009"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesMessage", "Added Kitchen speaker"));
+    }
+
+    @Test
+    void aReceiverThatBelongsToAPairedTvIsReportedAsPartOfIt() throws Exception {
+        given(enrollment.addDiscovered("cast", "10.0.0.5", 8009))
+                .willReturn(deviceNamed("Living Room TV", "androidtv", "cast"));
+
+        mockMvc.perform(post("/setup/add").param("adapter", "cast").param("host", "10.0.0.5").param("port", "8009"))
+                .andExpect(flash().attribute("devicesMessage", "Added to Living Room TV"));
+    }
+
+    @Test
+    void aReceiverThatCannotBeAddedSaysWhy() throws Exception {
+        given(enrollment.addDiscovered("cast", "10.0.0.9", 8009))
+                .willThrow(new IllegalArgumentException("Kitchen speaker is already added"));
+
+        mockMvc.perform(post("/setup/add").param("adapter", "cast").param("host", "10.0.0.9").param("port", "8009"))
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesError", "Kitchen speaker is already added"));
     }
 
     @Test
     void mergesAndSplitsDevices() throws Exception {
-        mockMvc.perform(post("/setup/merge").param("target", "10-0-0-5").param("source", "cast-10-0-0-5"))
-                .andExpect(redirectedUrl("/setup"));
-        mockMvc.perform(post("/setup/split").param("id", "10-0-0-5").param("adapter", "cast"))
-                .andExpect(redirectedUrl("/setup"));
+        given(enrollment.merge("10-0-0-5", "cast-10-0-0-5")).willReturn(deviceNamed("Living Room TV", "androidtv", "cast"));
+        given(enrollment.split("10-0-0-5", "cast")).willReturn(deviceNamed("Living Room TV (cast)", "cast"));
 
-        verify(enrollment).merge("10-0-0-5", "cast-10-0-0-5");
-        verify(enrollment).split("10-0-0-5", "cast");
+        mockMvc.perform(post("/setup/merge").param("target", "10-0-0-5").param("source", "cast-10-0-0-5"))
+                .andExpect(redirectedUrl(PAIRED_DEVICES))
+                .andExpect(flash().attribute("pairedDevicesMessage", "Merged into Living Room TV"));
+        mockMvc.perform(post("/setup/split").param("id", "10-0-0-5").param("adapter", "cast"))
+                .andExpect(redirectedUrl(PAIRED_DEVICES))
+                .andExpect(flash().attribute("pairedDevicesMessage",
+                        "Living Room TV (cast) is now a device of its own"));
     }
 
     @Test
@@ -256,9 +287,33 @@ class SetupControllerTest extends WebSliceTest {
     }
 
     @Test
-    void forgettingADeviceThatIsAlreadyGoneGoesBackToSetup() throws Exception {
+    void forgettingADeviceNamesItAboveTheDevicesThatAreLeft() throws Exception {
+        given(devices.device("kitchen")).willReturn(Optional.of(deviceNamed("Kitchen", "cast")));
+        given(devices.devices()).willReturn(List.of(deviceNamed("Living Room TV", "androidtv")));
+
+        mockMvc.perform(post("/setup/forget").param("id", "kitchen"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl(PAIRED_DEVICES))
+                .andExpect(flash().attribute("pairedDevicesMessage", "Forgot Kitchen"));
+
+        verify(enrollment).forget("kitchen");
+    }
+
+    /** Without a device the page has no list of them, so neither the anchor nor a message there would be seen. */
+    @Test
+    void forgettingTheLastDeviceGoesBackToTheStartOfTheDevices() throws Exception {
+        given(devices.device("kitchen")).willReturn(Optional.of(deviceNamed("Kitchen", "cast")));
+
+        mockMvc.perform(post("/setup/forget").param("id", "kitchen"))
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesMessage", "Forgot Kitchen"));
+    }
+
+    @Test
+    void forgettingADeviceThatIsAlreadyGoneSaysSo() throws Exception {
         mockMvc.perform(post("/setup/forget").param("id", "ghost"))
-                .andExpect(redirectedUrl("/setup"));
+                .andExpect(redirectedUrl(DEVICES))
+                .andExpect(flash().attribute("devicesMessage", "That device was already forgotten"));
 
         verify(enrollment).forget("ghost");
     }
@@ -268,8 +323,26 @@ class SetupControllerTest extends WebSliceTest {
         given(enrollment.merge("a", "b")).willThrow(new IllegalArgumentException("Merge the other way round: nope"));
 
         mockMvc.perform(post("/setup/merge").param("target", "a").param("source", "b"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Merge the other way round: nope")));
+                .andExpect(redirectedUrl(PAIRED_DEVICES))
+                .andExpect(flash().attribute("pairedDevicesError", "Merge the other way round: nope"));
+    }
+
+    @Test
+    void anOutcomeShowsInTheSectionThePageReturnsTo() throws Exception {
+        given(devices.devices()).willReturn(List.of(deviceNamed("Kitchen", "cast")));
+
+        String page = mockMvc.perform(get("/setup")
+                        .flashAttr("devicesError", "The TV declined").flashAttr("devicesMessage", "Added Kitchen")
+                        .flashAttr("pairedDevicesError", "Nothing to split")
+                        .flashAttr("pairedDevicesMessage", "Forgot Bedroom"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(page.substring(page.indexOf("id=\"devices\""), page.indexOf("<h2>Find a device</h2>")))
+                .contains("<p class=\"error\" role=\"alert\">The TV declined</p>", "<p class=\"hint\">Added Kitchen</p>")
+                .doesNotContain("Nothing to split", "Forgot Bedroom");
+        assertThat(section(page, "paired-devices"))
+                .contains("<p class=\"error\" role=\"alert\">Nothing to split</p>", "<p class=\"hint\">Forgot Bedroom</p>")
+                .doesNotContain("The TV declined", "Added Kitchen");
     }
 
     @Test

@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
@@ -37,15 +39,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @Controller
 public class SetupController {
 
     private static final Logger log = LoggerFactory.getLogger(SetupController.class);
-    private static final String SETUP_VIEW = "setup";
-    private static final String ERROR_ATTRIBUTE = "error";
+    /** Where the page connects a device, with the messages about that above its forms. */
+    private static final String DEVICES = "redirect:/setup#devices";
+    private static final String MESSAGE = "devicesMessage";
+    private static final String ERROR = "devicesError";
+    /** The registered devices, with their own messages. The page has them only while there is a device. */
+    private static final String PAIRED_DEVICES = "redirect:/setup#paired-devices";
+    private static final String PAIRED_MESSAGE = "pairedDevicesMessage";
+    private static final String PAIRED_ERROR = "pairedDevicesError";
+    /** Refused before anything connects: adapters build the address of a device from its host. */
+    private static final String NOT_A_HOST =
+            "Enter the device's address as a host name or an IP address, such as 192.168.1.50";
 
     private final ObjectProvider<CodePairing> codePairings;
     private final DeviceQueries devices;
@@ -81,55 +92,45 @@ public class SetupController {
 
     @GetMapping("/setup")
     public String setup(Model model) {
-        populateSetupModel(model, codePairing().map(CodePairing::inProgress).orElse(false));
-        return SETUP_VIEW;
+        populateSetupModel(model);
+        return "setup";
     }
 
+    /** The page asks for the code while the pairing is in progress, so this only has to go back to it. */
     @PostMapping("/setup/pair")
     public String pair(@RequestParam String host, @RequestParam(required = false) String name,
-                       Model model) {
+                       RedirectAttributes redirect) {
         CodePairing pairing = requireCodePairing();
         String address = host.trim();
         if (!Hosts.isValid(address)) {
-            return notAHost(model);
+            return notConnected(redirect, NOT_A_HOST);
         }
         try {
             pairing.begin(address, name);
-            populateSetupModel(model, true);
+            return DEVICES;
         } catch (StorageException e) {
-            model.addAttribute(ERROR_ATTRIBUTE, e.getMessage());
-            populateSetupModel(model, false);
+            return notConnected(redirect, e.getMessage());
         } catch (IOException e) {
             log.warn("Could not begin Android TV pairing with {}", address, e);
-            model.addAttribute(ERROR_ATTRIBUTE, "Could not connect to " + address + ": " + e.getMessage());
-            populateSetupModel(model, false);
+            return notConnected(redirect, "Could not connect to " + address + ": " + e.getMessage());
         }
-        return SETUP_VIEW;
     }
 
     @PostMapping("/setup/code")
-    public String code(@RequestParam String code, Model model) {
+    public String code(@RequestParam String code, RedirectAttributes redirect) {
         CodePairing pairing = requireCodePairing();
         CodePairingOutcome result;
         try {
             result = pairing.submit(code);
         } catch (StorageException e) {
-            model.addAttribute(ERROR_ATTRIBUTE, e.getMessage());
-            populateSetupModel(model, false);
-            return SETUP_VIEW;
+            return notConnected(redirect, e.getMessage());
         }
-
-        switch (result) {
-            case CodePairingOutcome.Paired() -> {
-                return "redirect:/";
-            }
-            case CodePairingOutcome.WrongCode() -> model.addAttribute(ERROR_ATTRIBUTE,
+        return switch (result) {
+            case CodePairingOutcome.Paired() -> "redirect:/";
+            case CodePairingOutcome.WrongCode() -> notConnected(redirect,
                     "That code was not accepted. The device will show a new one — start again.");
-            case CodePairingOutcome.Failed(var reason) -> model.addAttribute(ERROR_ATTRIBUTE, reason);
-        }
-
-        populateSetupModel(model, false);
-        return SETUP_VIEW;
+            case CodePairingOutcome.Failed(var reason) -> notConnected(redirect, reason);
+        };
     }
 
     /**
@@ -138,35 +139,89 @@ public class SetupController {
      */
     @PostMapping("/setup/prompt-pair")
     public String promptPair(@RequestParam String adapter, @RequestParam String host,
-                             @RequestParam(required = false) String name, Model model) {
+                             @RequestParam(required = false) String name, RedirectAttributes redirect) {
         String address = host.trim();
         if (!Hosts.isValid(address)) {
-            return notAHost(model);
+            return notConnected(redirect, NOT_A_HOST);
         }
         Optional<PromptPairing> chosen = promptPairings.stream()
                 .filter(candidate -> candidate.adapterId().equals(adapter)).findFirst();
         if (chosen.isEmpty()) {
-            model.addAttribute(ERROR_ATTRIBUTE, "Unknown device type " + adapter);
-            populateSetupModel(model, false);
-            return SETUP_VIEW;
+            return notConnected(redirect, "Unknown device type " + adapter);
         }
-        switch (chosen.get().pair(address, name)) {
-            case PromptPairingResult.Paired(var device) -> {
-                return "redirect:" + UriComponentsBuilder.fromPath("/").queryParam("device", device.id())
-                        .encode().build().toUriString();
-            }
-            case PromptPairingResult.Declined(var reason) -> model.addAttribute(ERROR_ATTRIBUTE, reason);
-            case PromptPairingResult.Failed(var reason) -> model.addAttribute(ERROR_ATTRIBUTE, reason);
+        return switch (chosen.get().pair(address, name)) {
+            case PromptPairingResult.Paired(var device) -> "redirect:" + UriComponentsBuilder.fromPath("/")
+                    .queryParam("device", device.id()).encode().build().toUriString();
+            case PromptPairingResult.Declined(var reason) -> notConnected(redirect, reason);
+            case PromptPairingResult.Failed(var reason) -> notConnected(redirect, reason);
+        };
+    }
+
+    /**
+     * Why a device was not connected, shown above the forms that connect one. Always after a redirect: reloading a page
+     * that answered the form itself would send it again, and the TV would ask once more.
+     */
+    private static String notConnected(RedirectAttributes redirect, String reason) {
+        redirect.addFlashAttribute(ERROR, reason);
+        return DEVICES;
+    }
+
+    @PostMapping("/setup/add")
+    public String add(@RequestParam String adapter, @RequestParam String host, @RequestParam int port,
+                      RedirectAttributes redirect) {
+        try {
+            Device device = enrollment.addDiscovered(adapter, host, port);
+            // A receiver found at a registered device becomes one more connection of that device.
+            boolean merged = device.adapters().size() > 1;
+            redirect.addFlashAttribute(MESSAGE, (merged ? "Added to " : "Added ") + device.name());
+            return DEVICES;
+        } catch (IllegalArgumentException e) {
+            return notConnected(redirect, e.getMessage());
         }
-        populateSetupModel(model, false);
-        return SETUP_VIEW;
+    }
+
+    @PostMapping("/setup/forget")
+    public String forget(@RequestParam String id, RedirectAttributes redirect) {
+        Optional<Device> device = devices.device(id);
+        enrollment.forget(id);
+        // Without a device the page has no list of them to go back to.
+        boolean listed = !devices.devices().isEmpty();
+        redirect.addFlashAttribute(listed ? PAIRED_MESSAGE : MESSAGE,
+                device.map(known -> "Forgot " + known.name()).orElse("That device was already forgotten"));
+        return listed ? PAIRED_DEVICES : DEVICES;
+    }
+
+    @PostMapping("/setup/merge")
+    public String merge(@RequestParam String target, @RequestParam String source, RedirectAttributes redirect) {
+        return change(redirect, () -> "Merged into " + enrollment.merge(target, source).name());
+    }
+
+    @PostMapping("/setup/split")
+    public String split(@RequestParam String id, @RequestParam String adapter, RedirectAttributes redirect) {
+        return change(redirect, () -> enrollment.split(id, adapter).name() + " is now a device of its own");
     }
 
     /** A hand-entered Wake-on-LAN MAC address; blank clears it so the TV's own report is learned again. */
     @PostMapping("/setup/devices/{id}/mac")
-    public String wakeOnLanMac(@PathVariable String id, @RequestParam(required = false) String mac, Model model) {
-        // An unknown device is a DeviceNotFoundException from the settings, a 404 through ErrorAdvice.
-        return refusable(model, () -> deviceSettings.setWakeOnLanMac(id, mac));
+    public String wakeOnLanMac(@PathVariable String id, @RequestParam(required = false) String mac,
+                               RedirectAttributes redirect) {
+        return change(redirect, () -> {
+            // An unknown device is a DeviceNotFoundException from the settings, a 404 through ErrorAdvice.
+            deviceSettings.setWakeOnLanMac(id, mac);
+            String name = devices.device(id).map(Device::name).orElse(id);
+            return mac == null || mac.isBlank() ? "The MAC address of " + name + " is learned again while it is on"
+                    : "Saved the MAC address of " + name;
+        });
+    }
+
+    /** Changes a registered device and goes back to their list, with what was done or with why it was refused. */
+    private static String change(RedirectAttributes redirect, Supplier<String> change) {
+        try {
+            redirect.addFlashAttribute(PAIRED_MESSAGE, change.get());
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute(PAIRED_ERROR, e.getMessage());
+        }
+        return PAIRED_DEVICES;
     }
 
     private Optional<CodePairing> codePairing() {
@@ -178,9 +233,9 @@ public class SetupController {
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Android TV is switched off"));
     }
 
-    private void populateSetupModel(Model model, boolean awaitingCode) {
+    private void populateSetupModel(Model model) {
         model.addAttribute("codePairing", codePairing().isPresent());
-        model.addAttribute("awaitingCode", awaitingCode);
+        model.addAttribute("awaitingCode", codePairing().map(CodePairing::inProgress).orElse(false));
         model.addAttribute("discovered", enrollment.pairable());
         model.addAttribute("addable", enrollment.addable());
         List<Device> paired = devices.devices();
@@ -227,47 +282,6 @@ public class SetupController {
         } catch (RuntimeException e) {
             log.warn("Leaving the {} section out of the setup page", section.id(), e);
             return null;
-        }
-    }
-
-    @PostMapping("/setup/forget")
-    public String forget(@RequestParam String id) {
-        enrollment.forget(id);
-        return "redirect:/setup";
-    }
-
-    @PostMapping("/setup/add")
-    public String add(@RequestParam String adapter, @RequestParam String host, @RequestParam int port, Model model) {
-        return refusable(model, () -> enrollment.addDiscovered(adapter, host, port));
-    }
-
-    @PostMapping("/setup/merge")
-    public String merge(@RequestParam String target, @RequestParam String source, Model model) {
-        return refusable(model, () -> enrollment.merge(target, source));
-    }
-
-    @PostMapping("/setup/split")
-    public String split(@RequestParam String id, @RequestParam String adapter, Model model) {
-        return refusable(model, () -> enrollment.split(id, adapter));
-    }
-
-    /** Refused before anything connects: adapters build the address of a device from its host. */
-    private String notAHost(Model model) {
-        model.addAttribute(ERROR_ATTRIBUTE,
-                "Enter the device's address as a host name or an IP address, such as 192.168.1.50");
-        populateSetupModel(model, false);
-        return SETUP_VIEW;
-    }
-
-    /** A refusal is a sentence for the user, shown on the page; success goes back to setup. */
-    private String refusable(Model model, Runnable change) {
-        try {
-            change.run();
-            return "redirect:/setup";
-        } catch (IllegalArgumentException e) {
-            model.addAttribute(ERROR_ATTRIBUTE, e.getMessage());
-            populateSetupModel(model, false);
-            return SETUP_VIEW;
         }
     }
 }

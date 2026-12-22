@@ -30,6 +30,7 @@
 </nav>
 <div class="setup-content">
 <section>
+<p class="hint" th:if="${workflowMessage}" th:text="${workflowMessage}">Workflow saved</p>
 <div class="error" role="alert" th:if="${!#lists.isEmpty(errors)}">
 <strong>Check your workflow</strong>
 <ul>

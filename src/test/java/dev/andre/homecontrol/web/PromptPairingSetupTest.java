@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -120,8 +121,9 @@ class PromptPairingSetupTest extends WebSliceTest {
         promptPairing.willAnswer(new PromptPairingResult.Declined("The TV declined the pairing request"));
 
         mockMvc.perform(post("/setup/prompt-pair").param("adapter", "webos").param("host", "192.168.1.60"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("The TV declined the pairing request")));
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/setup#devices"))
+                .andExpect(flash().attribute("devicesError", "The TV declined the pairing request"));
     }
 
     @Test
@@ -129,15 +131,15 @@ class PromptPairingSetupTest extends WebSliceTest {
         promptPairing.willAnswer(new PromptPairingResult.Failed("Could not reach an LG webOS TV at 10.0.0.9: refused"));
 
         mockMvc.perform(post("/setup/prompt-pair").param("adapter", "webos").param("host", "10.0.0.9"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Could not reach an LG webOS TV at 10.0.0.9: refused")));
+                .andExpect(redirectedUrl("/setup#devices"))
+                .andExpect(flash().attribute("devicesError", "Could not reach an LG webOS TV at 10.0.0.9: refused"));
     }
 
     @Test
     void anUnknownAdapterIsExplained() throws Exception {
         mockMvc.perform(post("/setup/prompt-pair").param("adapter", "nope").param("host", "10.0.0.9"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Unknown device type nope")));
+                .andExpect(redirectedUrl("/setup#devices"))
+                .andExpect(flash().attribute("devicesError", "Unknown device type nope"));
     }
 
     @Test
@@ -159,10 +161,23 @@ class PromptPairingSetupTest extends WebSliceTest {
         given(devices.device("tv")).willReturn(Optional.of(tv("tv")));
 
         mockMvc.perform(post("/setup/devices/tv/mac").param("mac", "a8-23-fe-01-02-03"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"));
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/setup#paired-devices"))
+                .andExpect(flash().attribute("pairedDevicesMessage", "Saved the MAC address of LG"));
 
         verify(deviceSettings).setWakeOnLanMac("tv", "a8-23-fe-01-02-03");
+    }
+
+    @Test
+    void anEmptiedMacIsLearnedAgain() throws Exception {
+        given(devices.device("tv")).willReturn(Optional.of(tv("tv")));
+
+        mockMvc.perform(post("/setup/devices/tv/mac").param("mac", " "))
+                .andExpect(redirectedUrl("/setup#paired-devices"))
+                .andExpect(flash().attribute("pairedDevicesMessage",
+                        "The MAC address of LG is learned again while it is on"));
+
+        verify(deviceSettings).setWakeOnLanMac("tv", " ");
     }
 
     @Test
@@ -171,8 +186,8 @@ class PromptPairingSetupTest extends WebSliceTest {
         willThrow(new IllegalArgumentException("Not a MAC address: nope")).given(deviceSettings).setWakeOnLanMac("tv", "nope");
 
         mockMvc.perform(post("/setup/devices/tv/mac").param("mac", "nope"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Not a MAC address: nope")));
+                .andExpect(redirectedUrl("/setup#paired-devices"))
+                .andExpect(flash().attribute("pairedDevicesError", "Not a MAC address: nope"));
     }
 
     @Test

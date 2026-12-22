@@ -27,7 +27,7 @@ public class JellyfinSetupController {
 
     private static final String MESSAGE = "jellyfinMessage";
     private static final String ERROR = "jellyfinError";
-    private static final String REDIRECT = "redirect:/setup";
+    private static final String REDIRECT = "redirect:/setup#jellyfin";
 
     private final JellyfinSetupService setup;
     private final DeviceQueries devices;
