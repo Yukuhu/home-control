@@ -16,6 +16,7 @@ import dev.andre.homecontrol.core.playback.RouteStrategy;
 import dev.andre.homecontrol.device.Devices;
 import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
 import dev.andre.homecontrol.discovery.MdnsBrowser;
+import dev.andre.homecontrol.discovery.ssdp.SsdpDiscovery;
 import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.playback.DeepLinkTestProperties;
@@ -25,6 +26,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 import java.util.List;
 
@@ -108,6 +110,11 @@ public class HomeControlConfiguration {
     @Bean
     public MdnsBrowser mdnsBrowser(HomeControlProperties properties) {
         return new MdnsBrowser(properties.discovery().enabled(), properties.discovery().networkInterface());
+    }
+
+    @Bean
+    public StartReport startReport(Environment environment, DataDirectory data, SsdpDiscovery ssdp) {
+        return new StartReport(environment, data, ssdp);
     }
 
     /** Locked before any store reads a file in it, and released after the last one is closed. */

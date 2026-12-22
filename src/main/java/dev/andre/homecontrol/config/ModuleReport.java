@@ -8,6 +8,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -31,6 +32,12 @@ public class ModuleReport {
         if (log.isInfoEnabled()) {
             log.info("Modules: {}", describe(environment));
         }
+    }
+
+    /** The modules that are on, by the names their settings use. */
+    public static List<String> on(Environment environment) {
+        return Arrays.stream(Module.values()).filter(module -> OnModuleCondition.isOn(environment, module))
+                .map(Module::segment).toList();
     }
 
     /** For example {@code cast on (default), jellyfin off (home-control.jellyfin.enabled=no)}, for every module. */

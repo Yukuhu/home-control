@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 
 import java.io.IOException;
 import java.net.DatagramPacket;
@@ -97,6 +98,8 @@ public class SsdpDiscovery implements AutoCloseable {
     }
 
     /** Starts listening once the application is ready, so no discovery event reaches the context before its listeners exist. */
+    // Before the application's start report, which names the sockets.
+    @Order(0)
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (!properties.enabled()) {
@@ -154,6 +157,17 @@ public class SsdpDiscovery implements AutoCloseable {
     public int listenPort() {
         MulticastSocket socket = notifySocket;
         return socket == null ? -1 : socket.getLocalPort();
+    }
+
+    /** For the start log: which sockets are open, on which ports. */
+    public String describe() {
+        if (!properties.enabled()) {
+            return "SSDP off";
+        }
+        DatagramSocket search = searchSocket;
+        int listening = listenPort();
+        return "SSDP " + (search == null ? "not searching" : "searching from port " + search.getLocalPort())
+                + (listening < 0 ? " and not listening for announcements" : " and listening on port " + listening);
     }
 
     private void searchAll() {
