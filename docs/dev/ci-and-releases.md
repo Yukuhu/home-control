@@ -10,7 +10,7 @@ What runs on every push and pull request, and how releases are made.
 | --- | --- |
 | Find out what changed | Decides with `scripts/code-changed.sh` whether a pull request changes anything besides documentation; if it does not, the jobs that build and test are left out. A push to `main` runs them all. |
 | Check the documentation's links | Checks with `scripts/doc-links/check.py` that every link to a file or a heading of this repository leads somewhere, in the guides, the pages and the issue forms. It runs for a documentation-only pull request too. |
-| Check commit messages | On a pull request, checks with `scripts/check-commits.sh` that every commit message follows Conventional Commits, from which releases and the changelog are made. |
+| Check commit messages | On a pull request, checks with `scripts/check-commits.sh` that every commit message follows Conventional Commits, from which releases and the changelog are made, and that none marks a breaking change. |
 | Verify dependency checksums | Tests the Python scripts, and resolves all dependency configurations, and the formatter Spotless fetches, before the builds and browser tests. For a Dependabot update needing metadata, prepares a candidate and waits for an automatic commit and strict rerun. |
 | Update dependency checksums | Independently verifies new hashes on a fresh runner, commits metadata to the existing Dependabot PR, and triggers strict CI on that commit. |
 | Share the dependencies with the other jobs | On a push to `main`, if there is no copy of exactly this build's dependencies yet, downloads and verifies all of them and saves them for the jobs of later runs; see [Shared dependencies](#shared-dependencies). No other job waits for it. |
@@ -135,12 +135,11 @@ would release as a patch, so a performance improvement worth releasing is a `fix
 nothing has changed: such a change takes that part's own type, such as `ci: …`.
 
 A breaking change makes the changelog action propose 1.0.0. This project stays below 1.0 until that is
-chosen deliberately, by changing the check in `scripts/release-plan.sh`, so the `Build the jar` job stops with an error
-instead of releasing. It does so on a pull request that changes code too, before merging. A pull
-request that changes only documentation does not build the jar, and `scripts/check-commits.sh` reads
-only subjects and lets a `!` through, so nothing stops a breaking change there. Once such a commit is
-on `main`, every run of `main` stops there, and so does every pull request that changes code, because
-the commit stays among those since the last tag.
+chosen deliberately, by changing the checks in `scripts/release-plan.sh` and `scripts/check-commits.sh`. Until then
+the `Check commit messages` job refuses such a commit in every pull request, one that changes only
+documentation included, and the `Build the jar` job stops with an error instead of releasing. If such a
+commit reaches `main` all the same, pushed without a pull request, every run of `main` stops there, and so
+does every pull request that changes code, because the commit stays among those since the last tag.
 
 So write a breaking change as `feat:` or `fix:`, and describe the break in the body in words such as
 "This breaks …". The changelog action takes any line of the body that begins with the words
