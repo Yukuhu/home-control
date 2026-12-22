@@ -103,7 +103,8 @@ class RailControllerTest extends WebSliceTest {
         mockMvc.perform(get("/rails/jellyfin/resume"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("class=\"rail-error\"")))
-                .andExpect(content().string(containsString("role=\"alert\"")))
+                // The page makes it an alert when the rail newly fails; here it would interrupt with every reload.
+                .andExpect(content().string(not(containsString("role=\"alert\""))))
                 .andExpect(content().string(containsString("Could not reach Jellyfin at http://nas:8096")))
                 .andExpect(content().string(containsString("hx-post=\"/rails/jellyfin/resume/refresh\"")))
                 .andExpect(content().string(containsString("Retry")))

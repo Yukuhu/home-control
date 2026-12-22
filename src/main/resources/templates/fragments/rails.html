@@ -44,7 +44,8 @@
         </li>
     </ul>
 
-    <div class="rail-error" role="alert" th:if="${failed and !hasItems}">
+    <!--/* No alert: this is read again with every page and swap. js/rails.js makes it one when the rail newly fails. */-->
+    <div class="rail-error" th:if="${failed and !hasItems}">
         <p th:text="|Couldn't load ${rail.title()}: ${rail.error()}|">Couldn't load</p>
         <!-- This POST's own response only ever carries the "still refreshing" snapshot taken the
              instant the refresh started (RailCache.start marks it before the fetch that could

@@ -9,6 +9,8 @@ import com.microsoft.playwright.options.BoundingBox;
 import dev.andre.homecontrol.content.RailSnapshot;
 import dev.andre.homecontrol.content.RailStatus;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -24,6 +26,8 @@ import static org.awaitility.Awaitility.await;
  * context-recreation cost at all.
  */
 class RailFailureE2eTest extends E2eApplicationTest {
+
+    private static final String SHELF = ".rail[data-rail='e2e/shelf']";
 
     /**
      * Triggers a refresh of {@code railId} and waits for the finished snapshot it produces to reach
@@ -57,6 +61,7 @@ class RailFailureE2eTest extends E2eApplicationTest {
             assertThat(flaky).isVisible();
             assertThat(flaky).hasAttribute("data-status", "FAILED");
             assertThat(flaky).containsText("Couldn't load Flaky rail: E2E source is down");
+            assertThat(page.locator(".rail-error[role='alert']")).hasCount(0); // it failed before the page opened
             assertThat(flaky.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Retry"))).isVisible();
 
             BoundingBox box = flaky.boundingBox();
@@ -191,6 +196,96 @@ class RailFailureE2eTest extends E2eApplicationTest {
             assertThat(flaky.locator(".tile[data-item='clip-2']")).isVisible();
             org.assertj.core.api.Assertions.assertThat(page.url()).isEqualTo(url);
         }
+    }
+
+    /**
+     * An alert interrupts a screen reader. A rail that fails is worth that once; it must not interrupt again each time
+     * its next refresh fails for another reason.
+     */
+    @BrowserTest
+    void aRailInterruptsAScreenReaderOnlyWhenItNewlyFails(String browser) {
+        refreshAndAwaitFlakyStatus("shelf", RailStatus.READY);
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator shelf = page.locator(SHELF);
+            assertThat(shelf).isHidden();
+
+            fakeContent.failShelf("The shelf fell down");
+            rails.refresh("e2e", "shelf");
+            assertThat(shelf.getByRole(AriaRole.ALERT)).containsText("Couldn't load Shelf: The shelf fell down");
+            assertThat(page.getByRole(AriaRole.ALERT).and(page.locator(".rail-error"))).hasCount(1);
+
+            fakeContent.failShelf("The shelf is gone");
+            rails.refresh("e2e", "shelf");
+            assertThat(shelf.locator(".rail-error")).containsText("Couldn't load Shelf: The shelf is gone");
+            assertThat(shelf.getByRole(AriaRole.ALERT)).hasCount(0);
+        } finally {
+            fakeContent.healShelf();
+        }
+    }
+
+    /**
+     * A change to an account, or to one rail of it, replaces the whole list of rails. A rail that has failed by then
+     * comes into the page with the list, and never with a fetch of its own.
+     */
+    @BrowserTest
+    void aRailThatComesBackFailedWithTheWholeListInterruptsAScreenReaderToo(String browser) {
+        refreshAndAwaitFlakyStatus("shelf", RailStatus.READY);
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            AtomicReference<Route> list = new AtomicReference<>();
+            page.route("**/rails", list::set);
+            page.route("**/rails/e2e/shelf", Route::abort);
+
+            fakeContent.failShelf("The shelf fell down");
+            rails.railChanged("e2e", "shelf");
+            page.waitForCondition(() -> list.get() != null);
+            await().until(() -> shelfIs(RailStatus.FAILED));
+            list.get().resume();
+
+            assertThat(page.locator(SHELF).getByRole(AriaRole.ALERT))
+                    .containsText("Couldn't load Shelf: The shelf fell down");
+            assertThat(page.getByRole(AriaRole.ALERT).and(page.locator(".rail-error"))).hasCount(1);
+        } finally {
+            fakeContent.healShelf();
+        }
+    }
+
+    /** While it loads again, a rail that had failed says nothing of how it is; failing once more is no news. */
+    @BrowserTest
+    void aRailThatStillFailsAfterItWasLoadedAnewDoesNotInterruptAgain(String browser) {
+        fakeContent.failShelf("The shelf fell down");
+        refreshAndAwaitFlakyStatus("shelf", RailStatus.FAILED);
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator shelf = page.locator(SHELF);
+
+            fakeContent.holdShelf();
+            rails.railChanged("e2e", "shelf");
+            assertThat(shelf).hasAttribute("data-status", "LOADING");
+            fakeContent.releaseShelf();
+            assertThat(shelf).hasAttribute("data-status", "FAILED");
+
+            // The page takes a refresh that changes nothing in place, and only once it is done with the last one.
+            refreshAndAwaitFlakyStatus("shelf", RailStatus.FAILED);
+            assertThat(shelf).hasAttribute("data-version",
+                    String.valueOf(rails.snapshot("e2e", "shelf").map(RailSnapshot::version).orElseThrow()));
+            assertThat(shelf.locator(".rail-error")).containsText("Couldn't load Shelf: The shelf fell down");
+            assertThat(shelf.getByRole(AriaRole.ALERT)).hasCount(0);
+        } finally {
+            fakeContent.releaseShelf();
+            fakeContent.healShelf();
+        }
+    }
+
+    private boolean shelfIs(RailStatus status) {
+        return rails.snapshot("e2e", "shelf").filter(shelf -> shelf.status() == status && !shelf.refreshing()).isPresent();
     }
 
     /**
