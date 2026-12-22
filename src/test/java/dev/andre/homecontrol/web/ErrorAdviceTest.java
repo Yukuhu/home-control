@@ -123,6 +123,7 @@ class ErrorAdviceTest {
         mockMvc.perform(get("/throw/" + kind).header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8"))
                 .andExpect(status().is(status))
                 .andExpect(request().attribute(ErrorAdvice.REASON, reason))
+                .andExpect(header().exists(ErrorAdvice.OWN_ANSWER))
                 .andExpect(content().string(""));
     }
 

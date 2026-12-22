@@ -67,6 +67,7 @@ class ErrorPageEndToEndTest extends FullAppTest {
 
         assertThat(response.statusCode()).isEqualTo(404);
         assertPageOfTheApp(response);
+        assertThat(response.headers().firstValue(ErrorAdvice.OWN_ANSWER)).isPresent();
         assertThat(response.body()).contains("<p>No such rail</p>");
     }
 

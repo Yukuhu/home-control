@@ -44,7 +44,8 @@ class OfflineUiE2eTest extends E2eApplicationTest {
 
     /**
      * The worker only exists behind an HTTPS proxy, and a proxy whose server is down or restarting answers 502, 503 or
-     * 504 instead of refusing the connection: those get the offline page too. Other answers pass through.
+     * 504 instead of refusing the connection: those get the offline page too. Other answers pass through, and so does
+     * the server's own error page, which says why a file under /data cannot be read.
      */
     @BrowserTest
     void aProxyThatCannotReachTheServerGetsTheOfflinePage(String browser) throws IOException, InterruptedException {
@@ -75,6 +76,11 @@ class OfflineUiE2eTest extends E2eApplicationTest {
             org.assertj.core.api.Assertions.assertThat(missing).isNotNull();
             org.assertj.core.api.Assertions.assertThat(missing.status()).isEqualTo(404);
             assertThat(page).hasTitle("Answered 404");
+            origin.answerItself("/answered-by-the-server", 503);
+            Response failed = page.navigate("/answered-by-the-server");
+            org.assertj.core.api.Assertions.assertThat(failed).isNotNull();
+            org.assertj.core.api.Assertions.assertThat(failed.status()).isEqualTo(503);
+            assertThat(page).hasTitle("Answered 503");
         }
     }
 
@@ -582,8 +588,17 @@ class OfflineUiE2eTest extends E2eApplicationTest {
 
         /** A page a proxy would answer with this status, titled after it. */
         private void answer(String path, int status) {
-            server.respond("GET", path, dev.andre.homecontrol.testsupport.Response.of(status, "text/html",
-                    "<!doctype html><title>Answered " + status + "</title>"));
+            server.respond("GET", path, answered(status));
+        }
+
+        /** The server's own error page with this status, as ErrorAdvice marks it. */
+        private void answerItself(String path, int status) {
+            server.respond("GET", path, answered(status).withHeader("X-Home-Control-Error", "true"));
+        }
+
+        private static dev.andre.homecontrol.testsupport.Response answered(int status) {
+            return dev.andre.homecontrol.testsupport.Response.of(status, "text/html",
+                    "<!doctype html><title>Answered " + status + "</title>");
         }
 
         @Override
