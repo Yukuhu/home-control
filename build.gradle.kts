@@ -204,9 +204,20 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// The versions Spring Boot manages, for VersionOverridesTest: the BOM itself, which the platform above only applies.
+val springBootBom = configurations.register("springBootBom") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    springBootBom(variantOf(libs.spring.boot.dependencies) { artifactType("pom") })
+}
+
 // Child-JVM tests (class loading, fake mpv) start java with exactly the test runtime classpath.
 tasks.named<Test>("test") {
     systemProperty("home-control.test.runtime-classpath", sourceSets["test"].runtimeClasspath.asPath)
+    systemProperty("home-control.test.spring-boot-bom", springBootBom.get().asPath)
     // dbus-java reads a machine id for every connection, even to the D-Bus tests' own socket, and a build container's
     // /etc/machine-id can be empty: the tests bring their own.
     environment("DBUS_MACHINE_ID_LOCATION", file("src/test/resources/dbus/machine-id").absolutePath)
