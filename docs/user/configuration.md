@@ -33,7 +33,7 @@ Every setting, as a Spring property or an environment variable.
 | `home-control.events.heartbeat-interval` | `25s` | How often the dashboard's live updates send a heartbeat, so a [reverse proxy](security.md#behind-a-reverse-proxy) does not close them and an open page notices a connection that died: one that hears nothing for two and a half intervals reconnects. At least `1s`, and it cannot be switched off |
 | `home-control.deep-link-test.youtube-url` | Big Buck Bunny on YouTube | Video the test button opens |
 | `home-control.deep-link-test.timeout` | `10s` | How long the test button watches for the app to change (the setup page says so) |
-| `HOME_CONTROL_SECRET` | unset | Passphrase that encrypts `secrets.json`; without it a random `secret.key` is created next to it on first use |
+| `HOME_CONTROL_SECRET` | unset | Passphrase that encrypts `secrets.json`; without it a random `secret.key` is created next to it on first use. Better given as a file than in `compose.yaml`; see [Secrets](security.md#secrets) |
 | `HOME_CONTROL_RESET_LOGIN` | `false` | `true` removes a forgotten login password, the content sources' credentials and your workflows at the first start with it; the TV pairings stay. It runs once; unset it again so a later reset can run |
 | `HOME_CONTROL_TRUSTED_ORIGINS` | empty | Comma-separated origins allowed to send changes, e.g. `https://home.example.org` behind a reverse proxy; their host names are also allowed |
 | `HOME_CONTROL_ALLOWED_HOSTS` | empty | Comma-separated extra host names the app answers to: exact names, or `*.example.org` for its subdomains |
@@ -161,8 +161,9 @@ docker compose start
 
 Unlike a plain `cp`, `tar` keeps each file's owner and permissions. `install` makes the empty archive first, as a file
 of yours that nobody else can read. Keep it private: `secret.key` is in it, so whoever has the archive can decrypt
-every stored password and key, unless you set `HOME_CONTROL_SECRET` (see [Secrets](security.md#secrets)). Do not leave
-it beside `compose.yaml`, where `docker compose up --build` copies it into the build.
+every stored password and key, unless you set `HOME_CONTROL_SECRET` (see [Secrets](security.md#secrets)). The archive
+does not hold that value, and what is stored does not open without it, so keep a copy of the value elsewhere. Do not
+leave the archive beside `compose.yaml`, where `docker compose up --build` copies it into the build.
 
 **Restore**, in the same place, with the directory that is there now moved out of the way:
 
@@ -230,7 +231,9 @@ What does not travel with it:
 
 - **The environment.** Your variables are in `compose.yaml`, or in the app's settings on CasaOS. Set the same ones on
   the new machine. If you set `HOME_CONTROL_SECRET` or `HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD`, the app does not
-  start without the same value, and the archive does not hold it.
+  start without the same value, and the archive does not hold it. If you keep the secret in a file, as the
+  [security guide](security.md#secrets) shows, `compose.yaml` holds only its path: put the same value in
+  `/etc/home-control-secret` on the new machine, with the same owner and mode, and do not generate a new one.
 - **Bluetooth pairings.** They stay in the old machine's Bluetooth, so a speaker does not connect on the new one:
   **Forget** it on **Setup** and pair it again.
 - **Addresses.** `devices.json` names each device by its address, so nothing changes in the same network. In another

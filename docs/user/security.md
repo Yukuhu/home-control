@@ -55,6 +55,37 @@ about an empty one too, because the app then uses `secret.key`. A value in use c
 to a better one, stop the app, delete `secrets.json` and `keystore.p12` from `/data`, and start it with the new value.
 Then set the login password, pair the TVs again, reconnect your content sources and create your workflows again.
 
+**Keep the value out of `compose.yaml`.** That file usually sits next to `./data`, so a copy of the folder would hold
+both the secrets and what opens them, and `docker inspect` shows every variable. Give the value to the container as a
+Compose secret instead: a file elsewhere on the host, which only the app's user, 1000 unless you set `user:`, may
+read:
+
+```bash
+openssl rand -base64 32 | sudo install -m 400 -o 1000 -g 1000 /dev/stdin /etc/home-control-secret
+sudo test -s /etc/home-control-secret && echo "The secret is in place"
+```
+
+If the second line prints nothing, the file is empty, most likely because `openssl` is not installed there: install
+it and run both lines again.
+
+In `compose.yaml`, name the secret `HOME_CONTROL_SECRET` and tell the app to read the directory it appears in:
+
+```yaml
+services:
+  shield-remote:
+    # everything that is there already, and:
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+    secrets: [HOME_CONTROL_SECRET]
+secrets:
+  HOME_CONTROL_SECRET:
+    file: /etc/home-control-secret
+```
+
+If you set `HOME_CONTROL_SECRET` under `environment:` before, put that same value in the file, and take the variable
+out. A start without the secret's directory, or with a file the app may not read, fails and says so. With an empty
+file a new install starts, but with `secret.key`, and warns in the log.
+
 A stream URL that Home Control hands a device can carry your Jellyfin key. When a speaker, a Cast receiver, an LG
 TV or the Bluetooth player quotes a URL in an error, Home Control removes the URL's query, whatever its scheme, and
 any user name and password, and hides any `api_key`, `ApiKey` or `token` value left in the text, percent-encoded or
