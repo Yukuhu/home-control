@@ -5,6 +5,7 @@ import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.core.PromptPairingResult;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,9 +109,15 @@ class PromptPairingSetupTest extends WebSliceTest {
     void pairingRedirectsToTheNewDevice() throws Exception {
         promptPairing.willAnswer(new PromptPairingResult.Paired(tv("tv")));
 
-        mockMvc.perform(post("/setup/prompt-pair").param("adapter", "webos").param("host", "192.168.1.60").param("name", "LG"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/?device=tv"));
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            mockMvc.perform(post("/setup/prompt-pair").param("adapter", "webos").param("host", "192.168.1.60")
+                            .param("name", "LG"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/?device=tv"));
+
+            assertThat(lines.all()).containsExactly(
+                    "Device paired: \"" + tv("tv").name() + "\" (tv), from 127.0.0.1");
+        }
 
         assertThat(promptPairing.host()).isEqualTo("192.168.1.60");
         assertThat(promptPairing.name()).isEqualTo("LG");

@@ -214,16 +214,19 @@ public class JellyfinSetupService {
                 + info.path("Version").asString("?") + ") as " + user.path("Name").asString(settings.userName());
     }
 
-    public void disconnect() {
-        Optional<JellyfinSettings> settings = settings();
-        settings.filter(s -> s.authMode() == JellyfinSettings.AuthMode.PASSWORD)
+    /** True when there was a connection to end: for one of two at once, as Jellyfin's answer can take a while. */
+    public boolean disconnect() {
+        settings().filter(s -> s.authMode() == JellyfinSettings.AuthMode.PASSWORD)
                 .flatMap(ignored -> connection())
                 .ifPresent(this::revokeQuietly);
+        boolean connected;
         synchronized (this) {
+            connected = settings().isPresent();
             sources.remove(JellyfinSettings.SOURCE_ID); // under the settings' lock: no link writes them back
         }
         login.removeSecrets(List.of(JellyfinSettings.TOKEN_SECRET));
         changeListeners.forEach(Runnable::run);
+        return connected;
     }
 
     private static JsonNode findUser(JsonNode users, String name) {

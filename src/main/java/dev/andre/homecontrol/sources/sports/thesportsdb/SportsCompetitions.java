@@ -109,12 +109,15 @@ public class SportsCompetitions {
         schedule.clear();
     }
 
-    public synchronized void useFreeKey() {
-        if (settingsService.current().keyKind() == SportsSettings.KeyKind.PERSONAL) {
+    /** True when there was a personal key to remove. */
+    public synchronized boolean useFreeKey() {
+        boolean personal = settingsService.current().keyKind() == SportsSettings.KeyKind.PERSONAL;
+        if (personal) {
             login.removeSecrets(List.of(TheSportsDbKeys.SECRET));
         }
         settingsService.update(s -> s.withKeyKind(SportsSettings.KeyKind.FREE));
         schedule.clear();
+        return personal;
     }
 
     private static List<SportsSettings.CompetitionEntry> append(List<SportsSettings.CompetitionEntry> competitions,

@@ -8,6 +8,7 @@ import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.RequestLoginContext;
 import dev.andre.homecontrol.sources.workflows.FakeWorkflowServer;
 import dev.andre.homecontrol.sources.workflows.WorkflowStore;
+import dev.andre.homecontrol.testsupport.FakeLoginContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -113,7 +114,8 @@ class WorkflowEndToEndTest {
                 for (var definition : workflows.all()) workflows.remove(definition.id(), definition.revision(), request);
             }
             if (login.loginRequired()) {
-                login.removePassword(PASSWORD); // the login outlives the last workflow; the next test starts without one
+                // The login outlives the last workflow; the next test starts without one.
+                login.removePassword(PASSWORD, FakeLoginContext.loggedInBrowser());
             }
         } finally {
             enrollment.forget(deviceId);

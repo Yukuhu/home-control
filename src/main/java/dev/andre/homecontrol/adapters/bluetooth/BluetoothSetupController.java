@@ -3,6 +3,8 @@ package dev.andre.homecontrol.adapters.bluetooth;
 import dev.andre.homecontrol.config.ConditionalOnModule;
 import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.core.Device;
+import dev.andre.homecontrol.security.LoginContext;
+import dev.andre.homecontrol.security.SecurityAudit;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -52,9 +54,10 @@ public class BluetoothSetupController {
     }
 
     @PostMapping("/setup/bluetooth/pair")
-    public String pair(@RequestParam String address, RedirectAttributes flash) {
+    public String pair(@RequestParam String address, LoginContext context, RedirectAttributes flash) {
         try {
             BluetoothPairing result = pairing.pair(address);
+            SecurityAudit.devicePaired(result.device(), context.clientAddress());
             if (result.warning() != null) {
                 flash.addFlashAttribute(ERROR, result.warning());
                 return REDIRECT;

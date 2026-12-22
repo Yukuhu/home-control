@@ -281,8 +281,9 @@ are `--env TZ=Europe/Berlin --log-opt max-size=10m --log-opt max-file=3 --stop-t
 `docker compose logs --since 30m shield-remote` shows what the app logged in the last half hour; add `-f` to keep
 following it. On CasaOS the app's page has its logs, or use `docker logs --since 30m` with the container's name.
 
-While everything works the log stays quiet: the start says which [modules](#module-switches) are on, and starting
-something in Jellyfin or VLC on an Android TV or a Mac logs its steps. Beyond that, at the default level, the log says
+While everything works the log stays quiet: the start says which [modules](#module-switches) are on, starting
+something in Jellyfin or VLC on an Android TV or a Mac logs its steps, and logins, pairings and other changes that
+matter to security each leave a line in [the security log](security.md#the-security-log). Beyond that, at the default level, the log says
 what failed:
 
 - a command, a play or a **Test deep link** that failed, for example `POST /devices/{id}/key/{key} for

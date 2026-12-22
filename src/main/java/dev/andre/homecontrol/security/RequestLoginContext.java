@@ -51,6 +51,11 @@ public final class RequestLoginContext implements LoginContext {
     }
 
     @Override
+    public String clientAddress() {
+        return request.getRemoteAddr();
+    }
+
+    @Override
     public String sessionKey() {
         return request.getSession(true).getId();
     }

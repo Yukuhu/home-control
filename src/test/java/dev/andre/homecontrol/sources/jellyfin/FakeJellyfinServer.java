@@ -84,6 +84,12 @@ public final class FakeJellyfinServer implements AutoCloseable {
         return this;
     }
 
+    /** Holds every sign-out until {@code release} opens, then answers as {@link #withConnectableServer} does. */
+    public FakeJellyfinServer holdLogout(CountDownLatch release) {
+        server.hold("POST", "/Sessions/Logout", release, Response.of(204, Response.JSON, new byte[0]));
+        return this;
+    }
+
     /**
      * Has the TV series Northern Lights ({@code item-series.json}, {@code series-episodes.json}) in the library and
      * answers searches, next up and lists of its episodes as Jellyfin does; its episode S2:E5 is half watched.

@@ -11,6 +11,7 @@ import dev.andre.homecontrol.security.PasswordRejectedException;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
 import dev.andre.homecontrol.testsupport.FakeLoginContext;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,7 +117,7 @@ class YouTubeSetupServiceTest {
 
         service.connect(request, httpRequest);
 
-        verify(authorization).start();
+        verify(authorization).start(FakeLoginContext.ADDRESS);
     }
 
     @Test
@@ -130,7 +131,7 @@ class YouTubeSetupServiceTest {
         order.verify(login).storeSecrets(
                 Map.of(YouTubeSettings.CLIENT_ID, VALID_CLIENT_ID, YouTubeSettings.CLIENT_SECRET, "GOCSPX-abc"),
                 "pw-1234567890", "pw-1234567890", httpRequest);
-        order.verify(authorization).start();
+        order.verify(authorization).start(FakeLoginContext.ADDRESS);
     }
 
     @Test
@@ -164,7 +165,7 @@ class YouTubeSetupServiceTest {
 
         assertThatThrownBy(() -> service.connect(request, httpRequest))
                 .isInstanceOf(PasswordRejectedException.class);
-        verify(authorization, never()).start();
+        verify(authorization, never()).start(FakeLoginContext.ADDRESS);
     }
 
     @Test
@@ -176,8 +177,11 @@ class YouTubeSetupServiceTest {
         YouTubeSetupService.ConnectRequest request =
                 new YouTubeSetupService.ConnectRequest(VALID_CLIENT_ID, "GOCSPX-abc", "pw-1234567890", "pw-1234567890");
 
-        service.connect(request, httpRequest);
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            service.connect(request, httpRequest);
 
+            assertThat(lines.all()).containsExactly("Source disconnected: YouTube, from 192.168.1.20");
+        }
         verify(login).removeSecrets(List.of(YouTubeSettings.REFRESH_TOKEN));
         verify(tokens).reset();
     }
@@ -244,6 +248,16 @@ class YouTubeSetupServiceTest {
 
         verify(login).removeSecrets(List.of(YouTubeSettings.CLIENT_ID, YouTubeSettings.CLIENT_SECRET, YouTubeSettings.REFRESH_TOKEN));
         verify(tokens).reset();
+    }
+
+    /** A saved OAuth client alone reaches no account, so removing it ends no connection. */
+    @Test
+    void aDisconnectSaysWhetherAnAccountWasSignedIn() {
+        given(tokens.hasClient()).willReturn(true);
+        given(tokens.hasRefreshToken()).willReturn(false, true);
+
+        assertThat(service.disconnect()).isFalse();
+        assertThat(service.disconnect()).isTrue();
     }
 
     @Test
@@ -561,9 +575,9 @@ class YouTubeSetupServiceTest {
     void authorizeStartsANewCodeAndCancelEndsIt() {
         var pending = new YouTubeAuthorizationService.Status(YouTubeAuthorizationService.State.PENDING, "GQVQ-JKEC",
                 URI.create("https://www.google.com/device"), Instant.parse("2026-09-16T10:30:00Z"), null);
-        given(authorization.start()).willReturn(pending);
+        given(authorization.start(FakeLoginContext.ADDRESS)).willReturn(pending);
 
-        assertThat(service.authorize()).isEqualTo(pending);
+        assertThat(service.authorize(httpRequest)).isEqualTo(pending);
 
         service.cancel();
         verify(authorization).cancel();

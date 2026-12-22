@@ -6,6 +6,7 @@ import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.PasswordRejectedException;
 import dev.andre.homecontrol.security.WrongPasswordException;
 import dev.andre.homecontrol.testsupport.FakeLoginContext;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -120,6 +121,35 @@ class LoginControllerTest {
         verify(login, times(1)).authenticate(any(), any());
     }
 
+    /** One device with ten addresses can lock everybody out; the owner, at an eleventh, has not guessed at all. */
+    @Test
+    void theAnswerSaysWhenTheWholeNetworksGuessesKeepThisAddressWaitingAndTheLogSaysItOnce() {
+        limiter = new LoginRateLimiter(CLOCK, 5, 50, Duration.ofMinutes(15));
+        controller = new LoginController(login, limiter);
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            for (int guess = 0; guess < 200; guess++) {
+                request.setRemoteAddr("192.168.1." + (100 + guess % 10));
+                submit("wrong");
+            }
+            request.setRemoteAddr("192.168.1.7");
+            MockHttpServletResponse owner = new MockHttpServletResponse();
+            controller.submit("right", "/", request, context, owner, model);
+
+            assertThat(owner.getStatus()).isEqualTo(429);
+            assertThat(owner.getHeader("Retry-After")).isEqualTo("900");
+            assertThat(model.getAttribute("error")).isEqualTo("Too many attempts from all browsers on your network"
+                    + " together, so every one of them has to wait. Try again in 15 minutes.");
+            verify(login, times(50)).authenticate(any(), any());
+            assertThat(lines.all()).hasSize(11)
+                    .filteredOn(line -> line.contains("every address"))
+                    .containsExactly("Login locked for every address for 15 min: too many wrong passwords in total,"
+                            + " the last from 192.168.1.109");
+            assertThat(lines.all())
+                    .filteredOn(line -> line.contains("one address")).hasSize(10)
+                    .contains("Login locked for one address for 15 min: too many wrong passwords, from 192.168.1.100");
+        }
+    }
+
     @Test
     void theWaitIsRoundedUpToWholeMinutesAndAtLeastOneSecond() {
         useWindow(Duration.ofSeconds(30));
@@ -193,7 +223,12 @@ class LoginControllerTest {
                 .given(login).changePassword("guess", "new", "new", context);
         RedirectAttributesModelMap first = new RedirectAttributesModelMap();
 
-        controller.changePassword("guess", "new", "new", request, context, first);
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            controller.changePassword("guess", "new", "new", request, context, first);
+
+            assertThat(lines.all()).containsExactly(
+                    "Login locked for one address for 15 min: too many wrong passwords, from 192.168.1.20");
+        }
 
         assertThat(flash(first)).containsEntry("loginError", "The current password is wrong");
         RedirectAttributesModelMap second = new RedirectAttributesModelMap();
@@ -247,9 +282,9 @@ class LoginControllerTest {
     void removingThePasswordReportsSuccessAndClearsTheAddress() {
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
-        assertThat(controller.removePassword("household password", request, redirect)).isEqualTo("redirect:/setup#account");
+        assertThat(controller.removePassword("household password", request, context, redirect)).isEqualTo("redirect:/setup#account");
 
-        verify(login).removePassword("household password");
+        verify(login).removePassword("household password", context);
         assertThat(flash(redirect)).containsEntry("loginMessage",
                 "Password removed. Anyone on your network can open Home Control.");
         assertThat(limiter.blockedFor(ADDRESS)).isEmpty();
@@ -257,25 +292,25 @@ class LoginControllerTest {
 
     @Test
     void aWrongCurrentPasswordIsAGuessAndTheNextRemovalWaits() {
-        willThrow(new WrongPasswordException("The current password is wrong")).given(login).removePassword("guess");
+        willThrow(new WrongPasswordException("The current password is wrong")).given(login).removePassword("guess", context);
         RedirectAttributesModelMap first = new RedirectAttributesModelMap();
 
-        controller.removePassword("guess", request, first);
+        controller.removePassword("guess", request, context, first);
 
         assertThat(flash(first)).containsEntry("loginError", "The current password is wrong");
         RedirectAttributesModelMap second = new RedirectAttributesModelMap();
-        controller.removePassword("household password", request, second);
+        controller.removePassword("household password", request, context, second);
         assertThat(flash(second)).containsEntry("loginError", "Too many attempts. Try again in 15 minutes.");
-        verify(login, times(1)).removePassword(any());
+        verify(login, times(1)).removePassword(any(), any());
     }
 
     @Test
     void aRefusalWhileAccountsAreConnectedIsNotAGuess() {
         willThrow(new PasswordRejectedException("Disconnect Jellyfin first: its credentials need the login password"))
-                .given(login).removePassword("household password");
+                .given(login).removePassword("household password", context);
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
-        controller.removePassword("household password", request, redirect);
+        controller.removePassword("household password", request, context, redirect);
 
         assertThat(flash(redirect)).containsEntry("loginError",
                 "Disconnect Jellyfin first: its credentials need the login password");

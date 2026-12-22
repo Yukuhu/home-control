@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.web;
 
 import dev.andre.homecontrol.security.LoginContext;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.themes.ThemeCatalog;
 import dev.andre.homecontrol.themes.ThemeDescriptor;
 import dev.andre.homecontrol.themes.ThemeException;
@@ -90,6 +91,7 @@ public class ThemeController {
         HttpSession session = request.getSession(false);
         Pending pending = consume(session, token);
         ThemeDescriptor installed = themes.install(pending.bytes(), pending.previousRevision());
+        SecurityAudit.themeInstalled(installed.name(), installed.id(), login.clientAddress());
         redirect.addFlashAttribute("themeMessage", installed.name() + " is installed. Choose it to use it in this browser.");
         return REDIRECT;
     }
@@ -99,6 +101,7 @@ public class ThemeController {
                          @RequestParam(defaultValue = "false") boolean recovery, RedirectAttributes redirect) {
         login.requireLogin();
         themes.remove(id);
+        SecurityAudit.themeRemoved(id, login.clientAddress());
         redirect.addFlashAttribute("themeMessage", "Theme removed.");
         return recovery ? "redirect:" + ThemeViewAdvice.RECOVERY : REDIRECT;
     }

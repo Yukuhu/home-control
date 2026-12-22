@@ -11,6 +11,7 @@ import dev.andre.homecontrol.security.RequestLoginContext;
 import dev.andre.homecontrol.sources.workflows.FakeWorkflowServer;
 import dev.andre.homecontrol.sources.workflows.WorkflowCodec;
 import dev.andre.homecontrol.sources.workflows.WorkflowStore;
+import dev.andre.homecontrol.testsupport.FakeLoginContext;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -50,7 +51,8 @@ class WorkflowE2eTest extends E2eApplicationTest {
             for (var definition : workflows.all()) workflows.remove(definition.id(), definition.revision(), request);
         }
         if (login.loginRequired()) {
-            login.removePassword(PASSWORD); // the login outlives the last workflow; the next test sets it again
+            // The login outlives the last workflow; the next test sets it again.
+            login.removePassword(PASSWORD, FakeLoginContext.loggedInBrowser());
         }
     }
 

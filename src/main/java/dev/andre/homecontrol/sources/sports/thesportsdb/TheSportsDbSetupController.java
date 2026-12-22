@@ -6,6 +6,7 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.sources.sports.settings.SportsSettings;
 import dev.andre.homecontrol.sources.sports.settings.SportsSettingsService;
 import dev.andre.homecontrol.storage.StorageException;
@@ -27,6 +28,7 @@ public class TheSportsDbSetupController {
     private static final String MESSAGE = "sportsMessage";
     private static final String ERROR = "sportsError";
     private static final String SAVE_ERROR = "Could not save sports settings";
+    private static final String SOURCE = "TheSportsDB with a personal key";
     private static final String REDIRECT = "redirect:/setup#sports";
 
     private static final Logger log = LoggerFactory.getLogger(TheSportsDbSetupController.class);
@@ -99,6 +101,7 @@ public class TheSportsDbSetupController {
                       LoginContext context, RedirectAttributes redirect) {
         try {
             competitions.usePersonalKey(new SportsCompetitions.PersonalKey(key, loginPassword, loginPasswordConfirmation), context);
+            SecurityAudit.sourceConnected(SOURCE, context.clientAddress());
             redirect.addFlashAttribute(MESSAGE, "Using your TheSportsDB key");
         } catch (LoginRequiredException _) {
             redirect.addFlashAttribute(ERROR, "Log in again to change sources");
@@ -112,9 +115,11 @@ public class TheSportsDbSetupController {
     }
 
     @PostMapping("/setup/sources/sports/thesportsdb/free-key")
-    public String freeKey(RedirectAttributes redirect) {
+    public String freeKey(LoginContext context, RedirectAttributes redirect) {
         try {
-            competitions.useFreeKey();
+            if (competitions.useFreeKey()) {
+                SecurityAudit.sourceDisconnected(SOURCE, context.clientAddress());
+            }
             redirect.addFlashAttribute(MESSAGE, "Using the free TheSportsDB key");
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);

@@ -509,8 +509,14 @@ class PairingServiceTest {
         await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> !second.isDone());
         release.countDown();
 
-        assertThat(first.get(5, TimeUnit.SECONDS)).isInstanceOf(CodePairingOutcome.Paired.class);
-        assertThat(second.get(5, TimeUnit.SECONDS)).isInstanceOf(CodePairingOutcome.Paired.class);
+        assertThat(first.get(5, TimeUnit.SECONDS))
+                .isInstanceOfSatisfying(CodePairingOutcome.Paired.class, paired -> {
+                    assertThat(paired.first()).isTrue();
+                    assertThat(paired.device().name()).isEqualTo("Living Room Shield");
+                });
+        assertThat(second.get(5, TimeUnit.SECONDS))
+                .isInstanceOfSatisfying(CodePairingOutcome.Paired.class, paired -> assertThat(paired.first())
+                        .as("only one of the two answers is the pairing").isFalse());
         verify(enrollment, times(1)).adoptPaired(any());
     }
 

@@ -5,6 +5,7 @@ import dev.andre.homecontrol.config.Module;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -114,9 +115,9 @@ public class YouTubeSetupController {
     }
 
     @PostMapping("/setup/sources/youtube/authorize")
-    public String authorize(RedirectAttributes redirect) {
+    public String authorize(LoginContext context, RedirectAttributes redirect) {
         try {
-            setup.authorize();
+            setup.authorize(context);
             redirect.addFlashAttribute(MESSAGE, "Enter the code on your phone");
         } catch (YouTubeException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());
@@ -146,9 +147,11 @@ public class YouTubeSetupController {
     }
 
     @PostMapping("/setup/sources/youtube/disconnect")
-    public String disconnect(RedirectAttributes redirect) {
+    public String disconnect(LoginContext context, RedirectAttributes redirect) {
         try {
-            setup.disconnect();
+            if (setup.disconnect()) {
+                SecurityAudit.sourceDisconnected(YouTubeSetupService.SOURCE_NAME, context.clientAddress());
+            }
             redirect.addFlashAttribute(MESSAGE, "YouTube disconnected");
         } catch (YouTubeException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());

@@ -3,6 +3,8 @@ package dev.andre.homecontrol.security;
 import dev.andre.homecontrol.storage.LoginCredential;
 import dev.andre.homecontrol.storage.SecretKeySource;
 import dev.andre.homecontrol.storage.SecretStore;
+import dev.andre.homecontrol.testsupport.FakeLoginContext;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -213,13 +215,63 @@ class LoginServiceTest {
         verify(hasher, never()).hash(anyString());
     }
 
+    /** The guesses are in the log, by address; no password is, right or wrong. */
+    @Test
+    void everyLoginAndPasswordChangeLeavesALineWithoutThePassword() {
+        FakeLoginContext browser = FakeLoginContext.loggedOutBrowser();
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            login.setPassword(PASSWORD, PASSWORD, browser);
+            login.authenticate("a wrong guess", browser);
+            login.authenticate(PASSWORD, browser);
+            assertThatThrownBy(() -> login.changePassword("a wrong guess", "another password", "another password", browser))
+                    .isInstanceOf(WrongPasswordException.class);
+            login.changePassword(PASSWORD, "another password", "another password", browser);
+            assertThatThrownBy(() -> login.removePassword("a wrong guess", browser))
+                    .isInstanceOf(WrongPasswordException.class);
+            login.removePassword("another password", browser);
+
+            assertThat(lines.all()).containsExactly(
+                    "First login password set, from 192.168.1.20",
+                    "Login failed: wrong password, from 192.168.1.20",
+                    "Login succeeded, from 192.168.1.20",
+                    "Login password not changed: wrong current password, from 192.168.1.20",
+                    "Login password changed, from 192.168.1.20",
+                    "Login password not changed: wrong current password, from 192.168.1.20",
+                    "Login password removed, from 192.168.1.20");
+        }
+    }
+
+    @Test
+    void thePasswordSetWithTheFirstAccountIsLoggedAndLaterAccountsAreNot() {
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            MockHttpServletRequest request = firstSecretStored();
+            login.storeSecrets(Map.of("tmdb.credential", "k"), null, null, context(login, request));
+
+            assertThat(lines.all()).containsExactly("First login password set, from 127.0.0.1");
+        }
+    }
+
+    @Test
+    void whatChangesNothingIsNoSecurityEvent() {
+        login.setPassword(PASSWORD, PASSWORD, FakeLoginContext.loggedOutBrowser());
+        FakeLoginContext browser = FakeLoginContext.loggedInBrowser();
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            assertThatThrownBy(() -> login.setPassword("another password", "another password", browser))
+                    .isInstanceOf(PasswordRejectedException.class);
+            assertThatThrownBy(() -> login.changePassword(PASSWORD, "short", "short", browser))
+                    .isInstanceOf(PasswordRejectedException.class);
+
+            assertThat(lines.all()).isEmpty();
+        }
+    }
+
     @Test
     void theCurrentPasswordRemovesTheLogin() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         login.setPassword(PASSWORD, PASSWORD, context(login, request));
         HttpSession before = request.getSession(false);
 
-        login.removePassword(PASSWORD);
+        login.removePassword(PASSWORD, FakeLoginContext.loggedInBrowser());
 
         assertThat(login.loginRequired()).isFalse();
         login.setPassword("a later password", "a later password", context(login, new MockHttpServletRequest()));
@@ -229,8 +281,9 @@ class LoginServiceTest {
     @Test
     void aWrongPasswordDoesNotRemoveTheLogin() {
         login.setPassword(PASSWORD, PASSWORD, context(login, new MockHttpServletRequest()));
+        FakeLoginContext browser = FakeLoginContext.loggedInBrowser();
 
-        assertThatThrownBy(() -> login.removePassword("not the password"))
+        assertThatThrownBy(() -> login.removePassword("not the password", browser))
                 .isInstanceOf(WrongPasswordException.class);
         assertThat(login.loginRequired()).isTrue();
     }
@@ -238,8 +291,9 @@ class LoginServiceTest {
     @Test
     void theLoginStaysWhileAnAccountIsConnectedAndTheRefusalNamesIt() {
         firstSecretStored();
+        FakeLoginContext browser = FakeLoginContext.loggedInBrowser();
 
-        assertThatThrownBy(() -> login.removePassword(PASSWORD))
+        assertThatThrownBy(() -> login.removePassword(PASSWORD, browser))
                 .isInstanceOf(PasswordRejectedException.class)
                 .isNotInstanceOf(WrongPasswordException.class)
                 .hasMessage("Disconnect Jellyfin first: its credentials need the login password");
@@ -250,8 +304,9 @@ class LoginServiceTest {
     void aRefusalNamesEveryConnectedAccountAndAnUnknownKindByItsOwnName() {
         MockHttpServletRequest request = firstSecretStored();
         login.storeSecrets(Map.of("tmdb.api-key", "k", "custom", "x"), null, null, context(login, request));
+        FakeLoginContext browser = FakeLoginContext.loggedInBrowser();
 
-        assertThatThrownBy(() -> login.removePassword(PASSWORD))
+        assertThatThrownBy(() -> login.removePassword(PASSWORD, browser))
                 .isInstanceOf(PasswordRejectedException.class)
                 .hasMessage("Disconnect Jellyfin, TMDB and custom first: their credentials need the login password");
     }
@@ -285,8 +340,9 @@ class LoginServiceTest {
             store.putSecrets(Map.of("tmdb.credential", "c")); // connected while the password was being checked
             return true;
         });
+        FakeLoginContext browser = FakeLoginContext.loggedInBrowser();
 
-        assertThatThrownBy(() -> scripted.removePassword(PASSWORD))
+        assertThatThrownBy(() -> scripted.removePassword(PASSWORD, browser))
                 .isInstanceOf(PasswordRejectedException.class)
                 .hasMessage("Disconnect TMDB first: its credentials need the login password");
         assertThat(store.login()).isPresent();

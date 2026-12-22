@@ -170,7 +170,8 @@ class TmdbSetupServiceTest {
         setup.connect(new TmdbSetupService.ConnectRequest(FakeTmdbServer.READ_TOKEN, LOGIN_PASSWORD, LOGIN_PASSWORD),
                 new RequestLoginContext(new MockHttpServletRequest(), loginService));
 
-        setup.disconnect();
+        assertThat(setup.disconnect()).isTrue();
+        assertThat(setup.disconnect()).as("nothing is left to disconnect").isFalse();
 
         assertThat(setup.credential()).isEmpty();
         assertThat(setup.settings()).isEmpty();

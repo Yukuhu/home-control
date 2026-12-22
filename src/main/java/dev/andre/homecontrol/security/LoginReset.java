@@ -39,6 +39,7 @@ final class LoginReset {
             store.forgetLogin();
             AtomicFiles.write(marker, "The login password was reset; unset home-control.security.reset-login.\n"
                     .getBytes(StandardCharsets.US_ASCII), true);
+            SecurityAudit.loginReset();
             log.warn("home-control.security.reset-login is set: removed the login password, the credentials of the"
                     + " connected content sources and the workflows; unset it again, then set a new password, reconnect"
                     + " the sources and create the workflows again");

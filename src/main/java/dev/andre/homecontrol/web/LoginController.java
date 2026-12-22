@@ -5,6 +5,7 @@ import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRateLimiter;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.security.WrongPasswordException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,7 +17,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.time.Duration;
 import java.util.Optional;
 
 @Controller
@@ -67,11 +67,11 @@ public class LoginController {
         }
         model.addAttribute("next", safeNext(next));
         String address = request.getRemoteAddr();
-        Optional<Duration> blocked = limiter.reserve(address);
-        if (blocked.isPresent()) {
+        Optional<LoginRateLimiter.Lockout> locked = limiter.reserve(address);
+        if (locked.isPresent()) {
             response.setStatus(429);
-            response.setHeader("Retry-After", String.valueOf(Math.max(1, blocked.get().toSeconds())));
-            model.addAttribute(ERROR, tooManyAttempts(blocked.get()));
+            response.setHeader("Retry-After", String.valueOf(Math.max(1, locked.get().remaining().toSeconds())));
+            model.addAttribute(ERROR, tooManyAttempts(locked.get()));
             return LOGIN;
         }
         boolean ok;
@@ -87,6 +87,7 @@ public class LoginController {
             throw e;
         }
         if (!ok) {
+            wrongPassword(address);
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             model.addAttribute(ERROR, "Wrong password");
             return LOGIN;
@@ -131,8 +132,8 @@ public class LoginController {
 
     @PostMapping("/setup/password/remove")
     public String removePassword(@RequestParam(required = false) String current, HttpServletRequest request,
-                                 RedirectAttributes redirect) {
-        guessing(request, redirect, () -> loginService.removePassword(current),
+                                 LoginContext context, RedirectAttributes redirect) {
+        guessing(request, redirect, () -> loginService.removePassword(current, context),
                 "Password removed. Anyone on your network can open Home Control.");
         return SETUP_REDIRECT;
     }
@@ -143,9 +144,9 @@ public class LoginController {
      */
     private void guessing(HttpServletRequest request, RedirectAttributes redirect, Runnable attempt, String success) {
         String address = request.getRemoteAddr();
-        Optional<Duration> blocked = limiter.reserve(address);
-        if (blocked.isPresent()) {
-            redirect.addFlashAttribute(LOGIN_ERROR, tooManyAttempts(blocked.get()));
+        Optional<LoginRateLimiter.Lockout> locked = limiter.reserve(address);
+        if (locked.isPresent()) {
+            redirect.addFlashAttribute(LOGIN_ERROR, tooManyAttempts(locked.get()));
             return;
         }
         try {
@@ -153,7 +154,8 @@ public class LoginController {
             limiter.succeeded(address);
             redirect.addFlashAttribute(LOGIN_MESSAGE, success);
         } catch (WrongPasswordException e) {
-            redirect.addFlashAttribute(LOGIN_ERROR, e.getMessage()); // a wrong guess keeps counting
+            wrongPassword(address);
+            redirect.addFlashAttribute(LOGIN_ERROR, e.getMessage());
         } catch (PasswordRejectedException | LoginBusyException e) {
             limiter.release(address);
             redirect.addFlashAttribute(LOGIN_ERROR, e.getMessage());
@@ -163,9 +165,17 @@ public class LoginController {
         }
     }
 
-    private static String tooManyAttempts(Duration wait) {
-        long minutes = Math.max(1, (wait.toSeconds() + 59) / 60);
-        return "Too many attempts. Try again in " + minutes + (minutes == 1 ? " minute." : " minutes.");
+    /** A wrong guess keeps counting; the one that sets a lockout off puts that in the log. */
+    private void wrongPassword(String address) {
+        limiter.wrong(address).forEach(lockout -> SecurityAudit.lockedOut(lockout, address));
+    }
+
+    /** Someone who has not guessed at all yet learns that the whole network's guesses keep them out. */
+    private static String tooManyAttempts(LoginRateLimiter.Lockout lockout) {
+        long minutes = lockout.minutes();
+        return (lockout.everyone()
+                ? "Too many attempts from all browsers on your network together, so every one of them has to wait."
+                : "Too many attempts.") + " Try again in " + minutes + (minutes == 1 ? " minute." : " minutes.");
     }
 
     /** Only same-application paths: no scheme-relative, backslash or header-splitting tricks. */

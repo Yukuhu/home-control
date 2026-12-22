@@ -8,7 +8,9 @@ import dev.andre.homecontrol.sources.sports.feed.FeedStatus;
 import dev.andre.homecontrol.sources.sports.calendar.SportsCalendars;
 import dev.andre.homecontrol.sources.sports.settings.SportsSettings;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -39,6 +41,18 @@ class SportsSetupControllerTest extends WebSliceTest {
     @Autowired
     MockMvc mockMvc;
 
+    private LoggedLines lines;
+
+    @BeforeEach
+    void listen() {
+        lines = LoggedLines.ofTheSecurityLog();
+    }
+
+    @AfterEach
+    void stopListening() {
+        lines.close();
+    }
+
     @BeforeEach
     void defaults() {
         given(devices.devices()).willReturn(List.of());
@@ -63,6 +77,7 @@ class SportsSetupControllerTest extends WebSliceTest {
                 .andExpect(redirectedUrl("/setup#sports"))
                 .andExpect(flash().attribute("sportsMessage", "Added Bundesliga 2026/27"));
 
+        assertThat(lines.all()).containsExactly("Source connected: sports calendar, from 127.0.0.1");
         ArgumentCaptor<SportsCalendars.AddCalendar> captor = ArgumentCaptor.forClass(SportsCalendars.AddCalendar.class);
         verify(sportsCalendars).add(captor.capture(), any());
         assertThat(captor.getValue()).isEqualTo(new SportsCalendars.AddCalendar(url, "", "pw1234567890", "pw1234567890"));
@@ -104,6 +119,7 @@ class SportsSetupControllerTest extends WebSliceTest {
 
         mockMvc.perform(post("/setup/sources/sports/calendars/c-3f9a1c2b7d4e/remove"))
                 .andExpect(flash().attribute("sportsMessage", "Removed Bundesliga 2026/27"));
+        assertThat(lines.all()).containsExactly("Source disconnected: sports calendar, from 127.0.0.1");
 
         mockMvc.perform(post("/setup/sources/sports/time-zone").param("timeZone", "Europe/London"))
                 .andExpect(flash().attribute("sportsMessage", "Times are shown in Europe/London"));

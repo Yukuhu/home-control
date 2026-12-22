@@ -8,6 +8,9 @@ import java.util.function.BooleanSupplier;
 /** A browser's login without HTTP: logged in or not, and whether {@code LoginService} started a session. */
 public final class FakeLoginContext implements LoginContext {
 
+    /** Where every browser made here sits. */
+    public static final String ADDRESS = "192.168.1.20";
+
     private boolean loggedIn;
     private String startedVersion;
 
@@ -31,6 +34,11 @@ public final class FakeLoginContext implements LoginContext {
     @Override
     public BooleanSupplier whileLoggedIn() {
         return () -> loggedIn;
+    }
+
+    @Override
+    public String clientAddress() {
+        return ADDRESS;
     }
 
     @Override

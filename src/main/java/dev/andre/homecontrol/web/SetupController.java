@@ -14,7 +14,9 @@ import dev.andre.homecontrol.core.Hosts;
 import dev.andre.homecontrol.core.PromptPairing;
 import dev.andre.homecontrol.core.PromptPairingResult;
 import dev.andre.homecontrol.playback.DeepLinkTestProperties;
+import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginService;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.storage.StorageException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -123,7 +125,7 @@ public class SetupController {
     }
 
     @PostMapping("/setup/code")
-    public String code(@RequestParam String code, RedirectAttributes redirect) {
+    public String code(@RequestParam String code, LoginContext context, RedirectAttributes redirect) {
         CodePairing pairing = requireCodePairing();
         CodePairingOutcome result;
         try {
@@ -132,7 +134,12 @@ public class SetupController {
             return notConnected(redirect, e.getMessage());
         }
         return switch (result) {
-            case CodePairingOutcome.Paired() -> "redirect:/";
+            case CodePairingOutcome.Paired(var device, var first) -> {
+                if (first) {
+                    SecurityAudit.devicePaired(device, context.clientAddress());
+                }
+                yield "redirect:/";
+            }
             case CodePairingOutcome.WrongCode() -> notConnected(redirect,
                     "That code was not accepted. The device will show a new one — start again.");
             case CodePairingOutcome.Failed(var reason) -> notConnected(redirect, reason);
@@ -145,7 +152,8 @@ public class SetupController {
      */
     @PostMapping("/setup/prompt-pair")
     public String promptPair(@RequestParam String adapter, @RequestParam String host,
-                             @RequestParam(required = false) String name, RedirectAttributes redirect) {
+                             @RequestParam(required = false) String name, LoginContext context,
+                             RedirectAttributes redirect) {
         String address = host.trim();
         if (!Hosts.isValid(address)) {
             return notConnected(redirect, NOT_A_HOST);
@@ -156,8 +164,11 @@ public class SetupController {
             return notConnected(redirect, "Unknown device type " + adapter);
         }
         return switch (chosen.get().pair(address, name)) {
-            case PromptPairingResult.Paired(var device) -> "redirect:" + UriComponentsBuilder.fromPath("/")
-                    .queryParam("device", device.id()).encode().build().toUriString();
+            case PromptPairingResult.Paired(var device) -> {
+                SecurityAudit.devicePaired(device, context.clientAddress());
+                yield "redirect:" + UriComponentsBuilder.fromPath("/")
+                        .queryParam("device", device.id()).encode().build().toUriString();
+            }
             case PromptPairingResult.Declined(var reason) -> notConnected(redirect, reason);
             case PromptPairingResult.Failed(var reason) -> notConnected(redirect, reason);
         };
@@ -187,9 +198,10 @@ public class SetupController {
     }
 
     @PostMapping("/setup/forget")
-    public String forget(@RequestParam String id, RedirectAttributes redirect) {
+    public String forget(@RequestParam String id, LoginContext context, RedirectAttributes redirect) {
         Optional<Device> device = devices.device(id);
         enrollment.forget(id);
+        device.ifPresent(known -> SecurityAudit.deviceForgotten(known, context.clientAddress()));
         // Without a device the page has no list of them to go back to.
         boolean listed = !devices.devices().isEmpty();
         redirect.addFlashAttribute(listed ? PAIRED_MESSAGE : MESSAGE,

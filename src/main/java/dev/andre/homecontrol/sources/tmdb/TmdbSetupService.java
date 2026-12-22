@@ -76,9 +76,12 @@ public class TmdbSetupService {
         return "TMDB accepted the " + credential.describe();
     }
 
-    public void disconnect() {
+    /** True when there was a connection to end. */
+    public boolean disconnect() {
+        boolean connected = settings().isPresent();
         login.removeSecrets(List.of(TmdbSettings.CREDENTIAL_SECRET));
         sources.remove(TmdbSettings.SOURCE_ID);
+        return connected;
     }
 
     private void validate(TmdbCredential credential) {

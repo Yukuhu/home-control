@@ -6,6 +6,7 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.sources.sports.calendar.SportsCalendars;
 import dev.andre.homecontrol.sources.sports.settings.SportsSettings;
 import dev.andre.homecontrol.sources.sports.settings.SportsSettingsService;
@@ -30,6 +31,8 @@ public class SportsSetupController {
 
     private static final String MESSAGE = "sportsMessage";
     private static final String SAVE_ERROR = "Could not save sports settings";
+    /** Not its label, which can come from the calendar or its link. */
+    private static final String SOURCE = "sports calendar";
     private static final String REDIRECT = "redirect:/setup#sports";
     private static final String ERROR = "sportsError";
     /** The mapping form is far below the section's messages and has its own. */
@@ -57,6 +60,7 @@ public class SportsSetupController {
         try {
             SportsSettings.CalendarEntry entry = calendars.add(
                     new SportsCalendars.AddCalendar(url, label, loginPassword, loginPasswordConfirmation), context);
+            SecurityAudit.sourceConnected(SOURCE, context.clientAddress());
             redirect.addFlashAttribute(MESSAGE, "Added " + entry.label());
         } catch (LoginRequiredException _) {
             failedAdd(redirect, label, "Log in again to change sources");
@@ -75,9 +79,10 @@ public class SportsSetupController {
     }
 
     @PostMapping("/setup/sources/sports/calendars/{id}/remove")
-    public String remove(@PathVariable String id, RedirectAttributes redirect) {
+    public String remove(@PathVariable String id, LoginContext context, RedirectAttributes redirect) {
         try {
             SportsSettings.CalendarEntry entry = calendars.remove(id);
+            SecurityAudit.sourceDisconnected(SOURCE, context.clientAddress());
             redirect.addFlashAttribute(MESSAGE, "Removed " + entry.label());
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());

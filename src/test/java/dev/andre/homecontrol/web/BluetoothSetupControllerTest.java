@@ -11,6 +11,7 @@ import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 import static dev.andre.homecontrol.adapters.bluetooth.bluez.BluetoothDeviceInfo.A2DP_SINK;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -156,9 +158,14 @@ class BluetoothSetupControllerTest extends WebSliceTest {
         String warning = "Paired JBL Flip 5, but it did not connect: The speaker did not answer";
         given(bluetoothPairing.pair("AA:BB:CC:DD:EE:FF")).willReturn(new BluetoothPairing(device, warning));
 
-        mockMvc.perform(post("/setup/bluetooth/pair").param("address", "AA:BB:CC:DD:EE:FF"))
-                .andExpect(redirectedUrl("/setup#bluetooth"))
-                .andExpect(flash().attribute("bluetoothError", warning));
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            mockMvc.perform(post("/setup/bluetooth/pair").param("address", "AA:BB:CC:DD:EE:FF"))
+                    .andExpect(redirectedUrl("/setup#bluetooth"))
+                    .andExpect(flash().attribute("bluetoothError", warning));
+
+            assertThat(lines.all()).containsExactly(
+                    "Device paired: \"JBL Flip 5\" (bluetooth-aa-bb-cc-dd-ee-ff), from 127.0.0.1");
+        }
     }
 
     @Test

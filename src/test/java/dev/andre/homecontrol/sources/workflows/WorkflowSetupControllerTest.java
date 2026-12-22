@@ -3,7 +3,9 @@ package dev.andre.homecontrol.sources.workflows;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.PasswordRejectedException;
 import dev.andre.homecontrol.testsupport.FullAppTest;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +29,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class WorkflowSetupControllerTest extends WebSliceTest {
     @Autowired MockMvc mvc;
+
+    private LoggedLines lines;
+
+    @BeforeEach
+    void listen() {
+        lines = LoggedLines.ofTheSecurityLog();
+    }
+
+    @AfterEach
+    void stopListening() {
+        lines.close();
+    }
     final String id = "w-0123456789ab";
     WorkflowDefinition saved;
 
@@ -370,6 +384,7 @@ class WorkflowSetupControllerTest extends WebSliceTest {
         mvc.perform(post("/setup/workflows/" + id + "/remove-invalid"))
                 .andExpect(redirectedUrl("/setup#workflows"))
                 .andExpect(flash().attribute("workflowMessage", "Unreadable workflow removed"));
+        assertThat(lines.all()).containsExactly("Source disconnected: workflow, from 127.0.0.1");
         verify(workflowStore).removeInvalid(eq(id), any());
         for (String token : List.of("invalid-Lg", "invalid-!", "invalid-dy0wMTIzNDU2Nzg5YWI")) {
             mvc.perform(post("/setup/workflows/" + token + "/remove-invalid")).andExpect(status().isBadRequest());
@@ -409,6 +424,7 @@ class WorkflowSetupControllerTest extends WebSliceTest {
                 .andExpect(redirectedUrl("/setup#workflows"))
                 .andExpect(flash().attribute("workflowMessage", "Workflow removed"));
         verify(workflowStore).remove(eq(id), eq(3L), any());
+        assertThat(lines.all()).containsExactly("Source disconnected: workflow, from 127.0.0.1");
         when(login.loginRequired()).thenReturn(false);
         when(login.isAuthenticated(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(false);
         mvc.perform(post("/setup/workflows/" + id + "/remove-invalid")).andExpect(status().isUnauthorized());
@@ -446,6 +462,7 @@ class WorkflowSetupControllerTest extends WebSliceTest {
                         .param("templateMode", "REPLACE").param("template", "https://media.example/{path}")
                         .param("mimeType", "video/mp4").param("expectedRevision", "0"))
                 .andExpect(status().is3xxRedirection());
+        assertThat(lines.all()).containsExactly("Source connected: workflow, from 127.0.0.1");
         var draft = captureCreatedDraft();
         assertThat(draft.calls()).extracting(WorkflowDraft.Call::name).containsExactly("token", "stream");
         assertThat(draft.calls().get(1).headers().getFirst().value()).isEqualTo("Bearer {token}");
@@ -460,6 +477,7 @@ class WorkflowSetupControllerTest extends WebSliceTest {
         form.set("calls[0].headersMode", "KEEP");
         mvc.perform(post("/setup/workflows/" + definition.id()).params(form))
                 .andExpect(status().is3xxRedirection());
+        assertThat(lines.all()).as("a change connects nothing new").isEmpty();
         var call = captureUpdatedDraft().calls().getFirst();
         assertThat(call.name()).isEqualTo("renamed");
         assertThat(call.url()).isEqualTo("https://api.example/saved-secret");

@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -69,6 +71,67 @@ class LoginRateLimiterTest {
         }
 
         assertThat(limiter.blockedFor("10.0.0.2")).isEmpty();
+    }
+
+    private List<Boolean> reportsOf(String address) {
+        assertThat(limiter.reserve(address)).isEmpty();
+        return limiter.wrong(address).stream().map(LoginRateLimiter.Lockout::everyone).toList();
+    }
+
+    @Test
+    void theGuessThatLocksAnAddressOutReportsItOnce() {
+        for (int i = 0; i < 4; i++) {
+            assertThat(reportsOf("10.0.0.2")).isEmpty();
+        }
+
+        assertThat(limiter.reserve("10.0.0.2")).isEmpty();
+        assertThat(limiter.wrong("10.0.0.2"))
+                .containsExactly(new LoginRateLimiter.Lockout(Duration.ofMinutes(15), false));
+        assertThat(limiter.reserve("10.0.0.2"))
+                .contains(new LoginRateLimiter.Lockout(Duration.ofMinutes(15), false));
+        assertThat(limiter.wrong("10.0.0.2")).isEmpty();
+    }
+
+    @Test
+    void theGuessThatLocksEveryoneOutReportsThatToo() {
+        for (int guess = 0; guess < 49; guess++) {
+            assertThat(reportsOf("10.0.1." + guess)).isEmpty();
+        }
+
+        assertThat(reportsOf("10.0.2.1")).containsExactly(true);
+        assertThat(limiter.reserve("10.0.2.2")).get()
+                .extracting(LoginRateLimiter.Lockout::everyone).isEqualTo(true);
+    }
+
+    /** A guess for each one that expires keeps an address at its limit for as long as it goes on. */
+    @Test
+    void guessingThatGoesOnIsReportedOncePerWindow() {
+        List<Boolean> reports = new ArrayList<>();
+        for (int minutes = 0; minutes < 60; minutes += 3) {
+            reports.addAll(reportsOf("10.0.0.2"));
+            advance(Duration.ofMinutes(3));
+        }
+
+        assertThat(reports).containsExactly(false, false, false, false);
+    }
+
+    @Test
+    void aLoginThatSucceedsMakesTheNextLockoutWorthReportingAgain() {
+        for (int i = 0; i < 5; i++) {
+            reportsOf("10.0.0.2");
+        }
+        limiter.succeeded("10.0.0.2");
+        for (int i = 0; i < 4; i++) {
+            assertThat(reportsOf("10.0.0.2")).isEmpty();
+        }
+
+        assertThat(reportsOf("10.0.0.2")).containsExactly(false);
+    }
+
+    @Test
+    void aLockoutIsToldInWholeMinutes() {
+        assertThat(new LoginRateLimiter.Lockout(Duration.ofSeconds(61), true).minutes()).isEqualTo(2);
+        assertThat(new LoginRateLimiter.Lockout(Duration.ZERO, true).minutes()).isEqualTo(1);
     }
 
     @Test

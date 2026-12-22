@@ -10,6 +10,7 @@ import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.RequestLoginContext;
+import dev.andre.homecontrol.testsupport.FakeLoginContext;
 import dev.andre.homecontrol.themes.ThemeCatalog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +47,8 @@ class LoginGatingE2eTest extends E2eApplicationTest {
     @AfterEach
     void removeTheSecretAndTheLogin() {
         login.removeSecrets(List.of("e2e.token"));
-        login.removePassword(PASSWORD); // the login outlives the last secret; the next test sets it again
+        // The login outlives the last secret; the next test sets it again.
+        login.removePassword(PASSWORD, FakeLoginContext.loggedInBrowser());
     }
 
     @BrowserTest

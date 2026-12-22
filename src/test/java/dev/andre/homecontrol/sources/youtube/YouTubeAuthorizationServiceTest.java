@@ -4,6 +4,7 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,8 @@ import static org.mockito.Mockito.doAnswer;
 
 class YouTubeAuthorizationServiceTest {
 
+    private static final String ADDRESS = "192.168.1.20";
+
     @TempDir
     Path tempDir;
 
@@ -77,7 +80,7 @@ class YouTubeAuthorizationServiceTest {
 
     @Test
     void startShowsTheCodeButNeverTheDeviceCode() {
-        YouTubeAuthorizationService.Status status = authorization.start();
+        YouTubeAuthorizationService.Status status = authorization.start(ADDRESS);
 
         assertThat(status.state()).isEqualTo(YouTubeAuthorizationService.State.PENDING);
         assertThat(status.userCode()).isEqualTo("GQVQ-JKEC");
@@ -92,7 +95,7 @@ class YouTubeAuthorizationServiceTest {
         fake.holdWhen("POST", "/oauth/device/code", request -> true, release,
                 FakeGoogleServer.Canned.fixture(200, "oauth-device-code.json"));
         CompletableFuture<YouTubeAuthorizationService.Status> starting =
-                CompletableFuture.supplyAsync(authorization::start);
+                CompletableFuture.supplyAsync(() -> authorization.start(ADDRESS));
         await().until(() -> fake.count("/oauth/device/code") == 1);
 
         try {
@@ -119,7 +122,7 @@ class YouTubeAuthorizationServiceTest {
                 Thread.currentThread().interrupt();
             }
         });
-        authorization.start();
+        authorization.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
         CompletableFuture<Boolean> polling = CompletableFuture.supplyAsync(authorization::pollOnce);
         assertThat(hookRuns.await(5, TimeUnit.SECONDS)).isTrue();
@@ -138,13 +141,13 @@ class YouTubeAuthorizationServiceTest {
     @Test
     void aCodeReplacedWhileGoogleAnswersIsNotGranted() throws Exception {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
         CountDownLatch release = new CountDownLatch(1);
         fake.holdWhen("POST", "/oauth/device/code", request -> true, release,
                 FakeGoogleServer.Canned.fixture(200, "oauth-device-code.json"));
         CompletableFuture<YouTubeAuthorizationService.Status> replacing =
-                CompletableFuture.supplyAsync(authorization::start);
+                CompletableFuture.supplyAsync(() -> authorization.start(ADDRESS));
         await().until(() -> fake.count("/oauth/device/code") == 2);
 
         // The background poll comes due while the new code is requested: the old code is no longer the user's.
@@ -162,7 +165,7 @@ class YouTubeAuthorizationServiceTest {
     void aGrantThatCannotBeKeptEndsAsFailed() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
         doThrow(new IllegalStateException("the data directory is read-only")).when(secrets).putSecrets(any());
-        authorization.start();
+        authorization.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
 
         assertThat(authorization.pollOnce()).isFalse();
@@ -171,13 +174,27 @@ class YouTubeAuthorizationServiceTest {
         assertThat(authorization.status().message()).contains("the data directory is read-only");
     }
 
+    /** The code is granted on Google's page minutes later, when no request is left to say who asked for it. */
+    @Test
+    void aGrantIsLoggedWithTheAddressThatAskedForTheCode() {
+        fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
+        authorization.start("192.168.1.99");
+        authorization.start(ADDRESS);
+        clock.advance(Duration.ofSeconds(5));
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            authorization.pollOnce();
+
+            assertThat(lines.all()).containsExactly("Source connected: YouTube, from 192.168.1.20");
+        }
+    }
+
     @Test
     void aStartCancelledWhileGoogleAnswersShowsNoCode() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         fake.holdWhen("POST", "/oauth/device/code", request -> true, release,
                 FakeGoogleServer.Canned.fixture(200, "oauth-device-code.json"));
         CompletableFuture<YouTubeAuthorizationService.Status> starting =
-                CompletableFuture.supplyAsync(authorization::start);
+                CompletableFuture.supplyAsync(() -> authorization.start(ADDRESS));
         await().until(() -> fake.count("/oauth/device/code") == 1);
 
         authorization.cancel();
@@ -190,7 +207,7 @@ class YouTubeAuthorizationServiceTest {
     @Test
     void pollsOnlyWhenDue() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(428, "oauth-token-pending.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         authorization.pollOnce();
         assertThat(fake.count("/oauth/token")).isZero();
@@ -203,7 +220,7 @@ class YouTubeAuthorizationServiceTest {
     @Test
     void pendingWaitsTheInterval() {
         fake.oauthApproves();
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -224,7 +241,7 @@ class YouTubeAuthorizationServiceTest {
     void slowDownAddsFiveSeconds() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(403, "oauth-token-slow-down.json"),
                 FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -244,7 +261,7 @@ class YouTubeAuthorizationServiceTest {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
         AtomicInteger connectedCount = new AtomicInteger();
         authorization.onConnected(connectedCount::incrementAndGet);
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         boolean stillPending = authorization.pollOnce();
@@ -286,7 +303,7 @@ class YouTubeAuthorizationServiceTest {
         YouTubeAuthorizationService granting = authorizationOn(interleaved);
         YouTubeSetupService setup = setupOn(interleaved, granting);
         setup.update(current -> current.withLoungeDevice("cast-10-0-0-5", true).withLoungeDevice("kitchen", true));
-        granting.start();
+        granting.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
 
         interleaved.afterNextRead(() -> setup.forgetDevice("cast-10-0-0-5"));
@@ -310,7 +327,7 @@ class YouTubeAuthorizationServiceTest {
             setup.update(current -> current.withConnection(current.connectedAt(), "chan-1", "Andre"));
             interleaved.afterNextRead(() -> setup.forgetDevice("cast-10-0-0-5"));
         });
-        granting.start();
+        granting.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
 
         assertThat(granting.pollOnce()).isFalse();
@@ -348,7 +365,7 @@ class YouTubeAuthorizationServiceTest {
 
     private void grant() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
         assertThat(authorization.pollOnce()).isFalse();
     }
@@ -426,7 +443,7 @@ class YouTubeAuthorizationServiceTest {
     @Test
     void aDenialEndsThePending() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(403, "oauth-token-denied.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -439,7 +456,7 @@ class YouTubeAuthorizationServiceTest {
     @Test
     void anExpiredTokenEndsThePending() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(400, "oauth-token-expired.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -451,7 +468,7 @@ class YouTubeAuthorizationServiceTest {
 
     @Test
     void aLocalExpiryEndsThePendingWithoutARequest() {
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofMinutes(31));
         authorization.pollOnce();
@@ -465,7 +482,7 @@ class YouTubeAuthorizationServiceTest {
     void aFailedResultEndsThePending() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400,
                 "{\"error\":\"invalid_grant\",\"error_description\":\"Malformed auth code.\"}"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -480,7 +497,7 @@ class YouTubeAuthorizationServiceTest {
         // The poll posts the client secret and the device code; Google's description could quote either.
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400, "{\"error\":\"invalid_request\","
                 + "\"error_description\":\"client_secret=GOCSPX-leak device_code=dc-leak\"}"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -494,7 +511,7 @@ class YouTubeAuthorizationServiceTest {
     void anErrorCodeNotShapedLikeOAuthsNeverReachesTheStatus() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400,
                 "{\"error\":\"client_secret=GOCSPX-leak\"}"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         authorization.pollOnce();
@@ -506,7 +523,7 @@ class YouTubeAuthorizationServiceTest {
     @Test
     void aGrantWithoutARefreshTokenEndsAsFailedInHomeControlsWords() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-refresh-granted.json"));
-        authorization.start();
+        authorization.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -519,7 +536,7 @@ class YouTubeAuthorizationServiceTest {
 
     @Test
     void networkTroubleKeepsPolling() {
-        authorization.start();
+        authorization.start(ADDRESS);
         fake.close();
 
         clock.advance(Duration.ofSeconds(5));
@@ -539,7 +556,7 @@ class YouTubeAuthorizationServiceTest {
                 "Home Control is busy talking to Google; try again in a moment")).when(oauth).poll(any(), any(), any());
         YouTubeAuthorizationService busy = new YouTubeAuthorizationService(oauth, secrets, tokens, sourceSettings,
                 clock, false);
-        busy.start();
+        busy.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
         boolean stillPending = busy.pollOnce();
@@ -552,7 +569,7 @@ class YouTubeAuthorizationServiceTest {
 
     @Test
     void cancelReturnsToIdle() {
-        authorization.start();
+        authorization.start(ADDRESS);
         authorization.cancel();
 
         assertThat(authorization.status().state()).isEqualTo(YouTubeAuthorizationService.State.IDLE);
@@ -566,18 +583,18 @@ class YouTubeAuthorizationServiceTest {
         given(secrets.secret(YouTubeSettings.CLIENT_ID)).willReturn(Optional.empty());
         given(secrets.secret(YouTubeSettings.CLIENT_SECRET)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authorization.start())
+        assertThatThrownBy(() -> authorization.start(ADDRESS))
                 .isInstanceOf(YouTubeException.class)
                 .extracting(e -> ((YouTubeException) e).kind())
                 .isEqualTo(ContentSourceException.Kind.NOT_CONFIGURED);
-        assertThatThrownBy(() -> authorization.start()).hasMessage("Save the OAuth client ID and secret first");
+        assertThatThrownBy(() -> authorization.start(ADDRESS)).hasMessage("Save the OAuth client ID and secret first");
     }
 
     @Test
     void aSecondStartReplacesThePending() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(428, "oauth-token-pending.json"));
-        authorization.start();
-        authorization.start();
+        authorization.start(ADDRESS);
+        authorization.start(ADDRESS);
 
         assertThat(fake.count("/oauth/device/code")).isEqualTo(2);
         assertThat(authorization.status().state()).isEqualTo(YouTubeAuthorizationService.State.PENDING);
@@ -587,7 +604,7 @@ class YouTubeAuthorizationServiceTest {
     void startWithAClientIdButNoSecretIsRefusedBeforeAskingGoogle() {
         given(secrets.secret(YouTubeSettings.CLIENT_SECRET)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authorization.start()).hasMessage("Save the OAuth client ID and secret first");
+        assertThatThrownBy(() -> authorization.start(ADDRESS)).hasMessage("Save the OAuth client ID and secret first");
         assertThat(fake.count("/oauth/device/code")).isZero();
     }
 
@@ -596,7 +613,7 @@ class YouTubeAuthorizationServiceTest {
         YouTubeAuthorizationService failing = withPoll(service -> {
             throw new YouTubeException(ContentSourceException.Kind.SERVER_ERROR, "Google answered HTTP 503");
         });
-        failing.start();
+        failing.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -612,7 +629,7 @@ class YouTubeAuthorizationServiceTest {
             throw new YouTubeException(ContentSourceException.Kind.UNAUTHORIZED,
                     "Google rejected the client ID or client secret.");
         });
-        refused.start();
+        refused.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -629,7 +646,7 @@ class YouTubeAuthorizationServiceTest {
             service.cancel();
             throw new YouTubeException(ContentSourceException.Kind.UNREACHABLE, "Could not reach Google");
         });
-        cancelled.start();
+        cancelled.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -643,11 +660,11 @@ class YouTubeAuthorizationServiceTest {
         AtomicInteger polls = new AtomicInteger();
         YouTubeAuthorizationService restarted = withPoll(service -> {
             if (polls.incrementAndGet() == 1) {
-                service.start();
+                service.start(ADDRESS);
             }
             throw new YouTubeException(ContentSourceException.Kind.UNAUTHORIZED, "refused");
         });
-        restarted.start();
+        restarted.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -663,7 +680,7 @@ class YouTubeAuthorizationServiceTest {
             service.cancel();
             return new GoogleOAuthClient.TokenPoll.Denied();
         });
-        cancelled.start();
+        cancelled.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -676,11 +693,11 @@ class YouTubeAuthorizationServiceTest {
         AtomicInteger polls = new AtomicInteger();
         YouTubeAuthorizationService restarted = withPoll(service -> {
             if (polls.incrementAndGet() == 1) {
-                service.start();
+                service.start(ADDRESS);
             }
             return new GoogleOAuthClient.TokenPoll.Denied();
         });
-        restarted.start();
+        restarted.start(ADDRESS);
 
         clock.advance(Duration.ofSeconds(5));
 
@@ -692,7 +709,7 @@ class YouTubeAuthorizationServiceTest {
     void aCancelWhileTheConnectHookRunsKeepsTheCancel() {
         fake.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
         authorization.onConnected(authorization::cancel);
-        authorization.start();
+        authorization.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
 
         authorization.pollOnce();
@@ -709,7 +726,7 @@ class YouTubeAuthorizationServiceTest {
             throw new IllegalStateException("the channel lookup failed");
         });
         authorization.onConnected(laterHooks::incrementAndGet);
-        authorization.start();
+        authorization.start(ADDRESS);
         clock.advance(Duration.ofSeconds(5));
 
         authorization.pollOnce();
@@ -730,7 +747,7 @@ class YouTubeAuthorizationServiceTest {
                 URI.create(fake.base() + "/oauth"), clock);
         try (YouTubeAuthorizationService background = new YouTubeAuthorizationService(oauth, secrets, tokens,
                 sourceSettings, clock, true)) {
-            background.start();
+            background.start(ADDRESS);
             clock.advance(Duration.ofSeconds(5));
 
             await().atMost(Duration.ofSeconds(10)).until(() ->
