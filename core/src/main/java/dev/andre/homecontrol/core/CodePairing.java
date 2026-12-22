@@ -11,8 +11,8 @@ public interface CodePairing {
     boolean inProgress();
 
     /**
-     * Starts a pairing attempt; the device shows a code. A new attempt replaces an unfinished one. Without a
-     * {@code name}, a registered device that is paired again keeps the name it has.
+     * Starts a pairing attempt; the device shows a code. A new attempt replaces an unfinished one. A registered
+     * device that is paired again keeps the name it has, unless it was reset and a {@code name} is given.
      *
      * @param name          what someone typed as the device's name; null or blank when nobody did
      * @param announcedName what the device calls itself on the network, for a new one without a typed name; null or

@@ -177,7 +177,7 @@
                         <span th:text="${device.host()}">192.168.1.50</span>, <a href="#devices">pair it there</a>
                         without forgetting it first, and it stays the same device here. If its address has changed,
                         <th:block th:if="${device.kind().name() == 'ANDROID_TV'}">switch it on: Home Control finds it again by
-                            itself, or you pair it at its new address.</th:block>
+                            itself, or you pair it at its new address. If it was reset as well, forget it here first.</th:block>
                         <th:block th:unless="${device.kind().name() == 'ANDROID_TV'}">forget it here and pair it at its new
                             address.</th:block></th:block></p>
                 <th:block th:if="${deepLinkTestable.contains(device.id())}">

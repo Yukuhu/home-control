@@ -316,7 +316,7 @@ class SetupControllerTest extends WebSliceTest {
         assertThat(wordsOf(page)).contains("Needs pairing again. If it is still at 10.0.0.5, pair it there"
                 + " without forgetting it first, and it stays the same device here."
                 + " If its address has changed, switch it on: Home Control finds it again by itself,"
-                + " or you pair it at its new address.");
+                + " or you pair it at its new address. If it was reset as well, forget it here first.");
         assertThat(page).contains("<a href=\"#devices\">pair it there</a>").doesNotContain("href=\"#bluetooth\"");
     }
 
