@@ -40,8 +40,8 @@ public record ProcessUser(String name, long uid, long gid) {
         return name == null || name.isBlank() || name.equals("?") ? ids : name + " (" + ids + ")";
     }
 
-    /** The owner to hand a file to, as {@code chown} takes it. */
-    String owner() {
-        return uid + ":" + gid;
+    /** The command that hands a directory to this user; what follows it names the directory. */
+    String chown() {
+        return "chown -R " + uid + ":" + gid;
     }
 }

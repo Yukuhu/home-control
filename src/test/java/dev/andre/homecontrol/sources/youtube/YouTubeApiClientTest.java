@@ -10,6 +10,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -61,6 +62,21 @@ class YouTubeApiClientTest {
         FakeGoogleServer.Recorded recorded = fake.requests("/youtube/v3/subscriptions").getFirst();
         assertThat(recorded.header("authorization")).isEqualTo("Bearer ya29.first");
         assertThat(ledger.usage().units()).isEqualTo(1);
+    }
+
+    @Test
+    void aCallGoesAheadWhenItsChargeCannotBeStored() throws IOException {
+        Path blocked = Files.writeString(tempDir.resolve("not-a-directory"), "");
+        QuotaLedger unstored = new QuotaLedger(blocked.resolve("youtube-quota.json"),
+                MutableClock.at(Instant.parse("2026-09-16T10:00:00Z")), 10000, 20);
+        fake.respond("GET", "/youtube/v3/channels", FakeGoogleServer.Canned.fixture(200, "channels-mine.json"));
+
+        JsonNode result = new YouTubeApiClient(new YouTubeHttp(fake.properties()),
+                URI.create(fake.base() + "/youtube/v3"), tokens, unstored)
+                .get(QuotaLedger.Call.CHANNELS_LIST, "channels", Map.of("part", "snippet", "mine", "true"));
+
+        assertThat(result.path("items").path(0).path("id").asString()).isEqualTo("UC4fixtureHomeControl00a");
+        assertThat(unstored.usage().units()).isEqualTo(1);
     }
 
     @Test

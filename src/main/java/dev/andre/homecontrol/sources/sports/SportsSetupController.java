@@ -60,7 +60,7 @@ public class SportsSetupController {
             failedAdd(redirect, label, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            failedAdd(redirect, label, SAVE_ERROR);
+            failedAdd(redirect, label, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }
@@ -79,7 +79,7 @@ public class SportsSetupController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }
@@ -104,7 +104,7 @@ public class SportsSetupController {
             redirect.addFlashAttribute(MESSAGE, message);
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
     }
 
@@ -124,7 +124,7 @@ public class SportsSetupController {
             flash.addFlashAttribute(ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            flash.addFlashAttribute(ERROR, SAVE_ERROR);
+            flash.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return "redirect:/setup#sports-providers";
     }

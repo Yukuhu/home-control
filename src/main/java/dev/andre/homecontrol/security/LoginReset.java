@@ -42,8 +42,7 @@ final class LoginReset {
             log.warn("home-control.security.reset-login is set: removed the login password and the credentials of the"
                     + " connected content sources; unset it again, then set a new password and reconnect them");
         } catch (IOException e) {
-            throw new StorageException("Could not record the login reset in " + marker
-                    + "; check that /data is bind-mounted and writable", e);
+            throw StorageException.cannotWrite("Could not record the login reset in " + marker, e);
         }
     }
 }

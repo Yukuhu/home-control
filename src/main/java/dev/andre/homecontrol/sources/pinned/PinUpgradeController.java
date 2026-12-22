@@ -40,7 +40,7 @@ public class PinUpgradeController {
         } catch (StorageException e) {
             log.warn("Could not save a pinned link", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of(MESSAGE, "Could not save the pinned link"));
+                    .body(Map.of(MESSAGE, e.withAdvice("Could not save the pinned link")));
         }
     }
 }

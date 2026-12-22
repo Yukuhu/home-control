@@ -54,7 +54,7 @@ public class TheSportsDbSetupController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }
@@ -68,7 +68,7 @@ public class TheSportsDbSetupController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }
@@ -88,7 +88,7 @@ public class TheSportsDbSetupController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }
@@ -106,7 +106,7 @@ public class TheSportsDbSetupController {
             redirect.addFlashAttribute(ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }
@@ -118,7 +118,7 @@ public class TheSportsDbSetupController {
             redirect.addFlashAttribute(MESSAGE, "Using the free TheSportsDB key");
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            redirect.addFlashAttribute(ERROR, SAVE_ERROR);
+            redirect.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
         }
         return REDIRECT;
     }

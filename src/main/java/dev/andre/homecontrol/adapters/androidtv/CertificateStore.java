@@ -39,6 +39,7 @@ public class CertificateStore {
     private static final Logger log = LoggerFactory.getLogger(CertificateStore.class);
 
     private static final String KEYSTORE_TYPE = "PKCS12";
+    private static final String CHECK_PASSWORD = "check the keystore password and file permissions";
 
     private final Path file;
     private final Supplier<char[]> passwordSource;
@@ -69,10 +70,7 @@ public class CertificateStore {
         try {
             openOrEmpty();
         } catch (Exception e) {
-            throw new StorageException(
-                    "Could not read keystore " + file
-                            + "; check the keystore password and file permissions",
-                    e);
+            throw new StorageException("Could not read keystore " + file + "; " + CHECK_PASSWORD, e);
         }
         restrictToOwner();
     }
@@ -108,10 +106,7 @@ public class CertificateStore {
             KeyPair keyPair = new KeyPair(certificate.getPublicKey(), privateKey);
             return Optional.of(new ClientCertificate(keyPair, (X509Certificate) certificate));
         } catch (Exception e) {
-            throw new StorageException(
-                    "Could not read keystore " + file
-                            + "; check the keystore password and file permissions",
-                    e);
+            throw new StorageException("Could not read keystore " + file + "; " + CHECK_PASSWORD, e);
         }
     }
 
@@ -122,9 +117,7 @@ public class CertificateStore {
                     new Certificate[]{credential.certificate()});
             write(keyStore);
         } catch (Exception e) {
-            throw new StorageException(
-                    "Could not write keystore " + file + "; check file permissions",
-                    e);
+            throw StorageException.cannotWrite("Could not write keystore " + file, e, "check file permissions");
         }
     }
 
@@ -137,10 +130,8 @@ public class CertificateStore {
             keyStore.deleteEntry(alias);
             write(keyStore);
         } catch (Exception e) {
-            throw new StorageException(
-                    "Could not delete credential " + alias + " from keystore " + file
-                            + "; check the keystore password and file permissions",
-                    e);
+            throw StorageException.cannotWrite("Could not delete credential " + alias + " from keystore " + file, e,
+                    CHECK_PASSWORD);
         }
     }
 
@@ -167,10 +158,8 @@ public class CertificateStore {
             }
             return removed;
         } catch (Exception e) {
-            throw new StorageException(
-                    "Could not remove unused credentials from keystore " + file
-                            + "; check the keystore password and file permissions",
-                    e);
+            throw StorageException.cannotWrite("Could not remove unused credentials from keystore " + file, e,
+                    CHECK_PASSWORD);
         }
     }
 
@@ -215,7 +204,7 @@ public class CertificateStore {
             AtomicFiles.write(file, out.toByteArray(), true);
             return true;
         } catch (IOException | GeneralSecurityException e) {
-            throw new StorageException("Could not re-protect keystore " + file + "; check file permissions", e);
+            throw StorageException.cannotWrite("Could not re-protect keystore " + file, e, "check file permissions");
         }
     }
 

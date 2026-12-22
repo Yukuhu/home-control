@@ -150,7 +150,7 @@ public final class SecretKeySource {
             AtomicFiles.write(keyFile, (Base64.getEncoder().encodeToString(key) + "\n").getBytes(StandardCharsets.US_ASCII), false);
             return new SecretKeySpec(key, "AES");
         } catch (IOException e) {
-            throw new StorageException("Could not create " + keyFile + "; check that /data is bind-mounted and writable", e);
+            throw StorageException.cannotWrite("Could not create " + keyFile, e);
         } finally {
             Arrays.fill(key, (byte) 0);
         }

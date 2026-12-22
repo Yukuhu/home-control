@@ -1,13 +1,18 @@
 package dev.andre.homecontrol.sources.workflows;
 
 import dev.andre.homecontrol.security.LoginService;
+import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.testsupport.FakeLoginContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.validation.DirectFieldBindingResult;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +30,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** What the editor shows when saving, testing, switching or removing a workflow cannot be done. */
+@ExtendWith(OutputCaptureExtension.class)
 class WorkflowSetupControllerActionsTest {
 
     private static final String ID = "w-0123456789ab";
@@ -78,6 +84,48 @@ class WorkflowSetupControllerActionsTest {
 
         assertThat(errors()).extracting(WorkflowSetupController.ErrorView::message)
                 .containsExactly("Could not save the workflow. Check the settings and try again.");
+    }
+
+    /** Nothing in the form is wrong then, so "check the settings" would send the household looking in vain. */
+    @Test
+    void aSaveTheDiskHasNoRoomForSaysSoAndIsLogged(CapturedOutput output) {
+        when(store.find(ID)).thenReturn(Optional.of(saved()));
+        when(store.update(eq(ID), eq(3L), any(), any())).thenThrow(fullDisk());
+        var form = WorkflowForm.from(saved());
+
+        String view = controller.update(ID, form, new DirectFieldBindingResult(form, "workflowForm"),
+                new MockHttpServletRequest(), FakeLoginContext.loggedInBrowser(), response, model);
+
+        assertThat(view).isEqualTo("workflow-editor");
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(errors()).extracting(WorkflowSetupController.ErrorView::message)
+                .containsExactly("Could not save the workflow: /data is full; free space on the host.");
+        assertThat(output.getAll()).contains("Could not write /data/secrets.json", "No space left on device");
+    }
+
+    @Test
+    void aSwitchOrRemovalTheDiskHasNoRoomForSaysSoToo() {
+        when(store.find(ID)).thenReturn(Optional.of(saved()));
+        doThrow(fullDisk()).when(store).setEnabled(eq(ID), eq(3L), eq(false), any());
+        doThrow(fullDisk()).when(store).remove(eq(ID), eq(3L), any());
+        var request = withRevision("3");
+        request.addParameter("enabled", "false");
+
+        controller.enabled(ID, request, FakeLoginContext.loggedInBrowser(), response, model);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(errors()).extracting(WorkflowSetupController.ErrorView::message)
+                .containsExactly("Could not change this workflow: /data is full; free space on the host.");
+
+        var second = new ExtendedModelMap();
+        controller.remove(ID, withRevision("3"), FakeLoginContext.loggedInBrowser(), response, second);
+        assertThat(second.getAttribute("errors")).asString()
+                .contains("Could not change this workflow: /data is full; free space on the host.");
+    }
+
+    private static StorageException fullDisk() {
+        return StorageException.cannotWrite("Could not write /data/secrets.json",
+                new IOException("No space left on device"));
     }
 
     @Test

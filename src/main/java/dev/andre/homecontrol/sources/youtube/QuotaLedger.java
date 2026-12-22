@@ -23,7 +23,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** YouTube Data API units per Pacific-time day, charged before each call and kept in /data/youtube-quota.json. */
+/**
+ * YouTube Data API units per Pacific-time day, charged before each call and kept in /data/youtube-quota.json. While
+ * that file cannot be written, on a full disk for example, the count goes on in memory and so do the calls: they need
+ * no disk, and Google enforces the real quota.
+ */
 public class QuotaLedger {
 
     private static final Logger log = LoggerFactory.getLogger(QuotaLedger.class);
@@ -81,6 +85,8 @@ public class QuotaLedger {
     private int units;
     private int searches;
     private final Map<String, Integer> calls = new LinkedHashMap<>();
+    /** The last day whose usage could not be stored and was logged, so that a full disk is not logged on every call. */
+    private LocalDate unstoredDay;
 
     public QuotaLedger(Path path, Clock clock, int dailyUnits, int searchesPerDay) {
         this.file = new VersionedJsonFile<>(path, "the YouTube quota", 1, () -> new Stored(null, 0, 0, Map.of()),
@@ -188,7 +194,14 @@ public class QuotaLedger {
     }
 
     private void write() {
-        file.write(new Stored(day, units, searches, calls));
+        try {
+            file.write(new Stored(day, units, searches, calls));
+        } catch (StorageException e) {
+            if (!day.equals(unstoredDay)) {
+                unstoredDay = day;
+                log.warn("Could not store today's YouTube quota use; it is kept in memory and a restart forgets it", e);
+            }
+        }
     }
 
     private static Stored readStored(JsonNode root) {
