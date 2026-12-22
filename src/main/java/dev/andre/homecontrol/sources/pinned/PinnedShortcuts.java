@@ -33,7 +33,6 @@ public class PinnedShortcuts implements PinnedLinks {
     private static final String PINNED = "pinned";
 
     private static final int MAX_URL_LENGTH = 2048;
-    private static final int MAX_TITLE = 120;
     private static final Pattern UPGRADE_OF =
             Pattern.compile("^([a-z0-9][a-z0-9._-]{0,63})/([A-Za-z0-9._:-]{1,128})$");
 
@@ -106,11 +105,11 @@ public class PinnedShortcuts implements PinnedLinks {
                 throw new IllegalArgumentException("You can pin up to " + properties.maxPins() + " links");
             }
             String trimmedTitle = title == null ? "" : title.strip();
-            if (trimmedTitle.length() > MAX_TITLE) {
+            if (trimmedTitle.length() > Pin.MAX_TITLE) {
                 throw new IllegalArgumentException("Keep the title under 120 characters");
             }
             if (trimmedTitle.isEmpty()) {
-                trimmedTitle = ServiceLinks.displayName(service).map(name -> name + " link").orElse(parsed.getHost());
+                trimmedTitle = defaultTitle(service, parsed);
             }
             String subtitle = ServiceLinks.label(service, parsed);
             String id = newId(current);
@@ -163,6 +162,7 @@ public class PinnedShortcuts implements PinnedLinks {
             throw new IllegalArgumentException("Paste a link to this title, not the app's home screen");
         }
         String service = AppLinks.serviceOf(link.getHost().toLowerCase(Locale.ROOT), link.getPath());
+        String title = upgradeTitle(item, service, link);
         String subtitle = ServiceLinks.label(service, link);
         URI artwork = safeArtwork(item.artwork());
 
@@ -172,7 +172,7 @@ public class PinnedShortcuts implements PinnedLinks {
             int existingIndex = indexOfUpgrade(current, offer.upgradeOf());
             if (existingIndex >= 0) {
                 Pin old = current.get(existingIndex);
-                pin = new Pin(old.id(), link, service, item.title(), subtitle, artwork, item.kind(),
+                pin = new Pin(old.id(), link, service, title, subtitle, artwork, item.kind(),
                         offer.upgradeOf(), old.createdAt());
                 List<Pin> next = new ArrayList<>(current);
                 next.set(existingIndex, pin);
@@ -187,7 +187,7 @@ public class PinnedShortcuts implements PinnedLinks {
                     throw new IllegalArgumentException("You can pin up to " + properties.maxPins() + " links");
                 }
                 String id = newId(current);
-                pin = new Pin(id, link, service, item.title(), subtitle, artwork, item.kind(),
+                pin = new Pin(id, link, service, title, subtitle, artwork, item.kind(),
                         offer.upgradeOf(), clock.instant());
                 List<Pin> next = new ArrayList<>(current);
                 next.add(pin);
@@ -205,7 +205,7 @@ public class PinnedShortcuts implements PinnedLinks {
             List<Pin> current = ensureLoaded();
             int index = indexOf(current, id);
             String trimmedTitle = title == null ? "" : title.strip();
-            if (trimmedTitle.length() > MAX_TITLE) {
+            if (trimmedTitle.length() > Pin.MAX_TITLE) {
                 throw new IllegalArgumentException("Keep the title under 120 characters");
             }
             if (trimmedTitle.isEmpty()) {
@@ -272,6 +272,17 @@ public class PinnedShortcuts implements PinnedLinks {
             }
         }
         return -1;
+    }
+
+    /** The item's title for its pin. Nobody typed it, so one that is too long is shortened instead of refused. */
+    private static String upgradeTitle(ContentItem item, String service, URI link) {
+        String title = item.title() == null ? "" : item.title().strip();
+        return title.isEmpty() ? defaultTitle(service, link) : Pin.shortened(title);
+    }
+
+    /** What a pin without a title of its own is called: "Netflix link", or the host of a plain web link. */
+    private static String defaultTitle(String service, URI link) {
+        return Pin.shortened(ServiceLinks.displayName(service).map(name -> name + " link").orElse(link.getHost()));
     }
 
     private static URI safeArtwork(URI artwork) {
