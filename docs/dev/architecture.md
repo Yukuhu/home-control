@@ -5,8 +5,8 @@ How the code is organised, the rules the build enforces on it, and how the archi
 
 ## Package map
 
-All code lives under `dev.andre.homecontrol`, with `HomeControlApplication` and `HomeControlConfiguration` at its
-root.
+All code lives under `dev.andre.homecontrol`, with `HomeControlApplication`, `HomeControlConfiguration` and the start
+log's summary line (`StartReport`) at its root.
 
 | Package | Holds |
 | --- | --- |

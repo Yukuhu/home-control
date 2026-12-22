@@ -503,6 +503,25 @@ class SsdpDiscoveryTest {
     }
 
     @Test
+    void theStartLogCanNameTheSocketsThatAreOpen() {
+        assertThat(discovery.describe()).startsWith("SSDP searching from port ")
+                .endsWith(" and listening on port " + discovery.listenPort());
+    }
+
+    @Test
+    void theStartLogSaysWhichSocketIsMissing() {
+        try (SsdpDiscovery deaf = new SsdpDiscovery(
+                new SsdpProperties(true, "[not an address", responder.port(), 0, Duration.ofSeconds(60), 1))) {
+            assertThat(deaf.describe()).as("before the start")
+                    .isEqualTo("SSDP not searching and not listening for announcements");
+            deaf.start();
+
+            assertThat(deaf.describe()).startsWith("SSDP searching from port ")
+                    .endsWith(" and not listening for announcements");
+        }
+    }
+
+    @Test
     void disabledDiscoveryOpensNoSockets() {
         try (SsdpDiscovery disabled = new SsdpDiscovery(
                 new SsdpProperties(false, "127.0.0.1", responder.port(), 0, Duration.ofSeconds(1), 1))) {
@@ -510,6 +529,7 @@ class SsdpDiscoveryTest {
             disabled.watch(LG_TARGET);
 
             assertThat(disabled.listenPort()).isEqualTo(-1);
+            assertThat(disabled.describe()).isEqualTo("SSDP off");
             await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).untilAsserted(() ->
                     assertThat(responder.searches()).isZero());
         }

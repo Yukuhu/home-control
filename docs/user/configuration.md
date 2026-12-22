@@ -297,10 +297,20 @@ are `--env TZ=Europe/Berlin --log-opt max-size=10m --log-opt max-file=3 --stop-t
 `docker compose logs --since 30m shield-remote` shows what the app logged in the last half hour; add `-f` to keep
 following it. On CasaOS the app's page has its logs, or use `docker logs --since 30m` with the container's name.
 
-While everything works the log stays quiet: the start says which [modules](#module-switches) are on, starting
-something in Jellyfin or VLC on an Android TV or a Mac logs its steps, and logins, pairings and other changes that
-matter to security each leave a line in [the security log](security.md#the-security-log). Beyond that, at the default level, the log says
-what failed:
+Once started, the app logs one line about itself, for example:
+
+```
+Home Control 0.27.0 on Java 25.0.1+8-LTS: heap up to 247 MiB, CPUs: 4, time zone Europe/Berlin, data in /data (12.3 GiB
+free), SSDP searching from port 41234 and listening on port 1900, modules on: androidtv, cast, webos, …
+```
+
+A bug report that quotes it answers most of the first questions: the version, how much memory and disk are left to the
+app, whether `TZ` arrived, and whether discovery could open its sockets. The [modules](#module-switches) and mDNS
+discovery have a line of their own with the reasons.
+
+While everything works the log stays quiet after that: starting something in Jellyfin or VLC on an Android TV or a Mac
+logs its steps, and logins, pairings and other changes that matter to security each leave a line in [the security
+log](security.md#the-security-log). Beyond that, at the default level, the log says what failed:
 
 - a command, a play or a **Test deep link** that failed, for example `POST /devices/{id}/key/{key} for
   tizen-192-168-1-30 failed: DeviceOfflineException: Bedroom TV is not connected`: the request, the device's id, what
