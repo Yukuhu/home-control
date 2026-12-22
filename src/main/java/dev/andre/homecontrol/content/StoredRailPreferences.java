@@ -7,11 +7,11 @@ import dev.andre.homecontrol.core.content.SourcePreferences;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * {@link RailPreferences} backed by the stored {@link SourcePreferences} (spec D4): rail order,
@@ -41,7 +41,8 @@ public class StoredRailPreferences implements RailPreferences {
     }
 
     /**
-     * Moves a rail one place up or down the order {@link #allRailsInOrder} gives, and saves that whole order. The move
+     * Moves a rail one place up or down the order {@link #allRailsInOrder} gives, and saves the whole order, in which
+     * the rails of sources that show nothing now keep their places ({@link SourcePreferences#withRailMoved}). The move
      * is decided on the preferences as they are saved, inside {@link SourcePreferencesService#update}, so a move saved
      * meanwhile, from another tab, is kept. The sources are asked for their rails before, outside its lock. The first
      * rail moved up, or the last one down, stays where it is.
@@ -49,19 +50,9 @@ public class StoredRailPreferences implements RailPreferences {
      * @throws IllegalArgumentException when no available, enabled source offers the rail; nothing is saved then
      */
     public void moveRail(List<ContentSource> sources, String railKey, boolean up) {
-        List<RailDescriptor> offered = offered(sources, Set.of());
-        preferences.update(current -> {
-            List<String> order = new ArrayList<>(inOrder(offered, current).stream().map(RailSnapshot::key).toList());
-            int index = order.indexOf(railKey);
-            if (index < 0) {
-                throw new IllegalArgumentException("No rail " + railKey);
-            }
-            int other = up ? index - 1 : index + 1;
-            if (other >= 0 && other < order.size()) {
-                Collections.swap(order, index, other);
-            }
-            return current.withRailOrder(order);
-        });
+        List<String> offered = offered(sources, Set.of()).stream().map(RailSnapshot::key).toList();
+        Set<String> known = sources.stream().map(ContentSource::id).collect(Collectors.toSet());
+        preferences.update(current -> current.withRailMoved(railKey, up, offered, known));
     }
 
     private static List<RailDescriptor> allRailsInOrder(List<ContentSource> sources, SourcePreferences current) {

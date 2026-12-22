@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -155,6 +156,31 @@ class StoredRailPreferencesTest {
         prefs.moveRail(sources, "tube/subs", false);
         assertThat(prefs.allRailsInOrder(sources)).as("the ends stay put")
                 .containsExactly(LATEST, RESUME, NEXT_UP, SUBS);
+    }
+
+    /** Its rails come back where the household had put them, once the source is back or switched on again. */
+    @Test
+    void aMoveKeepsThePlacesOfASourceThatIsUnavailableFailingOrSwitchedOff() {
+        SourcePreferencesService service = service(dir.resolve("sources.json"), properties);
+        StoredRailPreferences prefs = new StoredRailPreferences(service, properties);
+        List<String> before = List.of("tube/subs", "jellyfin/latest", "jellyfin/next-up", "jellyfin/resume");
+        List<Consumer<Boolean>> absences = List.of(
+                gone -> tube.available = !gone,
+                gone -> tube.broken = gone,
+                gone -> service.update(p -> p.withSourceEnabled("tube", !gone)));
+
+        for (Consumer<Boolean> absence : absences) {
+            service.update(p -> p.withRailOrder(before));
+            absence.accept(true);
+            prefs.moveRail(sources, "jellyfin/next-up", true);
+            absence.accept(false);
+            assertThat(prefs.allRailsInOrder(sources)).containsExactly(SUBS, NEXT_UP, LATEST, RESUME);
+        }
+
+        // The module is off: the source is not even known.
+        service.update(p -> p.withRailOrder(before));
+        prefs.moveRail(List.of(jellyfin), "jellyfin/next-up", true);
+        assertThat(prefs.allRailsInOrder(sources)).containsExactly(SUBS, NEXT_UP, LATEST, RESUME);
     }
 
     @Test
