@@ -8,11 +8,12 @@
     <th:block th:if="${youtube.connected()}">
         <p th:text="${(youtube.channelTitle() != null and !youtube.channelTitle().isEmpty()) ? 'Connected as ' + youtube.channelTitle() : 'Connected'}">Connected as Andre</p>
         <p class="error" role="alert" th:if="${youtube.revoked()}">Google no longer accepts the saved authorization. Connect again below.</p>
-        <form method="post" th:action="@{/setup/sources/youtube/test}">
+        <form method="post" th:action="@{/setup/sources/youtube/test}" data-submit-once data-pending="Testing…">
             <button type="submit">Test connection</button>
         </form>
         <form method="post" th:action="@{/setup/sources/youtube/disconnect}"
-              data-confirm="Disconnect YouTube? Your playlist choices are removed as well, and connecting again needs the OAuth client ID and secret.">
+              data-confirm="Disconnect YouTube? Your playlist choices are removed as well, and connecting again needs the OAuth client ID and secret."
+              data-submit-once data-pending="Disconnecting…">
             <button type="submit" class="danger">Disconnect</button>
         </form>
 
@@ -25,7 +26,7 @@
             <p class="hint">YouTube stopped sharing Watch Later with other apps for most accounts in 2016. If the
                 content row says so, save videos to a playlist of your own and show that instead.</p>
 
-            <form method="post" th:action="@{/setup/sources/youtube/playlists/load}">
+            <form method="post" th:action="@{/setup/sources/youtube/playlists/load}" data-submit-once data-pending="Loading…">
                 <button type="submit">Load my playlists</button>
             </form>
             <p class="hint">Costs 1 quota unit per 50 playlists.</p>
@@ -101,7 +102,7 @@
     <p><code th:text="${youtube.callbackUrl()}">http://localhost:8080/setup/sources/youtube/callback</code></p>
     <p class="hint" th:unless="${youtube.browserSupported()}">Google requires an HTTPS domain or localhost for browser
         sign-in. At this LAN address, use a device code with a TVs and Limited Input devices client.</p>
-    <form method="post" th:action="@{/setup/sources/youtube/connect}">
+    <form method="post" th:action="@{/setup/sources/youtube/connect}" data-submit-once data-pending="Connecting…">
         <label>OAuth client ID
             <input name="clientId" required placeholder="123456789012-abc&hellip;.apps.googleusercontent.com"
                    th:value="${youtubeForm?.clientId}">
@@ -124,7 +125,8 @@
         <button type="submit">Sign in with saved Web client</button>
     </form>
     <form method="post" th:action="@{/setup/sources/youtube/authorize}"
-          th:if="${youtube.hasClient() and youtube.authorization().state().name() != 'PENDING'}">
+          th:if="${youtube.hasClient() and youtube.authorization().state().name() != 'PENDING'}"
+          data-submit-once data-pending="Connecting…">
         <button type="submit">Show a new code with saved TV client</button>
     </form>
 </section>

@@ -105,7 +105,8 @@ The **Setup** page groups devices, content connections, dashboard preferences, a
 installation with section navigation. Forms stack on smaller screens and have visible labels.
 After each change the page returns to the section it was made in and says there what was done,
 or why it was not. A pairing that failed says so above the pairing forms; reloading the page does not
-ask the device again.
+ask the device again. A button that has to wait for a device or a service, such as **Pair** or
+**Test connection**, says so until the answer arrives, and is sent only once.
 
 The **Theme** selector in the header switches every page between Default, Cyberpunk and
 your installed themes. Your choice is remembered per browser, and other open tabs follow

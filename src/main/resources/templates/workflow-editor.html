@@ -5,6 +5,7 @@
     <title>Home Control · Workflow</title>
 <script type="module" th:src="@{/js/workflows.js}">
 </script>
+<script type="module" th:src="@{/js/pending.js}"></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to workflow</a>
@@ -391,7 +392,7 @@
 <h2>Test saved workflow</h2>
 <p>Fetch fresh data and preview; does not start playback.</p>
 <p class="hint">Save your changes first. Only the saved revision is tested.</p>
-<form method="post" th:action="@{/setup/workflows/{id}/test(id=${workflowId})}">
+<form method="post" th:action="@{/setup/workflows/{id}/test(id=${workflowId})}" data-submit-once data-pending="Testing…">
 <input type="hidden" name="expectedRevision" th:value="${workflowForm.expectedRevision}">
 <button type="submit">Test workflow</button>
 </form>
@@ -421,5 +422,6 @@
 </div>
 </div>
 </main>
+<p th:replace="~{fragments/layout :: pendingStatus}"></p>
 </body>
 </html>

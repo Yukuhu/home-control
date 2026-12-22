@@ -28,7 +28,10 @@ The pages' own code is plain ES modules under `static/js`, one per job: `app.js`
 remote drawer to `remote-drawer.js`, the touchpad to `touchpad.js`, and so on. `toast.js` shows the dashboard's
 messages and writes each one into a live region too, for screen readers; both move into an open modal dialog, which
 makes the rest of the page inert. `confirm.js` asks before a setup form that deletes something is sent: the form
-names the item in `data-confirm`, and without the script it is sent at once. The one third-party script,
+names the item in `data-confirm`, and without the script it is sent at once. `pending.js` sends a form that waits for a
+device or a service once (`data-submit-once`) and shows on its button what it waits for (`data-pending`), which it also
+writes into a live region; until the answer arrives a link to a section only scrolls there, as WebKit would forget the
+form if the address changed. The one third-party script,
 `static/vendor/htmx.min.js`, is htmx 2.0.10, byte for byte as published at
 `https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.min.js`; `VendoredHtmxTest` pins its SHA-256. To upgrade it,
 replace the file with the new release's `dist/htmx.min.js` and update the version and checksum in that test and here.

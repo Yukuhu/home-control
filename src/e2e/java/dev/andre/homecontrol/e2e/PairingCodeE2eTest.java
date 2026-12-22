@@ -47,14 +47,20 @@ class PairingCodeE2eTest extends E2eApplicationTest {
             page.getByText("Add an Android TV by address").click();
             Locator form = page.locator("form[action='/setup/pair']");
             form.getByLabel("IP address").fill("192.0.2.10");
-            Locator pair = form.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Pair device"));
+            Locator pair = form.getByRole(AriaRole.BUTTON);
 
             pair.click();
             assertThat(pair).isDisabled();
+            assertThat(pair).hasText("Connecting…");
+            assertThat(pair).hasAttribute("aria-busy", "true");
+            assertThat(page.getByRole(AriaRole.STATUS)).hasText("Connecting…");
 
             // What Back to a page from the back-forward cache fires.
             page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
             assertThat(pair).isEnabled();
+            assertThat(pair).hasText("Pair device");
+            assertThat(pair).not().hasAttribute("aria-busy", "true");
+            assertThat(page.getByRole(AriaRole.STATUS)).isEmpty();
         }
     }
 }

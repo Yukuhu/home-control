@@ -6,6 +6,7 @@
     <script th:src="@{/vendor/htmx.min.js}" defer></script>
     <script type="module" th:src="@{/js/setup.js}"></script>
     <script type="module" th:src="@{/js/confirm.js}"></script>
+    <script type="module" th:src="@{/js/pending.js}"></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to setup</a>
@@ -57,7 +58,7 @@
         <p class="eyebrow">FINISH CONNECTING</p>
         <h2>Enter the code shown on your TV</h2>
         <p class="hint">Your TV is waiting. Enter its six-character code to finish pairing.</p>
-        <form method="post" th:action="@{/setup/code}" data-submit-once>
+        <form method="post" th:action="@{/setup/code}" data-submit-once data-pending="Checking the code…">
             <label>Pairing code
                 <input name="code" class="pairing-code" maxlength="6" minlength="6" autocomplete="off"
                        autocapitalize="characters" spellcheck="false" placeholder="A1B2C3" required>
@@ -86,7 +87,8 @@
             <li th:each="device : ${discovered}">
                 <form method="post"
                       th:action="${promptAdapterIds.contains(device.adapterId())} ? @{/setup/prompt-pair} : @{/setup/pair}"
-                      data-submit-once>
+                      data-submit-once
+                      th:data-pending="${promptAdapterIds.contains(device.adapterId())} ? 'Waiting for the device…' : 'Connecting…'">
                     <input type="hidden" name="adapter" th:value="${device.adapterId()}">
                     <input type="hidden" name="host" th:value="${device.host()}">
                     <input type="hidden" name="name" th:value="${device.name()}">
@@ -117,7 +119,7 @@
         <details class="manual-device" th:if="${codePairing}">
         <summary>Add an Android TV by address</summary>
         <p class="hint">Find the IP address in your TV's network settings.</p>
-        <form method="post" th:action="@{/setup/pair}" data-submit-once>
+        <form method="post" th:action="@{/setup/pair}" data-submit-once data-pending="Connecting…">
             <label>IP address
                 <input name="host" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" required>
             </label>
@@ -131,7 +133,7 @@
         <th:block th:if="${!#lists.isEmpty(promptPairings)}">
             <details class="manual-device">
             <summary>Add another device by address</summary>
-            <form method="post" th:action="@{/setup/prompt-pair}" data-submit-once>
+            <form method="post" th:action="@{/setup/prompt-pair}" data-submit-once data-pending="Waiting for the device…">
                 <label>Device type
                     <select name="adapter" aria-label="Device type">
                         <option th:each="pairing : ${promptPairings}" th:value="${pairing.adapterId()}"
@@ -161,7 +163,8 @@
         <ul>
             <li th:each="device : ${paired}">
                 <form method="post" th:action="@{/setup/forget}"
-                      th:data-confirm="|Forget ${device.name()}? You will have to connect it again before you can control it.|">
+                      th:data-confirm="|Forget ${device.name()}? You will have to connect it again before you can control it.|"
+                      data-submit-once data-pending="Forgetting…">
                     <input type="hidden" name="id" th:value="${device.id()}">
                     <span th:text="${device.name()} + ' at ' + ${device.host()}">Shield</span>
                     <button type="submit" class="danger">Forget</button>
@@ -301,5 +304,6 @@
     </div>
 </main>
 <dialog th:replace="~{fragments/layout :: confirmDialog}"></dialog>
+<p th:replace="~{fragments/layout :: pendingStatus}"></p>
 </body>
 </html>

@@ -36,6 +36,7 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 button:hover, .button:hover { background: var(--button-hover-bg); border-color: var(--button-hover-border); }
 button:active, .button:active { transform: translateY(1px); }
 button:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; transform: none; }
+button[aria-busy=true] { opacity: 1; cursor: progress; }
 button.primary, .button.primary, #sheet-play { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .primary:hover, #sheet-play:hover { background: var(--primary-hover-bg); }
 button.danger { color: var(--danger); }

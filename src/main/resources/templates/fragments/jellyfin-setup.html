@@ -20,11 +20,12 @@
             address of each stream they play. It carries administrator rights. Prefer a user login: reconnect with one
             below, then revoke the key in Jellyfin's dashboard. Disconnecting here does not revoke it.
         </p>
-        <form method="post" th:action="@{/setup/sources/jellyfin/test}">
+        <form method="post" th:action="@{/setup/sources/jellyfin/test}" data-submit-once data-pending="Testing…">
             <button type="submit">Test connection</button>
         </form>
         <form method="post" th:action="@{/setup/sources/jellyfin/disconnect}"
-              data-confirm="Disconnect Jellyfin? Your devices' player choices and links are removed as well, and connecting again needs the password or API key.">
+              data-confirm="Disconnect Jellyfin? Your devices' player choices and links are removed as well, and connecting again needs the password or API key."
+              data-submit-once data-pending="Disconnecting…">
             <button type="submit" class="danger">Disconnect</button>
         </form>
 
@@ -54,7 +55,7 @@
     </th:block>
 
     <h3 th:text="${jellyfin.configured()} ? 'Reconnect' : 'Connect'">Connect</h3>
-    <form method="post" th:action="@{/setup/sources/jellyfin}">
+    <form method="post" th:action="@{/setup/sources/jellyfin}" data-submit-once data-pending="Connecting…">
         <label>Server address
             <input type="url" name="serverUrl" required placeholder="http://192.168.1.20:8096"
                    th:value="${jellyfinForm != null ? jellyfinForm.serverUrl : jellyfin.serverUrl()}">

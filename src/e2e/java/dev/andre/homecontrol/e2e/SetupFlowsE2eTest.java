@@ -254,21 +254,48 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
         }
     }
 
+    private static Locator connectJellyfin(Page page, FakeJellyfinServer server) {
+        page.navigate("/setup#jellyfin");
+        Locator jellyfin = page.locator("#jellyfin");
+        jellyfin.getByLabel("Server address").fill(server.url().toString());
+        jellyfin.getByLabel("Jellyfin user name").fill("andre");
+        jellyfin.getByLabel("Jellyfin password").fill("user password");
+        jellyfin.getByLabel("Home Control password (at least 10 characters)").fill(PASSWORD);
+        jellyfin.getByLabel("Confirm Home Control password").fill(PASSWORD);
+        button(jellyfin, "Connect").click();
+        assertThat(jellyfin.getByText("Connected to nas as andre")).isInViewport();
+        return jellyfin;
+    }
+
+    /** Disconnecting waits for a server that may be asleep, and asks first: only the answer starts the wait. */
+    @BrowserTest
+    void aDisconnectSaysThatItWaitsOnlyOnceItIsConfirmed(String browser) throws IOException {
+        try (FakeJellyfinServer server = new FakeJellyfinServer().withConnectableServer();
+             BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator jellyfin = connectJellyfin(page, server);
+            page.route("**/setup/sources/jellyfin/disconnect",
+                    route -> route.fulfill(new Route.FulfillOptions().setStatus(204))); // the browser stays on the page
+
+            button(jellyfin, "Disconnect").click();
+            button(page.getByRole(AriaRole.DIALOG), "Cancel").click();
+            assertThat(button(jellyfin, "Disconnect")).isEnabled();
+            assertThat(page.locator("#pending-status")).isEmpty();
+
+            button(jellyfin, "Disconnect").click();
+            confirm(page, "Disconnect Jellyfin?", "Disconnect");
+            assertThat(button(jellyfin, "Disconnecting…")).isDisabled();
+            assertThat(page.locator("#pending-status")).hasText("Disconnecting…");
+        }
+    }
+
     @BrowserTest
     void aJellyfinPlayerIsSavedWithoutLeavingTheJellyfinSection(String browser) throws IOException {
         adopt("shield", "Shield", "APP_LINK,ANDROID_APPS", "");
         try (FakeJellyfinServer server = new FakeJellyfinServer().withConnectableServer();
              BrowserSession session = open(browser)) {
             Page page = session.page();
-            page.navigate("/setup#jellyfin");
-            Locator jellyfin = page.locator("#jellyfin");
-            jellyfin.getByLabel("Server address").fill(server.url().toString());
-            jellyfin.getByLabel("Jellyfin user name").fill("andre");
-            jellyfin.getByLabel("Jellyfin password").fill("user password");
-            jellyfin.getByLabel("Home Control password (at least 10 characters)").fill(PASSWORD);
-            jellyfin.getByLabel("Confirm Home Control password").fill(PASSWORD);
-            button(jellyfin, "Connect").click();
-            assertThat(jellyfin.getByText("Connected to nas as andre")).isInViewport();
+            Locator jellyfin = connectJellyfin(page, server);
 
             jellyfin.getByLabel("Shield").selectOption("vlc");
             button(jellyfin, "Save player").click();

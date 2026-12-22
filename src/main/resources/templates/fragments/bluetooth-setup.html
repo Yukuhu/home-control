@@ -17,7 +17,7 @@
     <p class="hint" th:unless="${bluetooth.hostReady()}">
         Fix the items marked above on the host; docs/user/bluetooth-speakers.md in the repository lists every step.
     </p>
-    <form method="post" th:action="@{/setup/bluetooth/check}">
+    <form method="post" th:action="@{/setup/bluetooth/check}" data-submit-once data-pending="Checking…">
         <button type="submit">Check again</button>
     </form>
     </details>
@@ -25,7 +25,7 @@
     <h3>Add a speaker</h3>
     <p class="hint" th:text="|Put the speaker into pairing mode first. Scanning takes about ${bluetooth.scanTime()}.|">
         Put the speaker into pairing mode first.</p>
-    <form method="post" th:action="@{/setup/bluetooth/scan}">
+    <form method="post" th:action="@{/setup/bluetooth/scan}" data-submit-once data-pending="Scanning…">
         <button type="submit" class="primary">Scan for speakers</button>
     </form>
     <ul class="bluetooth-scan" th:if="${bluetooth.scan().ran()}">
@@ -37,7 +37,8 @@
             <span class="badge" th:if="${found.paired()}">paired with the host</span>
             <span th:if="${bluetooth.registeredAddresses().contains(found.address())}">Added</span>
             <form method="post" th:action="@{/setup/bluetooth/pair}"
-                  th:unless="${bluetooth.registeredAddresses().contains(found.address())}">
+                  th:unless="${bluetooth.registeredAddresses().contains(found.address())}"
+                  data-submit-once data-pending="Pairing…">
                 <input type="hidden" name="address" th:value="${found.address()}">
                 <button type="submit">Pair and add</button>
             </form>
@@ -52,15 +53,15 @@
             <span th:text="${speaker.name()}">JBL Flip 5</span>
             <code th:text="${speaker.address()}">AA:BB:CC:DD:EE:FF</code>
             <span class="badge" th:text="${speaker.status()}">CONNECTED</span>
-            <form method="post" th:action="@{/setup/bluetooth/connect}">
+            <form method="post" th:action="@{/setup/bluetooth/connect}" data-submit-once data-pending="Connecting…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
                 <button type="submit">Connect</button>
             </form>
-            <form method="post" th:action="@{/setup/bluetooth/disconnect}">
+            <form method="post" th:action="@{/setup/bluetooth/disconnect}" data-submit-once data-pending="Disconnecting…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
                 <button type="submit" class="danger">Disconnect</button>
             </form>
-            <form method="post" th:action="@{/setup/bluetooth/audio-device}">
+            <form method="post" th:action="@{/setup/bluetooth/audio-device}" data-submit-once data-pending="Saving…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
                 <label>Audio output
                     <input name="audioDevice" th:value="${speaker.audioDevice()}" placeholder="automatic" autocomplete="off">

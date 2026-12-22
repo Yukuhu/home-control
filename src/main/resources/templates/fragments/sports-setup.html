@@ -42,7 +42,7 @@
         </li>
     </ul>
 
-    <form method="post" th:action="@{/setup/sources/sports/calendars}">
+    <form method="post" th:action="@{/setup/sources/sports/calendars}" data-submit-once data-pending="Adding…">
         <label>Calendar link
             <input type="url" name="url" required maxlength="2048" inputmode="url" autocomplete="off"
                    placeholder="https://example.org/fixtures.ics">
@@ -75,7 +75,7 @@
             </form>
         </th:block>
 
-        <form method="post" th:action="@{/setup/sources/sports/thesportsdb/key}">
+        <form method="post" th:action="@{/setup/sources/sports/thesportsdb/key}" data-submit-once data-pending="Checking the key…">
             <label>Your TheSportsDB key
                 <input type="password" name="key" autocomplete="off">
             </label>
@@ -85,7 +85,7 @@
             <button type="submit">Use my key</button>
         </form>
 
-        <form method="post" th:action="@{/setup/sources/sports/thesportsdb/search}">
+        <form method="post" th:action="@{/setup/sources/sports/thesportsdb/search}" data-submit-once data-pending="Searching…">
             <label>Country
                 <input name="country" required maxlength="60" placeholder="Germany">
             </label>
@@ -116,7 +116,8 @@
                     <span th:text="${league.sport()}">Soccer</span>
                     <span th:text="${league.country()}">Germany</span>
                     <span th:if="${league.added()}">Added</span>
-                    <form th:unless="${league.added()}" method="post" th:action="@{/setup/sources/sports/competitions}">
+                    <form th:unless="${league.added()}" method="post" th:action="@{/setup/sources/sports/competitions}"
+                          data-submit-once data-pending="Adding…">
                         <input type="hidden" name="leagueId" th:value="${league.id()}">
                         <button type="submit">Add</button>
                     </form>
@@ -124,7 +125,7 @@
             </ul>
         </div>
 
-        <form method="post" th:action="@{/setup/sources/sports/competitions}">
+        <form method="post" th:action="@{/setup/sources/sports/competitions}" data-submit-once data-pending="Adding…">
             <label>Competition id
                 <input name="leagueId" inputmode="numeric" pattern="[0-9]{1,9}">
             </label>
