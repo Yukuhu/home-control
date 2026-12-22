@@ -1,4 +1,5 @@
 import { classify, withinSlop, HOLD_MS } from "./touchpad-gestures.js";
+import { pressFromKeyboard } from "./key-presses.js";
 import { sendKey } from "./remote-transport.js";
 import { toast } from "./toast.js";
 import { bindChoiceKeys } from "./choice-keys.js";
@@ -112,7 +113,7 @@ export function initTouchpad(root = document) {
         if (!keys[event.key]) return;
         event.preventDefault();
         event.stopPropagation();
-        sendKey(deviceId, keys[event.key]).catch(fail);
+        pressFromKeyboard(deviceId, keys[event.key], event);
     });
 
     drawer.querySelector("[data-mode-switch]")?.addEventListener("click", (event) => {

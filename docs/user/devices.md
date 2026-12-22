@@ -95,6 +95,10 @@ the library; on a phone it opens on top of the page. Press Escape or use the clo
 return to browsing. It shows the device's status, and its volume as a percentage of the device's own
 range unless the device does not report one.
 
+Hold an arrow, **Vol +**, **Vol −**, **Rewind** or **Fast forward** and it repeats, a little more than six times a
+second, until you let go or slide off the button. While the device has not yet answered the last press, the repeats are
+left out, not saved up, so it stops when you do. Every tap counts, however fast you tap.
+
 The remote drawer has a **Touchpad** mode alongside the usual buttons: tap the pad for OK,
 swipe to move (a longer swipe sends more steps, up to four at once), and hold for a long press
 where the device supports one. The choice between Buttons and Touchpad is remembered per
@@ -140,7 +144,10 @@ install and remove custom themes; see [Themes](themes.md) for sharing and recove
 
 Keyboard shortcuts on a desktop browser work when no button or form field is focused: arrow keys and Enter drive the D-pad,
 Backspace is Back, Space is Play/Pause, `h` is Home and `m` toggles mute, aimed at whichever
-device is selected.
+device is selected. The arrows and Backspace also work while one of the remote's keys, such as **OK** or **Vol +**, is
+focused, for example after you clicked it; Enter and Space press that key. A held arrow repeats like a held button of the
+remote, and any other held key counts once. The touchpad takes the arrows, Enter and Space (both OK) while it is focused,
+by the same rule.
 
 ## Opening links on a device
 
