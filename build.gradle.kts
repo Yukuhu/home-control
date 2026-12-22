@@ -221,6 +221,10 @@ tasks.named<Test>("test") {
     // inputs, a change to one of them alone runs the tests again instead of reusing a result.
     inputs.files(
         "build.gradle.kts",
+        "core/build.gradle.kts",
+        "protocols/build.gradle.kts",
+        "gradle/libs.versions.toml",
+        ".github/dependabot.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/dependency-checksums.yml",
         ".github/actions/browser-tests/action.yml",

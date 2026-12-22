@@ -9,20 +9,63 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # Libraries that are released together and only work together arrive in one pull request.
+    # The libraries that are in the app come in one pull request, which releases a patch when it
+    # is merged, and the tools that build and test it in another, which releases nothing.
+    # DependabotConfigTest checks that every entry of the version catalog is in the right one.
+    # In neither, and so on their own: Spring Boot, which brings dozens of libraries and can need
+    # changes here, and the Gradle wrapper, because CI adds checksums only to a pull request that
+    # changes nothing but the catalog.
     groups:
+      libraries:
+        patterns:
+          - "com.github.hypfvieh:*"
+          - "com.google.protobuf:*"
+          - "com.helger:*"
+          - "org.apache.tomcat.embed:*"
+          - "org.bouncycastle:*"
+          - "org.jmdns:*"
+          - "tools.jackson:*"
+        update-types:
+          - minor
+          - patch
+      tools:
+        patterns:
+          - "com.diffplug.spotless"
+          - "com.google.errorprone:*"
+          # The Gradle plugin; the library and the compiler are com.google.protobuf:… .
+          - "com.google.protobuf"
+          - "com.microsoft.playwright:*"
+          - "com.tngtech.archunit:*"
+          - "net.ltgt.errorprone"
+          # Only on the build's own classpath.
+          - "org.apache.commons:commons-lang3"
+          - "org.gradle.test-retry"
+          - "org.jacoco:*"
+          - "org.sonarqube"
+        update-types:
+          - minor
+          - patch
+      # A major update comes on its own, but with what is released with it and only works with it.
       protobuf:
         patterns:
           - "com.google.protobuf:*"
+        update-types:
+          - major
       bouncycastle:
         patterns:
           - "org.bouncycastle:*"
+        update-types:
+          - major
       dbus-java:
         patterns:
           - "com.github.hypfvieh:dbus-java-*"
+        update-types:
+          - major
       tomcat:
         patterns:
           - "org.apache.tomcat.embed:*"
+        update-types:
+          - major
 
   - package-ecosystem: github-actions
     # The workflows, and the actions of this repository that they use.
@@ -31,11 +74,12 @@ updates:
       - /.github/actions/*
     schedule:
       interval: weekly
+    # One pull request for every action and every file that uses it. The steps of CodeQL need it
+    # too: analyze rejects the configuration of an init of another version.
     groups:
-      # CodeQL's analyze step rejects the configuration of an init of another version.
-      codeql:
+      actions:
         patterns:
-          - "github/codeql-action*"
+          - "*"
 
   # The base images are pinned by digest, so that a build is of known content and the image
   # that is tested is built on the base of the one that is published. These pull requests
@@ -46,6 +90,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Gradle's image is built on Temurin's too, so both are usually rebuilt in the same week.
+    groups:
+      base-images:
+        patterns:
+          - "*"
 
   # The scripts CI runs: the pull request summary and the browser coverage report.
   - package-ecosystem: npm
