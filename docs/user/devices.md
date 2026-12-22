@@ -93,7 +93,14 @@ how it will play and on which device before committing. The remote for the curre
 device opens from its **Remote** button in the device strip. On a desktop it opens beside
 the library; on a phone it opens on top of the page. Press Escape or use the close button to
 return to browsing. It shows the device's status, and its volume as a percentage of the device's own
-range unless the device does not report one.
+range unless the device does not report one. If you choose another device beside an open remote, that
+device's remote opens.
+
+To go straight to one device's remote, bookmark its address: `/remote/` and the device's id, for example
+`http://192.168.1.20:8080/remote/tizen-192-168-1-30`. It opens the dashboard with that device chosen and its remote
+open. The id is what the dashboard's address shows after `device=` once you tap the device's chip. It stays the same
+until you forget the device or merge it into another one. After that the address says that there is no such device; it
+never opens another device's remote.
 
 Hold an arrow, **Vol +**, **Vol −**, **Rewind** or **Fast forward** and it repeats, a little more than six times a
 second, until you let go or slide off the button. While the device has not yet answered the last press, the repeats are

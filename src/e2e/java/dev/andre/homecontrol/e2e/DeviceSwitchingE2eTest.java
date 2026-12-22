@@ -38,6 +38,57 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
     }
 
     @BrowserTest
+    void switchingTheDeviceKeepsAnOpenRemoteOpenAndAClosedOneClosed(String browser) {
+        try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            page.setViewportSize(1440, 900);
+            page.navigate("/?device=living");
+            Locator remote = page.locator("#remote-drawer");
+            page.locator(".drawer-toggle").click();
+            assertThat(remote).isVisible();
+
+            page.locator("a.chip[data-device='bedroom']").click();
+            assertThat(page).hasURL(Pattern.compile(".*device=bedroom.*"));
+            assertThat(remote).isVisible();
+            assertThat(remote.getByRole(AriaRole.HEADING, new Locator.GetByRoleOptions().setLevel(2)).first())
+                    .hasText("Bedroom");
+
+            remote.locator(".drawer-close").click();
+            assertThat(remote).isHidden();
+            page.locator("a.chip[data-device='living']").click();
+            assertThat(page).hasURL(Pattern.compile(".*/\\?device=living$"));
+            assertThat(page.locator("a.chip.selected")).hasAttribute("data-device", "living");
+            assertThat(remote).isHidden();
+        }
+    }
+
+    /** The remote opens with the page here, and leaves the focus alone: its close button would keep the keys. */
+    @BrowserTest
+    void theKeyboardDrivesTheNextDeviceAsSoonAsItsPageOpensWithTheRemote(String browser) {
+        try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            page.setViewportSize(1440, 900);
+            page.navigate("/?device=living");
+            page.locator(".drawer-toggle").click();
+            page.locator("a.chip[data-device='bedroom']").click();
+            assertThat(page).hasURL(Pattern.compile(".*device=bedroom.*"));
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator remote = page.locator("#remote-drawer");
+            assertThat(remote).isVisible();
+
+            page.keyboard().press("ArrowDown");
+            page.keyboard().press("Enter");
+
+            await().until(() -> fakeDevices.recorded("bedroom").size() == 2);
+            org.assertj.core.api.Assertions.assertThat(fakeDevices.recorded("bedroom")).containsExactlyInAnyOrder(
+                    new Action.PressKey(RemoteKey.DPAD_DOWN, KeyPress.SHORT),
+                    new Action.PressKey(RemoteKey.DPAD_CENTER, KeyPress.SHORT));
+            page.keyboard().press("Escape");
+            assertThat(remote).isHidden();
+        }
+    }
+
+    @BrowserTest
     void theSheetSwitcherReplansForTheChosenDevice(String browser) {
         try (BrowserSession session = open(browser)) {
             Page page = session.page();
