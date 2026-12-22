@@ -201,4 +201,41 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                 .andExpect(redirectedUrl("/setup"))
                 .andExpect(flash().attribute("jellyfinError", "Jellyfin is not connected"));
     }
+
+    /** The token is part of every stream address a device gets, so the choice says what an API key gives away. */
+    @Test
+    void theSignInChoiceSaysWhatAnApiKeyHandsToDevices() throws Exception {
+        String jellyfin = jellyfinSection();
+
+        assertThat(jellyfin).containsSubsequence("name=\"mode\"", "aria-describedby=\"jellyfin-mode-hint\"",
+                "id=\"jellyfin-mode-hint\"", "Cast devices", "TVs, speakers and VLC", "stream", "administrator rights",
+                "user login", "Jellyfin user name");
+        assertThat(jellyfin).doesNotContain("Connected with an API key");
+    }
+
+    @Test
+    void aConnectionWithAnApiKeySaysWhoGetsItAndRecommendsAUserLogin() throws Exception {
+        connectedWith(JellyfinSettings.AuthMode.API_KEY);
+
+        assertThat(jellyfinSection()).containsSubsequence("Connected with an API key", "Cast devices",
+                "TVs, speakers and VLC", "stream", "administrator rights", "user login", "revoke", "dashboard",
+                "Test connection");
+    }
+
+    @Test
+    void aConnectionWithAUserLoginCarriesNoApiKeyWarning() throws Exception {
+        connectedWith(JellyfinSettings.AuthMode.PASSWORD);
+
+        assertThat(jellyfinSection()).contains("Connected to nas").doesNotContain("Connected with an API key");
+    }
+
+    private void connectedWith(JellyfinSettings.AuthMode mode) {
+        given(jellyfinSetup.settings()).willReturn(java.util.Optional.of(new JellyfinSettings(
+                URI.create("http://nas:8096"), URI.create("http://nas:8096"), "server", "nas", "10.11.2", "user", "andre",
+                mode, "hc", "F007D354", Map.of())));
+    }
+
+    private String jellyfinSection() throws Exception {
+        return section(mockMvc.perform(get("/setup")).andReturn().getResponse().getContentAsString(), "jellyfin");
+    }
 }

@@ -146,10 +146,18 @@ On the setup page, under **Jellyfin**, give:
 - **Address for TVs and speakers** (optional) — only needed when that differs from the server
   address, for example when Jellyfin is reached by the container as `http://jellyfin:8096` over
   a Docker network but TVs must use the LAN address instead.
-- **Sign in with** a user name and password (recommended) or an administrator API key. A user
-  login is preferred because Home Control never needs administrator rights, and because an API
-  key is handed to Cast receivers as-is — a user login is exchanged for a token scoped to that
-  session instead.
+- **Sign in with** a user name and password (recommended) or an administrator API key. Home
+  Control never needs administrator rights, and what it signs in with leaves your server: Cast
+  receivers get it with each item, and TVs, speakers and VLC get it inside the address of each
+  stream they play, where a device may log it or keep it in a history. An API key gives each of
+  them administrator rights. A user login is exchanged for a token of its own, which has only
+  that user's rights.
+
+Disconnecting Jellyfin, or connecting it again, revokes the token of a user login on the server.
+If Jellyfin does not answer at that moment, the token stays valid until an administrator removes
+Home Control under **Dashboard → Devices** in Jellyfin. An API key is only forgotten here, never
+revoked: revoke it in Jellyfin under **Dashboard → API Keys**, also after changing from a key to
+a user login.
 
 A **Jellyfin apps** list lets you link a device's own Jellyfin app session to a paired device
 when Jellyfin cannot be matched to it automatically (see

@@ -16,7 +16,9 @@
             TVs and speakers cannot reach this address
         </p>
         <p class="hint" th:if="${jellyfin.mode() == 'api-key'}">
-            API-key mode hands an administrator key to Cast devices and VLC. Prefer a user login.
+            Connected with an API key. Cast devices get it with each item, and TVs, speakers and VLC get it inside the
+            address of each stream they play. It carries administrator rights. Prefer a user login: reconnect with one
+            below, then revoke the key in Jellyfin's dashboard. Disconnecting here does not revoke it.
         </p>
         <form method="post" th:action="@{/setup/sources/jellyfin/test}">
             <button type="submit">Test connection</button>
@@ -61,11 +63,17 @@
                    th:value="${jellyfinForm != null ? jellyfinForm.deviceServerUrl : jellyfin.deviceServerUrl()}">
         </label>
         <label>Sign in with
-            <select name="mode">
+            <select name="mode" aria-describedby="jellyfin-mode-hint">
                 <option value="password" th:selected="${(jellyfinForm != null ? jellyfinForm.mode : jellyfin.mode()) == 'password'}">User login (recommended)</option>
                 <option value="api-key" th:selected="${(jellyfinForm != null ? jellyfinForm.mode : jellyfin.mode()) == 'api-key'}">API key</option>
             </select>
         </label>
+        <p class="hint" id="jellyfin-mode-hint">
+            Your devices get a key to Jellyfin: Cast devices with each item, and TVs, speakers and VLC inside the
+            address of each stream they play. An API key carries administrator rights and works until you revoke it in
+            Jellyfin's dashboard. A user login gives them a token with that user's rights only, never the password, and
+            disconnecting revokes it.
+        </p>
         <label>Jellyfin user name
             <input name="userName" required autocomplete="username" placeholder="User name"
                    th:value="${jellyfinForm != null ? jellyfinForm.userName : jellyfin.userName()}">
