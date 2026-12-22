@@ -1,7 +1,11 @@
 package dev.andre.homecontrol.storage;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -11,6 +15,8 @@ import java.util.stream.Stream;
 // This filesystem service retains identity semantics; a record would introduce value equality and expose its path in toString.
 @SuppressWarnings("java:S6206")
 public final class DataDirectory {
+
+    private static final Logger log = LoggerFactory.getLogger(DataDirectory.class);
 
     public static final String KEYSTORE = "keystore.p12";
     public static final String DEVICES = "devices.json";
@@ -24,8 +30,13 @@ public final class DataDirectory {
     public static final String LOGINS = "logins.json";
     /** Present while {@code home-control.security.reset-login} is set and has run once. */
     public static final String LOGIN_RESET = "login-reset.done";
+    /** Always empty: the running Home Control holds a lock on it ({@link #lock()}). */
+    static final String LOCK = ".lock";
+    /** Which Home Control holds the lock, for the message of a second one. */
+    static final String LOCK_OWNER = ".lock-owner";
 
     private final Path path;
+    private DataDirectoryLock lock;
 
     public DataDirectory(Path path) {
         this.path = path;
@@ -57,7 +68,7 @@ public final class DataDirectory {
      * Fails if the directory holds anything this process may not read and write. The image ran
      * as root once and does not any more, so a directory an older version wrote belongs to root.
      * Without this check the first sign of that is a key file that "must hold 32 bytes".
-     * A directory that does not exist yet is usable: it is created when something is stored.
+     * A directory that does not exist yet is usable: {@link #lock()} creates it, or the first file stored.
      */
     public void verifyUsable() {
         if (Files.notExists(path)) {
@@ -66,6 +77,31 @@ public final class DataDirectory {
         firstUnusable().ifPresent(unusable -> {
             throw new UnusableDataDirectoryException(path, unusable, ProcessUser.current());
         });
+    }
+
+    /**
+     * Keeps a second Home Control off this directory until {@link #unlock()}: fails with a
+     * {@link DataDirectoryInUseException} if one already uses it. Best effort: a file system that does not support
+     * locks, as some network shares, must not keep the app from starting.
+     */
+    public void lock() {
+        lock(FileChannel::tryLock);
+    }
+
+    void lock(DataDirectoryLock.Locking locking) {
+        try {
+            lock = DataDirectoryLock.acquire(path, locking);
+        } catch (IOException e) {
+            log.warn("Could not lock the data directory {} ({}). Make sure that no second Home Control uses it: the"
+                    + " two would overwrite each other's changes", path, e.toString());
+        }
+    }
+
+    public void unlock() {
+        if (lock != null) {
+            lock.close();
+            lock = null;
+        }
     }
 
     private Optional<Path> firstUnusable() {

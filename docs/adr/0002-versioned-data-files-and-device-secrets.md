@@ -2,7 +2,8 @@
 
 **Date:** 2026-09-29
 **Amended:** 2026-12-19 — pairing keys are looked after whatever module is on.
-**Amended:** 2026-12-22 — a file with skipped entries is kept before a write drops them.
+**Amended:** 2026-12-22 — a file with skipped entries is kept before a write drops them; a second process on the same
+directory is refused.
 **Status:** Accepted
 **Context:** Phase 2B (storage) of the architecture roadmap.
 **Spec:** `docs/superpowers/specs/2026-09-29-phase-2b-storage-design.md`.
@@ -22,7 +23,14 @@ and `secret.key` were forced to disk before the rename. The other problems:
 ## Decision
 
 - **One writer.** Every file under `/data` is written through `storage.AtomicFiles`: an owner-only temp file, forced to
-  disk, moved atomically over the target, and the directory synced.
+  disk, moved atomically over the target, and the directory synced. The one exception is the empty `.lock`, which
+  holds no state: it is opened in place, because a lock is on the file itself and not on its name.
+- **One process per directory.** A store writes what it has in memory, so two processes on one directory would undo
+  each other's changes. The `DataDirectory` bean holds an exclusive lock on `.lock` for the life of the application
+  context, and writes the host's name and its process id to `.lock-owner` (through `AtomicFiles`), so that a second
+  process can refuse to start and name the first. The system releases the lock when a process dies. The lock is best
+  effort: on a file system that refuses locks the app warns and starts, and on NFS or SMB a lock may not reach the
+  other host. Contexts of one JVM share it, as the tests' cached contexts do.
 - **One versioned layer.** Every JSON store holds a `storage.VersionedJsonFile`. It:
   - reads the file once and serves it from memory;
   - migrates it forward on that first read, keeping the original once as `<name>.v<n>.json`;
