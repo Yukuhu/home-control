@@ -63,6 +63,22 @@ and the shared web-API fakes (`SharedFakes`: TMDB, Google, TheSportsDB) reset.
 - New state that outlives a test class needs a line in `FullAppReset`, using the bean's own operations; only where
   none exists does the bean get a small reset method, documented as existing for the shared test context.
 
+`SecretsStayOnTheServerEndToEndTest` checks that no secret reaches a browser or the log. With every module on, it stores
+a secret of each kind, with a value found nowhere else, and pins a link that carries one. It opens every page and plays
+on every kind of device four times: while everything answers, while devices refuse, while services refuse, and once the
+devices are gone. Devices and services repeat what they were sent when they refuse. Then it looks for the values in all
+a browser received and in the log.
+
+- A new `@GetMapping` fails the test until `pages()` opens it, or `EXCUSED` names it with the reason it cannot. This
+  holds for a second handler at a path that already has one, too, such as one told apart by its `params`.
+- A new kind of secret is stored in `storeEverySecret()`, through the form or the pairing that stores it, and named in
+  `STORED`.
+- A new way of playing that hands a device a secret is named in `secretsTakeTheirRoutes()`, and `devicesGotTheSecrets()`
+  looks for the secret in what the device's fake received. Otherwise the test would pass on plays that never carried it.
+- A new device adapter whose device can be played on joins `addTheOtherDevices()` or the pairings. Where a real device
+  or service repeats what it was sent, its fake does too, as `FakeUpnpRenderer.refuseStreams` and
+  `FakeCastReceiver.refuseLoads` do.
+
 ## Running tests
 
 - Everything: `scripts/gradle.sh build`. It runs `./gradlew` in the `gradle:jdk25` container image, using Docker or

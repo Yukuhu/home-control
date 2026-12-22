@@ -78,6 +78,7 @@ class SharedContextRulesTest {
             "BluetoothSpeakerEndToEndTest", "BluetoothJellyfinEndToEndTest",  // a @Primary fake BlueZ and mpv
             "WorkflowEndToEndTest",           // a recording device adapter
             "MacEndToEndTest",                // Mac module on
+            "SecretsStayOnTheServerEndToEndTest", // every module on, and fakes that refuse
             "TheSportsDbOff", "WorkflowOnlySetupTest",                        // mixed module combinations
             "PairingKeysModulesOffTest");     // every module off, but it stores keys in secrets.json
 

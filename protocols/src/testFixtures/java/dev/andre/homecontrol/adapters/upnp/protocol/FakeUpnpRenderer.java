@@ -83,6 +83,7 @@ public class FakeUpnpRenderer implements AutoCloseable {
     private volatile String trackDuration = "0:00:00";
     private volatile boolean echoMetadata = true;
     private volatile boolean hangUp;
+    private volatile boolean refusingStreams;
     private volatile Duration answerDelay = Duration.ZERO;
     private volatile String descriptionOverride;
     private final Map<String, RawAnswer> rawAnswers = new ConcurrentHashMap<>();
@@ -174,6 +175,11 @@ public class FakeUpnpRenderer implements AutoCloseable {
     /** false: GetPositionInfo answers TrackMetaData NOT_IMPLEMENTED, as many cheap renderers do. */
     public void echoMetadata(boolean echo) {
         this.echoMetadata = echo;
+    }
+
+    /** While true, a stream is refused with a fault that quotes its address, query and all, as some renderers do. */
+    public void refuseStreams(boolean refuse) {
+        this.refusingStreams = refuse;
     }
 
     /** Something another controller started. */
@@ -329,6 +335,9 @@ public class FakeUpnpRenderer implements AutoCloseable {
         }
         return switch (action) {
             case "SetAVTransportURI" -> {
+                if (refusingStreams) {
+                    throw new Fault(716, "Resource not found: " + arguments.getOrDefault("CurrentURI", ""));
+                }
                 currentUri = arguments.getOrDefault("CurrentURI", "");
                 currentMetadata = arguments.getOrDefault("CurrentURIMetaData", "");
                 transportState = "STOPPED";

@@ -63,6 +63,7 @@ public class FakeCastReceiver implements AutoCloseable {
     private volatile Media media;
     private volatile boolean silent;
     private volatile boolean failNextLoad;
+    private volatile boolean refusingLoads;
     private volatile SSLSocket socket;
     private volatile CastFraming framing;
     private volatile OutputStream rawOut;
@@ -146,6 +147,11 @@ public class FakeCastReceiver implements AutoCloseable {
 
     public void failNextLoad() {
         failNextLoad = true;
+    }
+
+    /** While true, every LOAD fails with a reason that quotes the media's address, query and all, as some receivers do. */
+    public void refuseLoads(boolean refuse) {
+        refusingLoads = refuse;
     }
 
     /** Apps with this id also list {@code namespace} in RECEIVER_STATUS (custom receivers such as Jellyfin's). */
@@ -374,6 +380,10 @@ public class FakeCastReceiver implements AutoCloseable {
                     return;
                 }
                 JsonNode loaded = payload.path("media");
+                if (refusingLoads) {
+                    reply(in, error("LOAD_FAILED", requestId, "cannot load " + loaded.path("contentId").asString("")));
+                    return;
+                }
                 long id = media == null ? 1 : media.mediaSessionId() + 1;
                 String title = loaded.path("metadata").has("title")
                         ? loaded.path("metadata").path("title").asString("") : null;
