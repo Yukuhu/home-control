@@ -49,6 +49,11 @@ const PAST_A_REMOTE_BUTTON = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "Arro
 
 document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    // A held Enter presses a control once: each repeat would press whatever the first press has moved the focus to.
+    if (event.repeat && event.key === "Enter" && event.target.closest("button, a, summary")) {
+        event.preventDefault();
+        return;
+    }
     // The play sheet lies over the page: while it is open a key is meant for it, also when nothing in it has the focus.
     if (document.querySelector("#play-sheet[open]")) return;
     const passedOn = PAST_A_REMOTE_BUTTON.has(event.key) && event.target.closest("[data-remote] button[data-key]");

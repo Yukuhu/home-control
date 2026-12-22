@@ -279,6 +279,25 @@ class RailFailureE2eTest extends E2eApplicationTest {
     }
 
     @BrowserTest
+    void enterHeldOnRetryDoesNotGoOnToOpenTheFirstItem(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelfsRetry(session);
+            fakeContent.healShelf();
+            fakeContent.stockShelf(1, 3);
+
+            page.keyboard().down("Enter");
+            assertThat(page.locator(SHELF + " .tile[data-item='shelf-1']")).isFocused();
+            page.keyboard().down("Enter"); // a repeat, as the key is still down
+            page.keyboard().up("Enter");
+
+            assertThat(page.locator("#play-sheet")).isHidden();
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    @BrowserTest
     void aRetryThatFailsForAnotherReasonKeepsTheFocus(String browser) {
         failTheEmptyShelf();
         try (BrowserSession session = open(browser)) {
