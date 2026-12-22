@@ -337,9 +337,10 @@ not).
 - Pair a speaker on **Setup → Bluetooth speakers**: put it into pairing mode, **Scan for
   speakers**, then **Pair and add**.
 
-What works: direct audio links (`.mp3`, `.flac`, `.m4a`, `.ogg` …), radio playlists (`.m3u`,
-`.pls`) and Jellyfin music; Pause, Play and Stop, the volume slider and mute; now playing (title,
-position, duration).
+What works: direct audio links (`.mp3`, `.m4a`, `.aac`, `.flac`, `.ogg`, `.wav`) and Jellyfin
+music; Pause, Play and Stop, the volume slider and mute; now playing (title, position, duration).
+Radio playlists (`.m3u`, `.pls`) do not play: use the address of the stream itself if it ends in
+one of these.
 
 Limits: audio only, no video; the *server* must be able to reach the stream URL (not the
 speaker); the speaker's hardware volume is not changed, only mpv's own; music stops the moment
