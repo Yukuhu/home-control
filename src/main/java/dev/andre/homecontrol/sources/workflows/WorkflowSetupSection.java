@@ -18,7 +18,7 @@ public final class WorkflowSetupSection extends SetupSection {
     public record Problem(String token, String message) {}
     public record View(List<Summary> definitions, List<Problem> problems, boolean needsLoginPassword) {}
     private static final String NEWER = "This workflow was written by a newer Home Control. It is kept as it is;"
-            + " upgrade Home Control to use it again.";
+            + " upgrade Home Control to use it again. Until then the login password cannot be removed.";
     private final ObjectProvider<WorkflowStore> store;
     private final ObjectProvider<LoginService> login;
     public WorkflowSetupSection(ObjectProvider<WorkflowStore> store, ObjectProvider<LoginService> login) {
