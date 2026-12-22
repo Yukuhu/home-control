@@ -155,7 +155,10 @@ the change once more with a message that is not breaking.
 
 A library or a base image that reaches the household is released when its update reaches `main`, whatever its
 commit is called. So Dependabot's `build(deps): …` releases a patch if it changes what is in the app or its image, and
-an update of a build or test tool releases nothing.
+an update of a build or test tool releases nothing. Dependabot puts the minor and patch updates of the libraries into
+one pull request a week and those of the tools into another (`.github/dependabot.yml`), so that a week's updates of
+the libraries make one release. A new entry of the version catalog goes into one of its two groups;
+`DependabotConfigTest` says which.
 
 If no commit since the last release is a feature or a fix, `scripts/release-plan.sh` has `scripts/shipped-changes.sh`
 compare this commit with the last release:
