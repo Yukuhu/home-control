@@ -9,7 +9,7 @@
         <span class="badge" th:text="${workflow.mode().name() == 'SINGLE'} ? 'Single tile' : 'Generated tiles'">Single tile</span>
         <span class="badge" th:text="${workflow.enabled()} ? 'Enabled' : 'Disabled'">Enabled</span>
         <a th:href="@{/setup/workflows/{id}(id=${workflow.id()})}">Edit</a>
-        <form method="post" th:action="@{/setup/workflows/{id}/test(id=${workflow.id()})}">
+        <form method="post" th:action="@{/setup/workflows/{id}/test(id=${workflow.id()})}" data-submit-once data-pending="Testing…">
             <input type="hidden" name="expectedRevision" th:value="${workflow.revision()}">
             <button type="submit" th:attr="aria-describedby='workflow-test-hint-' + ${workflow.id()}">Test workflow</button>
             <p class="hint" th:id="'workflow-test-hint-' + ${workflow.id()}">Fetches fresh data using the saved settings, without playback. This may request a new upstream token.</p>

@@ -10,7 +10,7 @@
 
     <th:block th:if="${tmdb.configured()}">
         <p th:text="'Connected (' + ${tmdb.credentialKind()} + ')'">Connected (read access token)</p>
-        <form method="post" th:action="@{/setup/sources/tmdb/test}">
+        <form method="post" th:action="@{/setup/sources/tmdb/test}" data-submit-once data-pending="Testing…">
             <button type="submit">Test connection</button>
         </form>
         <form method="post" th:action="@{/setup/sources/tmdb/disconnect}"
@@ -19,7 +19,7 @@
         </form>
     </th:block>
 
-    <form method="post" th:action="@{/setup/sources/tmdb}">
+    <form method="post" th:action="@{/setup/sources/tmdb}" data-submit-once data-pending="Connecting…">
         <label>API Read Access Token (recommended) or API key
             <input type="password" name="credential" autocomplete="off" required>
         </label>

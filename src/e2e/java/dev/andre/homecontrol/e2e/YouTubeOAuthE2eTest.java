@@ -72,6 +72,13 @@ class YouTubeOAuthE2eTest extends E2eApplicationTest {
     @AfterAll
     static void closeGoogle() { GOOGLE.close(); }
 
+    private static void fillInTheClient(Locator section) {
+        section.locator("input[name=clientId]").fill("123456789012-abc123def456.apps.googleusercontent.com");
+        section.locator("input[name=clientSecret]").fill("GOCSPX-fixtureClientSecret");
+        section.locator("input[name=loginPassword]").fill("correct-horse-1");
+        section.locator("input[name=loginPasswordConfirmation]").fill("correct-horse-1");
+    }
+
     @BrowserTest
     void setupButtonOpensConsentAndTheCallbackKeepsTheHouseholdLoggedIn(String browser) {
         try (BrowserSession session = open(browser)) {
@@ -101,10 +108,7 @@ class YouTubeOAuthE2eTest extends E2eApplicationTest {
             page.navigate("/setup");
             var section = page.locator("#youtube");
             assertThat(section.locator("code")).hasText(baseUrl() + "/setup/sources/youtube/callback");
-            section.locator("input[name=clientId]").fill("123456789012-abc123def456.apps.googleusercontent.com");
-            section.locator("input[name=clientSecret]").fill("GOCSPX-fixtureClientSecret");
-            section.locator("input[name=loginPassword]").fill("correct-horse-1");
-            section.locator("input[name=loginPasswordConfirmation]").fill("correct-horse-1");
+            fillInTheClient(section);
             section.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Sign in with Google").setExact(true)).click();
             assertThat(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Allow YouTube access"))).isVisible();
             page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Allow YouTube access")).click();
@@ -112,6 +116,36 @@ class YouTubeOAuthE2eTest extends E2eApplicationTest {
             assertThat(page.locator("#youtube")).containsText("Connected as Andre at Home");
             org.assertj.core.api.Assertions.assertThat(page.content()).doesNotContain(
                     "GOCSPX-fixtureClientSecret", "1//0gFixture", "ya29.", "browser-code");
+        }
+    }
+
+    /** The form has two buttons, and the first is disabled at an address that Google does not return to. */
+    @BrowserTest
+    void onlyThePressedButtonSaysThatItWaitsAndADisabledSignInStaysDisabled(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/setup#youtube");
+            // The page stays: the form's own submit listener runs, the navigation is held back.
+            page.evaluate("document.addEventListener('submit', event => event.preventDefault())");
+            Locator section = page.locator("#youtube");
+            Locator buttons = section.locator("form[action='/setup/sources/youtube/connect'] button");
+            Locator signIn = buttons.first();
+            Locator deviceCode = buttons.last();
+            signIn.evaluate("button => { button.disabled = true; }");
+            fillInTheClient(section);
+
+            deviceCode.click();
+            assertThat(deviceCode).hasText("Connecting…");
+            assertThat(deviceCode).hasAttribute("aria-busy", "true");
+            assertThat(deviceCode).isDisabled();
+            assertThat(signIn).hasText("Sign in with Google");
+            assertThat(signIn).not().hasAttribute("aria-busy", "true");
+
+            // What Back to a page from the back-forward cache fires.
+            page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
+            assertThat(deviceCode).isEnabled();
+            assertThat(deviceCode).hasText("Use a device code");
+            assertThat(signIn).isDisabled();
         }
     }
 }
