@@ -230,32 +230,65 @@ class JsonFileSourceSettingsTest {
         assertThat(settings.preferences()).isEmpty();
     }
 
-    @Test
-    void malformedPreferencesAreANamedStorageException() throws IOException {
-        Path file = dir.resolve("sources.json");
-        Files.writeString(file, """
-                {"version":1,"sources":{},"preferences":{"refreshMinutes":{"jellyfin":"often"}}}""");
-        JsonFileSourceSettings settings = new JsonFileSourceSettings(file);
-
-        assertThatThrownBy(settings::preferences)
-                .isInstanceOf(StorageException.class)
-                .hasMessageContaining("preferences");
-    }
-
+    /**
+     * A slip in a file edited by hand, such as a list without its brackets, costs the choice it is in and no other. The
+     * dashboard opens, and Setup can save, which rewrites the object and keeps the file as it was beside it.
+     */
     @ParameterizedTest(name = "{1}")
     @CsvSource(delimiter = '|', value = {
-            "{\"railOrder\":\"jellyfin/resume\"}| expected a JSON array of strings",
-            "{\"hiddenRails\":[\"jellyfin/resume\", 3]}| expected an array of strings",
-            "{\"refreshMinutes\":[10]}| expected an object of integers"})
-    void preferencesOfTheWrongShapeNameWhatIsWrong(String preferences, String reason) throws IOException {
+            "\"railOrder\":\"jellyfin/resume\" | railOrder (not a list)",
+            "\"hiddenRails\":[3, null, [\"tube/subs\"]] | hiddenRails 3, hiddenRails null, hiddenRails [\"tube/subs\"]",
+            "\"disabledSources\":{\"tube\":true} | disabledSources (not a list)",
+            "\"refreshMinutes\":[10] | refreshMinutes (not an object)",
+            "\"refreshMinutes\":{\"tube\":\"often\", \"tmdb\":1.5} | refreshMinutes \"tube\": \"often\", refreshMinutes \"tmdb\": 1.5",
+            "\"region\":49 | region 49",
+            "\"providers\":\"disney\" | providers (not a list)"})
+    void aPreferenceOfTheWrongShapeIsLeftOutAndNamedAndTheNextSaveDropsIt(String wrong, String named,
+                                                                          CapturedOutput output) throws IOException {
         Path file = dir.resolve("sources.json");
-        Files.writeString(file, "{\"version\":2,\"sources\":{},\"preferences\":" + preferences + "}");
+        Files.writeString(file, "{\"version\":2,\"sources\":{},\"preferences\":{\"locale\":\"en-GB\"," + wrong + "}}");
         JsonFileSourceSettings settings = new JsonFileSourceSettings(file);
 
-        assertThatThrownBy(settings::preferences)
-                .isInstanceOf(StorageException.class)
-                .hasMessageContaining("fix or delete the \"preferences\" object")
-                .hasStackTraceContaining(reason);
+        SourcePreferences read = settings.preferences().orElseThrow();
+        settings.preferences();
+
+        assertThat(read).isEqualTo(new SourcePreferences(List.of(), Set.of(), Set.of(), Map.of(), "en-GB", null,
+                List.of()));
+        assertThat(output.getAll().lines().filter(line -> line.contains("WARN")).toList()).singleElement()
+                .asString().contains(file + " what this version does not accept: " + named + ". The next change");
+
+        settings.putPreferences(read.withRailOrder(List.of("tube/subs")));
+
+        assertThat(new JsonFileSourceSettings(file).preferences()).contains(read.withRailOrder(List.of("tube/subs")));
+        assertThat(rejectedCopies()).singleElement().satisfies(copy -> assertThat(copy).content().contains(wrong));
+    }
+
+    @Test
+    void whatIsRightInAListOrAnObjectStaysBesideWhatIsNot() throws IOException {
+        Path file = dir.resolve("sources.json");
+        Files.writeString(file, """
+                {"version":2,"sources":{},"preferences":{"hiddenRails":["tube/subs", 3, "tube/likes"],
+                "refreshMinutes":{"tube":"often","tmdb":30},"locale":["en-GB"]}}""");
+
+        assertThat(new JsonFileSourceSettings(file).preferences()).contains(new SourcePreferences(List.of(),
+                Set.of("tube/subs", "tube/likes"), Set.of(), Map.of("tmdb", 30), null, null, List.of()));
+    }
+
+    @Test
+    void preferencesThatAreNoObjectAtAllReadAsNoneChosenAndTheNextSaveReplacesThem(CapturedOutput output)
+            throws IOException {
+        Path file = dir.resolve("sources.json");
+        Files.writeString(file, """
+                {"version":2,"sources":{},"preferences":["netflix"]}""");
+        JsonFileSourceSettings settings = new JsonFileSourceSettings(file);
+
+        SourcePreferences read = settings.preferences().orElseThrow();
+
+        assertThat(read).isEqualTo(SourcePreferences.defaults(null, null));
+        assertThat(output).contains("does not accept: all of them (not an object).");
+        settings.putPreferences(SourcePreferences.defaults("de-DE", "DE"));
+        assertThat(rejectedCopies()).singleElement()
+                .satisfies(copy -> assertThat(copy).content().contains("[\"netflix\"]"));
     }
 
     /**

@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Dashboard preferences that another release of Home Control saved, through the whole application. */
+/** Dashboard preferences that another release of Home Control or an editor saved, through the whole application. */
 class SourcePreferencesEndToEndTest extends FullAppTest {
 
     @Autowired
@@ -47,5 +47,24 @@ class SourcePreferencesEndToEndTest extends FullAppTest {
                 .andExpect(flash().attributeExists("sourcesMessage"));
 
         assertThat(Files.readString(file)).contains("netflix", "en-GB").doesNotContain("hulu");
+    }
+
+    @Test
+    void aPreferenceOfTheWrongShapeLeavesTheDashboardAndSetupOpenAndTheNextSaveRewritesIt() throws Exception {
+        settings.reset();
+        Path file = dataDir().resolve(DataDirectory.SOURCES);
+        Files.writeString(file, """
+                {"version":2,"sources":{},"preferences":{"railOrder":"jellyfin/latest","locale":"en-GB","region":"GB",
+                "providers":["netflix"]}}""");
+
+        mockMvc.perform(get("/rails")).andExpect(status().isOk());
+        mockMvc.perform(get("/setup"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("value=\"netflix\" checked")));
+
+        mockMvc.perform(post("/setup/sources/preferences/tmdb/enabled").param("enabled", "false"))
+                .andExpect(flash().attributeExists("sourcesMessage"));
+
+        assertThat(Files.readString(file)).contains("netflix", "en-GB").doesNotContain("jellyfin/latest");
     }
 }

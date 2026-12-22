@@ -137,8 +137,9 @@ seconds since 1970), and the log says so. To get the entry back, stop the app an
 there, corrected, into the file. The app never reads that copy; delete it when you are done.
 
 A dashboard preference in `sources.json` that this version does not accept, such as a streaming
-service it does not offer or a refresh interval outside 1 to 1440 minutes, is left out when the
-file is read and named once in the log; the household's other choices still apply. It stays in
+service it does not offer, a refresh interval outside 1 to 1440 minutes or a list that was edited
+into a text, is left out when the file is read and named once in the log; the household's other
+choices still apply. It stays in
 the file until the next change saved under **Setup → Dashboard**, which saves without it and
 keeps the file as it was beside it, as `sources.rejected-<time>.json`.
 

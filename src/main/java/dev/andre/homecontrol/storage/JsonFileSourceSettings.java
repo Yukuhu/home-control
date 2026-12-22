@@ -132,36 +132,34 @@ public class JsonFileSourceSettings {
     }
 
     /**
-     * Empty when nothing was ever saved. A {@code preferences} object of the wrong shape is a named
-     * {@link StorageException}. A value of the right shape that this release does not accept, such as a streaming
-     * service it no longer offers, is left out ({@link SourcePreferences#readLeniently}) and logged once; it stays in
-     * the file until {@link #putPreferences} drops it, which keeps a copy of the file first.
+     * Empty when nothing was ever saved. What this release does not accept is left out and logged once: a value of the
+     * wrong shape, such as a list edited into a text, which costs the field or the entry it is in, and a value of the
+     * right shape, such as a streaming service this release does not offer ({@link SourcePreferences#readLeniently}).
+     * It stays in the file until {@link #putPreferences} drops it, which keeps a copy of the file first.
      */
     public synchronized Optional<SourcePreferences> preferences() {
         JsonNode node = file.read().preferences();
         if (node == null || node.isNull()) {
             return Optional.empty();
         }
-        SourcePreferences.LenientRead read;
-        try {
-            read = SourcePreferences.readLeniently(
-                    strings(node.path("railOrder")),
-                    strings(node.path("hiddenRails")),
-                    strings(node.path("disabledSources")),
-                    minutes(node.path("refreshMinutes")),
-                    node.path("locale").asString(null),
-                    node.path("region").asString(null),
-                    strings(node.path("providers")));
-        } catch (RuntimeException e) {
-            throw new StorageException("Could not read source preferences in " + path
-                    + "; fix or delete the \"preferences\" object", e);
+        List<String> refused = new ArrayList<>();
+        if (!node.isObject()) {
+            refused.add("all of them (not an object)");
         }
-        if (!read.leftOut().isEmpty() && !read.leftOut().equals(leftOut) && log.isWarnEnabled()) {
+        SourcePreferences.LenientRead read = SourcePreferences.readLeniently(
+                strings(node, "railOrder", refused),
+                strings(node, "hiddenRails", refused),
+                strings(node, "disabledSources", refused),
+                minutes(node, refused),
+                text(node, "locale", refused),
+                text(node, "region", refused),
+                strings(node, "providers", refused));
+        refused.addAll(read.leftOut());
+        if (!refused.isEmpty() && !refused.equals(leftOut) && log.isWarnEnabled()) {
             log.warn("Leaving out of the source preferences in {} what this version does not accept: {}. The next "
-                    + "change saved on the setup page removes it from the file", path,
-                    String.join(", ", read.leftOut()));
+                    + "change saved on the setup page removes it from the file", path, String.join(", ", refused));
         }
-        leftOut = read.leftOut();
+        leftOut = List.copyOf(refused);
         return Optional.of(read.preferences());
     }
 
@@ -191,39 +189,61 @@ public class JsonFileSourceSettings {
         }
     }
 
-    private static List<String> strings(JsonNode node) {
-        if (node.isMissingNode() || node.isNull()) {
+    /** The texts in a list; the field, if it is no list, and each other entry are named in {@code refused}. */
+    private static List<String> strings(JsonNode preferences, String field, List<String> refused) {
+        JsonNode list = preferences.path(field);
+        if (isAbsent(list)) {
             return List.of();
         }
-        if (!node.isArray()) {
-            throw new IllegalArgumentException("expected a JSON array of strings");
+        if (!list.isArray()) {
+            refused.add(field + " (not a list)");
+            return List.of();
         }
         List<String> values = new ArrayList<>();
-        for (JsonNode element : node) {
-            if (!element.isString()) {
-                throw new IllegalArgumentException("expected an array of strings");
+        for (JsonNode element : list) {
+            if (element.isString()) {
+                values.add(element.asString());
+            } else {
+                refused.add(field + " " + element);
             }
-            values.add(element.asString());
         }
         return values;
     }
 
-    private static Map<String, Integer> minutes(JsonNode node) {
-        if (node.isMissingNode() || node.isNull()) {
+    private static Map<String, Integer> minutes(JsonNode preferences, List<String> refused) {
+        String field = "refreshMinutes";
+        JsonNode intervals = preferences.path(field);
+        if (isAbsent(intervals)) {
             return Map.of();
         }
-        if (!node.isObject()) {
-            throw new IllegalArgumentException("expected an object of integers");
+        if (!intervals.isObject()) {
+            refused.add(field + " (not an object)");
+            return Map.of();
         }
         Map<String, Integer> values = new LinkedHashMap<>();
-        node.properties().forEach(field -> {
-            JsonNode value = field.getValue();
-            if (!value.isIntegralNumber()) {
-                throw new IllegalArgumentException("expected integer minute values");
+        intervals.properties().forEach(interval -> {
+            if (interval.getValue().isIntegralNumber()) {
+                values.put(interval.getKey(), minutesOrBound(interval.getValue()));
+            } else {
+                refused.add(field + " \"" + interval.getKey() + "\": " + interval.getValue());
             }
-            values.put(field.getKey(), minutesOrBound(value));
         });
         return values;
+    }
+
+    private static String text(JsonNode preferences, String field, List<String> refused) {
+        JsonNode value = preferences.path(field);
+        if (value.isString()) {
+            return value.asString();
+        }
+        if (!isAbsent(value)) {
+            refused.add(field + " " + value);
+        }
+        return null;
+    }
+
+    private static boolean isAbsent(JsonNode value) {
+        return value.isMissingNode() || value.isNull();
     }
 
     /**
