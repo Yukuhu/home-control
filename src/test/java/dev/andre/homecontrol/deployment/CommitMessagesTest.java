@@ -1,6 +1,8 @@
 package dev.andre.homecontrol.deployment;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
@@ -9,6 +11,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +28,7 @@ class CommitMessagesTest {
                 build(deps): bump org.bouncycastle:bcprov-jdk18on from 1.85 to 1.86
                 build(deps-dev): bump c8 from 10.1.3 to 10.1.4 in /scripts/pr-summary
                 fix(deps): raise Tomcat above the version Spring Boot manages
-                refactor!: core becomes a Gradle module of its own
+                refactor: core becomes a Gradle module of its own
                 revert: feat: a feature that broke the build
                 Revert "feat: GET /health answers ok without a login"
                 """);
@@ -83,21 +86,71 @@ class CommitMessagesTest {
                 .doesNotContain("scroll position", "share the dependencies");
     }
 
+    /** One on main stops every run there, and a pull request of documentation alone builds nothing that stops at it. */
+    @Test
+    void aBreakingMarkerFailsByName() throws Exception {
+        Result result = check("""
+                refactor!: core becomes a Gradle module of its own
+                feat(config)!: read the port from HOME_CONTROL_PORT alone
+                docs: say what a breaking change is
+                Revert "feat!: read the port from HOME_CONTROL_PORT alone"
+                """);
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(result.output())
+                .contains("Marks a breaking change: refactor!: core becomes a Gradle module of its own\n")
+                .contains("Marks a breaking change: feat(config)!: read the port from HOME_CONTROL_PORT alone\n")
+                .contains("2 commit message(s)")
+                .doesNotContain("say what", "Revert \"");
+    }
+
+    /** What the changelog action takes for a breaking change's footer, wherever it stands in the body. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BREAKING CHANGE: the port moves", "BREAKING-CHANGE: the port moves",
+            "breaking change of the port, which", "  * Breaking change: the port moves", "Breaking change"})
+    void aBodyLineThatMarksABreakingChangeFails(String line) throws Exception {
+        Result result = check("The port was read from two places.\n" + line + "\n\nCo-Authored-By: someone\n",
+                "--bodies");
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(result.output()).contains("Marks a breaking change: " + line + "\n");
+    }
+
+    @Test
+    void aBodyThatOnlySpeaksOfOnePasses() throws Exception {
+        Result result = check("""
+                This breaks a Compose file that sets the old name. It is a breaking change
+                in all but name. Not a type: a line of a body need not follow Conventional Commits.
+
+                breaking changes, in the plural, are no footer
+                """, "--bodies");
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(check("", "--bodies").exitCode()).isZero();
+    }
+
     @Test
     void ciChecksEveryCommitOfAPullRequest() throws Exception {
         Map<String, Object> jobs = map(load(".github/workflows/ci.yml"), "jobs");
         Map<String, Object> commits = map(jobs, "commits");
 
         assertThat(commits).containsEntry("if", "github.event_name == 'pull_request'");
-        assertThat(maps(commits, "steps")).anySatisfy(step -> assertThat(String.valueOf(step.get("run")))
-                .contains("git log --no-merges --format=%s \"$BASE..$HEAD\" | scripts/check-commits.sh"));
+        assertThat(maps(commits, "steps").getLast())
+                // Without pipefail, which naming the shell turns on, a git log that fails would pass as no commits.
+                .containsEntry("shell", "bash")
+                .containsEntry("run", """
+                        git log --no-merges --format=%s "$BASE..$HEAD" | scripts/check-commits.sh
+                        git log --no-merges --format=%b "$BASE..$HEAD" | scripts/check-commits.sh --bodies
+                        """);
         assertThat(objects(map(jobs, "ci-passed"), "needs")).contains("commits");
     }
 
-    private static Result check(String subjects) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder("bash", "scripts/check-commits.sh").redirectErrorStream(true).start();
+    private static Result check(String input, String... options) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of("bash", "scripts/check-commits.sh"));
+        command.addAll(List.of(options));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         try (OutputStream in = process.getOutputStream()) {
-            in.write(subjects.getBytes(StandardCharsets.UTF_8));
+            in.write(input.getBytes(StandardCharsets.UTF_8));
         }
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         return new Result(process.waitFor(), output);
