@@ -177,7 +177,8 @@ class PlaySheetE2eTest extends E2eApplicationTest {
         }
     }
 
-    private static void resumingPreview(Route route) {
+    /** An answer to a preview whose play would go on where the household stopped. */
+    static void resumingPreview(Route route) {
         route.fulfill(new Route.FulfillOptions().setContentType("application/json").setBody("""
                 {"deviceId":"living","deviceName":"Living Room","playable":true,"alternatives":[],"resumes":true,
                  "route":{"key":"jellyfin-app","description":"Play in Jellyfin","optimistic":false}}"""));

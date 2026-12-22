@@ -298,7 +298,7 @@ the system property `org.gradle.test.worker`, which Gradle sets in every test JV
 
 `./gradlew build` (or `scripts/gradle.sh build` without a local JDK) never resolves Playwright or
 needs a browser installed — the Playwright-driven dashboard
-tests (play sheet, device switching, rail failure and refresh, live updates, messages, login gating, touchpad) live in their own
+tests (play sheet, device switching, rail failure and refresh, live updates, messages, login gating, touchpad, accessibility) live in their own
 `e2e` source set and Gradle task, outside `check`/`build`.
 
 To run them:
@@ -317,6 +317,16 @@ traces from any run land in `build/e2e-artifacts/<test>-<browser>.zip`; open one
 `FakeNetwork` sits between a browser and the application for a test of the connection itself: it relays everything,
 counts the event streams the page holds open, and can lose them without telling either end. A test that needs time to
 pass, or a phone's sleep, moves the page's own clock (`page.clock()`) instead of waiting.
+
+`AccessibilityE2eTest` scans the dashboard, its remote and play sheet, setup, appearance and the login page with
+[axe-core](https://github.com/dequelabs/axe-core), in each built-in theme and at a phone's and a desktop's width. A
+serious or critical problem fails it, and the message names the element, what is wrong and a page that explains the
+rule. It runs in Chromium only. A new page, or a state of one that looks different, gets a scan there, and so does a new
+built-in theme. A rule or an element is left out only in the test and with its reason; nothing is left out today. The
+contrast of text is judged on the plain colour behind it, as axe cannot measure a gradient. Where a gradient is all of a
+background, as on the selected device's card in Default, that colour is the page's, so check such a card by hand. Axe
+finds what can be read off a page. What a screen reader says as something changes, and where the keyboard focus goes, is
+checked by the tests of each feature.
 
 The pages send a Content-Security-Policy that allows scripts only from this server. Every `BrowserSession` records what
 the policy blocks, and a test whose pages broke it fails when its session closes, listing each violation. A page's
