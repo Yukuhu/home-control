@@ -27,8 +27,8 @@ Every setting, as a Spring property or an environment variable.
 | `home-control.mac.liveness-interval` | `15s` | How often a connected Mac is checked; no answer means it is gone |
 | `home-control.mac.reconnect-max-delay` | `5s` | Longest wait between reconnect attempts to a Mac |
 | `home-control.wake-on-lan.broadcast-address` | `255.255.255.255` | Use the subnet broadcast on multi-homed hosts |
-| `HOME_CONTROL_LOCALE` | `de-DE` | Language of content titles until one is chosen under **Setup → Dashboard**: a language tag written exactly as `de-DE` or `en-US` (not `en-us` or `en_US`); any other value stops the app at startup with a message naming it |
-| `HOME_CONTROL_REGION` | `DE` | Country for streaming availability until one is chosen under **Setup → Dashboard**: two capital letters such as `DE` or `US`; any other value stops the app at startup |
+| `HOME_CONTROL_LOCALE` | `de-DE` | Language of content titles until one is chosen under **Setup → Dashboard**: a language tag such as `de-DE` or `en-US`, in any letter case and with a hyphen (not `en_US`); any other value stops the app at startup with a message naming it |
+| `HOME_CONTROL_REGION` | `DE` | Country for streaming availability until one is chosen under **Setup → Dashboard**: two letters such as `DE` or `US`; any other value stops the app at startup |
 | `home-control.content.search.timeout` | `8s` | How long the dashboard's search box waits for each source; one that has not answered by then says so in its own row, and the others never wait for it. **Search YouTube** waits longer, up to 35 s |
 | `home-control.events.heartbeat-interval` | `25s` | How often the dashboard's live updates send a heartbeat, so a reverse proxy does not close them and an open page notices a connection that died: one that hears nothing for two and a half intervals reconnects. At least `1s`, and it cannot be switched off |
 | `home-control.deep-link-test.youtube-url` | Big Buck Bunny on YouTube | Video the test button opens |

@@ -303,9 +303,9 @@ class DevicesTest {
 
             DeviceEnrollment enrollment = devices.enrollment();
             assertThatThrownBy(() -> enrollment.merge("cast-10-0-0-6", "shield-10-0-0-5"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("androidtv module is switched off");
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("The Android TV module is switched off");
             assertThatThrownBy(() -> enrollment.split("tv-10-0-0-7", "androidtv"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("androidtv module is switched off");
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("The Android TV module is switched off");
             assertThat(registry.findById("shield-10-0-0-5")).isPresent();
             assertThat(registry.findById("cast-10-0-0-6").orElseThrow().hasAdapter("androidtv")).isFalse();
             assertThat(registry.findById("tv-10-0-0-7").orElseThrow().adapters()).containsOnlyKeys("androidtv", "cast");

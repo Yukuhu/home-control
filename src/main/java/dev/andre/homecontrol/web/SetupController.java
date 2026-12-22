@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.web;
 
 import dev.andre.homecontrol.config.SetupSection;
+import dev.andre.homecontrol.core.AdapterNames;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.CodePairing;
 import dev.andre.homecontrol.core.CodePairingOutcome;
@@ -251,7 +252,7 @@ public class SetupController {
                 device -> DeviceStateView.of(known.getOrDefault(device.id(), DeviceState.initial())))));
         model.addAttribute("adapterLabels", paired.stream()
                 .flatMap(device -> device.adapters().keySet().stream()).distinct()
-                .collect(Collectors.toMap(Function.identity(), DeviceLabels::adapter)));
+                .collect(Collectors.toMap(Function.identity(), AdapterNames::of)));
         model.addAttribute("promptPairings", promptPairings);
         model.addAttribute("promptAdapterIds", promptPairings.stream()
                 .map(PromptPairing::adapterId).collect(Collectors.toSet()));

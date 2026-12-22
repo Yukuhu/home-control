@@ -280,7 +280,7 @@ class SetupControllerTest extends WebSliceTest {
     @Test
     void mergesAndSplitsDevices() throws Exception {
         given(enrollment.merge("10-0-0-5", "cast-10-0-0-5")).willReturn(deviceNamed("Living Room TV", "androidtv", "cast"));
-        given(enrollment.split("10-0-0-5", "cast")).willReturn(deviceNamed("Living Room TV (cast)", "cast"));
+        given(enrollment.split("10-0-0-5", "cast")).willReturn(deviceNamed("Living Room TV (Google Cast)", "cast"));
 
         mockMvc.perform(post("/setup/merge").param("target", "10-0-0-5").param("source", "cast-10-0-0-5"))
                 .andExpect(redirectedUrl(PAIRED_DEVICES))
@@ -288,7 +288,7 @@ class SetupControllerTest extends WebSliceTest {
         mockMvc.perform(post("/setup/split").param("id", "10-0-0-5").param("adapter", "cast"))
                 .andExpect(redirectedUrl(PAIRED_DEVICES))
                 .andExpect(flash().attribute("pairedDevicesMessage",
-                        "Living Room TV (cast) is now a device of its own"));
+                        "Living Room TV (Google Cast) is now a device of its own"));
     }
 
     @Test
@@ -462,5 +462,21 @@ class SetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(containsString("name=\"adapter\" value=\"cast\"")))
                 .andExpect(content().string(not(containsString("name=\"adapter\" value=\"androidtv\""))))
                 .andExpect(content().string(containsString("action=\"/setup/merge\"")));
+    }
+
+    /** With the first device already in both, Merge asked for a device to be merged into itself. */
+    @Test
+    void bothMergeSelectsStartEmptyAndAskForADevice() throws Exception {
+        given(devices.devices()).willReturn(List.of(
+                new Device("cast-10-0-0-9", "Kitchen", DeviceKind.CAST, "10.0.0.9", Map.of("cast", Map.of()), Instant.EPOCH),
+                new Device("cast-10-0-0-8", "Office", DeviceKind.CAST, "10.0.0.8", Map.of("cast", Map.of()), Instant.EPOCH)));
+
+        String page = mockMvc.perform(get("/setup")).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
+
+        String merge = page.substring(page.indexOf("action=\"/setup/merge\""));
+        assertThat(merge.substring(0, merge.indexOf("</form>")).replaceAll("\\s+", " "))
+                .contains("<select name=\"source\" required> <option value=\"\">Choose a device</option> <option",
+                        "<select name=\"target\" required> <option value=\"\">Choose a device</option> <option");
     }
 }

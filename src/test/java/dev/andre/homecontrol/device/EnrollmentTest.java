@@ -501,7 +501,7 @@ class EnrollmentTest {
 
         assertThatThrownBy(() -> enrollment.split("kitchen", "upnp"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("kitchen has no upnp connection");
+                .hasMessage("kitchen has no DLNA/UPnP connection");
         assertThatThrownBy(() -> enrollment.split("kitchen", "cast"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("kitchen has only one connection; there is nothing to split");

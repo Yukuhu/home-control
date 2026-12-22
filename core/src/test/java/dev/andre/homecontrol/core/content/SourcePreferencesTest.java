@@ -1,6 +1,9 @@
 package dev.andre.homecontrol.core.content;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -197,8 +200,33 @@ class SourcePreferencesTest {
                 .hasMessage("Use a language tag such as de-DE");
         assertThatThrownBy(() -> defaults.withLocale("xx-DE", "DE", List.of()))
                 .hasMessage("Use a language tag such as de-DE");
-        assertThatThrownBy(() -> defaults.withLocale("de-de", "DE", List.of()))
+        assertThatThrownBy(() -> defaults.withLocale("de_DE", "DE", List.of()))
                 .hasMessage("Use a language tag such as de-DE");
+    }
+
+    /** What a person types, or a phone's keyboard capitalises; the services are asked in the canonical form. */
+    @ParameterizedTest
+    @CsvSource({"en-us, us, en-US, US", "DE-de, De, de-DE, DE", "De, dE, de, DE", "zh-hant-tw, tw, zh-Hant-TW, TW",
+            "pt-BR, BR, pt-BR, BR"})
+    void aLanguageAndACountryAreTakenInAnyLetterCaseAndKeptInTheCanonicalOne(String locale, String region,
+                                                                            String keptLocale, String keptRegion) {
+        SourcePreferences saved = SourcePreferences.defaults("de-DE", "DE").withLocale(locale, region, List.of());
+
+        assertThat(saved.locale()).isEqualTo(keptLocale);
+        assertThat(saved.region()).isEqualTo(keptRegion);
+        assertThat(SourcePreferences.readLeniently(List.of(), List.of(), List.of(), Map.of(), locale, region, List.of()))
+                .isEqualTo(new SourcePreferences.LenientRead(
+                        SourcePreferences.defaults(keptLocale, keptRegion), List.of()));
+    }
+
+    /** The first is one letter whose upper case is SS. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u00df", "D", "D1", ""})
+    void aCountryIsStillTwoPlainLetters(String region) {
+        SourcePreferences defaults = SourcePreferences.defaults("de-DE", "DE");
+
+        assertThatThrownBy(() -> defaults.withLocale("de-DE", region, List.of()))
+                .hasMessage("Use a two-letter country code such as DE");
     }
 
     @Test

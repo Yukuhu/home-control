@@ -4,7 +4,7 @@ import dev.andre.homecontrol.core.DeviceStatus;
 
 import java.util.Map;
 
-/** What the pages call a device's status, the app it shows and the connections it has. */
+/** What the pages call a device's status and the app it shows. {@code core.AdapterNames} names its connections. */
 final class DeviceLabels {
 
     private static final String HOME_SCREEN = "Home screen";
@@ -29,16 +29,6 @@ final class DeviceLabels {
             Map.entry("org.videolan.vlc", "VLC"),
             Map.entry("org.xbmc.kodi", "Kodi"));
 
-    private static final Map<String, String> ADAPTERS = Map.of(
-            "androidtv", "Android TV",
-            "bluetooth", "Bluetooth",
-            "cast", "Google Cast",
-            "mac", "Mac Media Center",
-            "sonos", "Sonos",
-            "tizen", "Samsung Tizen",
-            "upnp", "DLNA/UPnP",
-            "webos", "LG webOS");
-
     private DeviceLabels() {
     }
 
@@ -54,10 +44,5 @@ final class DeviceLabels {
     /** The app in front, or null when the device reports none. */
     static String app(String currentApp) {
         return currentApp == null ? null : ANDROID_TV_APPS.getOrDefault(currentApp, currentApp);
-    }
-
-    /** One of a device's connections, by the id of the adapter it runs through. */
-    static String adapter(String adapterId) {
-        return ADAPTERS.getOrDefault(adapterId, adapterId);
     }
 }

@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** A locale, region or wait the rails could not use fails startup and names its setting, not the dashboard later. */
@@ -21,16 +22,17 @@ class ContentPropertiesTest {
     private static final ContentProperties.Search SEARCH = new ContentProperties.Search(Duration.ofSeconds(8));
 
     @Test
-    void aCanonicalLocaleAndATwoLetterRegionAreAccepted() {
+    void aLocaleAndATwoLetterRegionAreAcceptedInAnyLetterCase() {
         ContentProperties properties = new ContentProperties(RAILS, SEARCH, "en-US", "US");
 
         assertThat(properties.locale()).isEqualTo("en-US");
         assertThat(properties.region()).isEqualTo("US");
+        assertThatCode(() -> new ContentProperties(RAILS, SEARCH, "en-us", "us")).doesNotThrowAnyException();
     }
 
     @Test
     void aLocaleTheRailsCannotUseNamesItsSetting() {
-        for (String locale : new String[] {"en-us", "en_US", "english"}) {
+        for (String locale : new String[] {"en_US", "english"}) {
             assertThatThrownBy(() -> new ContentProperties(RAILS, SEARCH, locale, "DE"))
                     .as(locale).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("home-control.content.locale (HOME_CONTROL_LOCALE)")
@@ -40,10 +42,10 @@ class ContentPropertiesTest {
 
     @Test
     void aRegionTheRailsCannotUseNamesItsSetting() {
-        assertThatThrownBy(() -> new ContentProperties(RAILS, SEARCH, "de-DE", "us"))
+        assertThatThrownBy(() -> new ContentProperties(RAILS, SEARCH, "de-DE", "usa"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("home-control.content.region (HOME_CONTROL_REGION)")
-                .hasMessageContaining("us");
+                .hasMessageContaining("\"usa\"");
     }
 
     /** Half a millisecond is no tick either: the scheduler counts in milliseconds. */
