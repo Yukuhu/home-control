@@ -540,6 +540,8 @@ const environment = {
         sonar: { result: "skipped", outputs: {} }, image: { result: "success", outputs: {} },
         jar: { result: "success", outputs: {} },
         smoke: { result: "success", outputs: {} }, "smoke-bluetooth": { result: "success", outputs: {} },
+        "dependency-graph": { result: "success", outputs: {} },
+        "dependency-submission": { result: "success", outputs: {} },
         dependencies: { result: "success", outputs: {} }, codeql: { result: "success", outputs: {} },
     }),
     JOBS_JSON: JSON.stringify([
@@ -587,7 +589,8 @@ test("the model is built from the needs context, the job list and the environmen
         ["checksums", "success"],
         ["jar", "success"], ["test", "failure"], ["e2e-chromium", "success"], ["e2e-firefox", "success"],
         ["e2e-webkit", "success"], ["sonar", "skipped"], ["image", "success"],
-        ["smoke", "success"], ["smoke-bluetooth", "success"], ["dependencies", "success"], ["codeql", "success"],
+        ["smoke", "success"], ["smoke-bluetooth", "success"], ["dependency-graph", "success"],
+        ["dependency-submission", "success"], ["dependencies", "success"], ["codeql", "success"],
     ]);
     const check = (key) => built.checks.find((entry) => entry.key === key);
     assert.equal(check("test").logUrl, "https://example.test/job/1");
@@ -642,6 +645,19 @@ test("a vulnerable dependency fails the run and links to the log of its job", ()
     const comment = render(buildModel({ env, suites, gate, now: Date.parse("2026-09-27T09:08:46Z") }));
     assert.match(comment, /^## ❌ CI failed$/m);
     assert.match(comment, /\| Dependency vulnerabilities \| ❌ \[job log\]\(https:\/\/example\.test\/job\/7\) \|/);
+});
+
+test("a dependency graph that could not be submitted shows, although the review after it did not run", () => {
+    const needs = { ...JSON.parse(environment.NEEDS_JSON), "dependency-submission": { result: "failure" },
+        dependencies: { result: "skipped" } };
+    const jobs = [{ name: "Generate the dependency graph", html_url: "https://example.test/job/11" },
+        { name: "Submit the dependency graph", html_url: "https://example.test/job/12" }];
+    const env = { ...environment, NEEDS_JSON: JSON.stringify(needs), JOBS_JSON: JSON.stringify(jobs) };
+    const suites = { test: suite(), "e2e-chromium": suite(), "e2e-firefox": suite(), "e2e-webkit": suite() };
+    const comment = render(buildModel({ env, suites, gate: null, now: 0 }));
+    assert.match(comment, /\| Dependency graph \| ✅ \|/);
+    assert.match(comment, /\| Dependency graph submission \| ❌ \[job log\]\(https:\/\/example\.test\/job\/12\) \|/);
+    assert.match(comment, /\| Dependency vulnerabilities \| ⏭️ not run \|/);
 });
 
 test("main writes the comment and asks SonarCloud only when the sonar job ran", async (t) => {

@@ -21,7 +21,9 @@ What runs on every push and pull request, and how releases are made.
 | Browser tests (Firefox) | Runs the Playwright tests in Firefox. |
 | Browser tests (WebKit) | Runs the Playwright tests in WebKit. |
 | SonarCloud quality gate | Scans the Java, browser, PR-summary, and Python checksum-tooling coverage reports; on pull requests it waits for the quality gate. |
-| Dependency vulnerabilities | Submits the resolved dependency graph so that Dependabot alerts cover it, and reviews the dependencies a pull request changes. The release does not wait for it. |
+| Generate the dependency graph | Resolves the build's dependencies with Gradle and uploads the graph, with a token that cannot write to the repository; see [Why three jobs handle the dependency graph](testing.md#why-three-jobs-handle-the-dependency-graph). The release waits for none of the three. |
+| Submit the dependency graph | Submits the uploaded graph, so that Dependabot alerts cover it. It has a token that can write to the repository, and runs neither Gradle nor code of the project. |
+| Dependency vulnerabilities | On a pull request, reviews the dependencies it changes against the submitted graph. |
 | Scan the code (…) | Runs CodeQL on the application, the scripts and the workflow, one job for each language, and reports what it finds as code scanning alerts. It fails if a scan cannot run, not if it finds something. The release does not wait for it. |
 | Summarise the run on the pull request | Writes one comment per pull request with the run's results, replaced on every run. |
 | Release | On a push to `main` that releases, publishes the images the smoke tests ran under the release's tags, then creates the tag and the GitHub release, and attests where the image was built. It builds nothing. |
@@ -122,7 +124,7 @@ jobs each build the image from it, natively on a runner of that architecture, an
 start it; for a release they then push that image without a tag. Once the tests, the
 image checks, both browser suites and the quality gate have passed, the `Release` job
 gives those two images the tags of the release, as one multi-arch image. It builds
-nothing itself, and it waits for neither `Dependency vulnerabilities` nor the Bluetooth
+nothing itself, and it waits for neither the three dependency graph jobs nor the Bluetooth
 image.
 
 `Smoke-test the Bluetooth image on …` does the same for the `-bluetooth` variant,

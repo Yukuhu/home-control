@@ -30,6 +30,14 @@ metadata on the existing dependency branch. The commit is a direct child of the 
 expected-head lease makes publication atomic even if Dependabot concurrently rewinds or deletes its branch;
 it never permits the publisher to overwrite a newer head or rewrite history.
 
+(Added 2026-12-22.) One Gradle run is not verified: the action that makes the dependency graph for Dependabot
+alerts switches dependency verification off, whatever the build says. It used to share a job, and so a
+`contents: write` token, with the submission of that graph, where a compromised plugin in an update could have
+pushed to the repository. The job that runs Gradle therefore has a token that only reads the repository and does
+not save its cache, and a second job without Gradle or project code submits the graph it uploaded. This does not
+protect the run's artifacts or the Actions cache, which code in any job that runs Gradle could change with the
+runner's own token.
+
 The App's push triggers a new PR CI run. Only strict verification of committed metadata allows builds and the
 required aggregate check to pass. Generated commits include `[dependabot skip]`, permitting Dependabot to
 replace them when rebasing. Base/catalog trailers prevent repeated publication for unchanged inputs.
