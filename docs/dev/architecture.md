@@ -25,7 +25,9 @@ root.
 | `themes` | Validated theme ZIPs, typed design tokens, scoped CSS compilation and the atomic theme catalog. Default and Cyberpunk are bundled packages with protected IDs. Public descriptors contain only presentation metadata and immutable asset URLs; the configuration root supplies their exact path allowlist to security. See [Theme authoring](themes.md) and [ADR 0007](../adr/0007-theme-packages.md). |
 
 The pages' own code is plain ES modules under `static/js`, one per job: `app.js` starts the dashboard and hands the
-remote drawer to `remote-drawer.js`, the touchpad to `touchpad.js`, and so on. `toast.js` shows the dashboard's
+remote drawer to `remote-drawer.js`, its buttons to `remote-buttons.js`, the touchpad to `touchpad.js`, and so on.
+`key-presses.js` sends the keys of the buttons and of the keyboard: each press at once, and the repeats of a key that
+is held only while no press of it is unanswered, so that none waits its turn. `toast.js` shows the dashboard's
 messages and writes each one into a live region too, for screen readers; both move into an open modal dialog, which
 makes the rest of the page inert. `confirm.js` asks before a setup form that deletes something is sent: the form
 names the item in `data-confirm`, and without the script it is sent at once. `pending.js` sends a form that waits for a

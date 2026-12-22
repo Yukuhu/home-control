@@ -1,11 +1,12 @@
 import { applyState, subscribe } from "./state-view.js";
-import { sendKey } from "./remote-transport.js";
+import { pressFromKeyboard } from "./key-presses.js";
 import { watchRails } from "./rails.js";
 import { toast } from "./toast.js";
 import { xhrFailureText } from "./failure-text.js";
 import { initPlaySheet } from "./play-sheet.js";
 import { initTouchpad } from "./touchpad.js";
 import { initPwa } from "./pwa.js";
+import { initRemoteButtons } from "./remote-buttons.js";
 import { initRemoteDrawer } from "./remote-drawer.js";
 import { initSearch } from "./search.js";
 
@@ -16,6 +17,7 @@ watchRails();
 initPlaySheet();
 initSearch();
 initTouchpad();
+initRemoteButtons();
 initPwa();
 
 // Keep the active device and its Remote action in view on a narrow device strip.
@@ -31,15 +33,7 @@ document.addEventListener("homecontrol:stream", ({ detail }) => {
     status.classList.toggle("connected", detail.connected);
 });
 
-// The remote's keys go out like keyboard shortcuts and swipes: each press at once, each failure toasted on its own.
-// As htmx buttons, a press made while the last was still on its way was held back, and only the newest one sent.
-document.querySelector("[data-remote]")?.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-key]");
-    if (!button) return;
-    sendKey(event.currentTarget.dataset.device, button.dataset.key).catch((error) => toast(error.message));
-});
-
-// htmx drives the other buttons and the open-link form.
+// htmx drives the buttons beside the remote's keys, and the open-link form.
 document.body.addEventListener("htmx:responseError", (event) => toast(xhrFailureText(event.detail.xhr)));
 document.body.addEventListener("htmx:sendError", () => toast("Cannot reach the server"));
 
@@ -50,12 +44,16 @@ const KEYS = {
     " ": "PLAY_PAUSE", h: "HOME", m: "VOLUME_MUTE",
 };
 
+// These mean nothing to a focused button, so one of the remote's passes them on. Enter and Space press it.
+const PAST_A_REMOTE_BUTTON = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Backspace"]);
+
 document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const passedOn = PAST_A_REMOTE_BUTTON.has(event.key) && event.target.closest("[data-remote] button[data-key]");
     // Native activation and text editing take precedence over remote shortcuts.
-    if (event.target.closest("input, textarea, select, button, a, summary, #play-sheet, [contenteditable]:not([contenteditable=false]), #touchpad")) return;
+    if (!passedOn && event.target.closest("input, textarea, select, button, a, summary, #play-sheet, [contenteditable]:not([contenteditable=false]), #touchpad")) return;
     const key = KEYS[event.key];
     if (!key) return;
     event.preventDefault();
-    sendKey(selectedDevice(), key).catch((error) => toast(error.message));
+    pressFromKeyboard(selectedDevice(), key, event);
 });

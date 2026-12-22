@@ -208,6 +208,8 @@ kbd { font: var(--font-size-caption) var(--font-mono); padding: .15rem .25rem; b
 .touchpad::before { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--touchpad-crosshair); font-size: var(--font-size-auth-heading); font-weight: var(--font-weight-thin); pointer-events: none; }
 .touchpad .hint { position: absolute; bottom: .8rem; left: 1rem; right: 1rem; text-align: center; pointer-events: none; font-size: var(--font-size-caption); }
 .touchpad.active { border-color: var(--accent); }
+/* Held down, a button repeats: a long touch must not select its text or bring up a menu. */
+.remote-controls button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .touchpad[aria-disabled=true], .remote-controls[aria-disabled=true] { opacity: var(--opacity-disabled); }
 .drawer[data-mode=touchpad] .touchpad { display: block; }
 .drawer[data-mode=touchpad] .remote-controls > :not(.essential) { display: none; }

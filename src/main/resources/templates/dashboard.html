@@ -188,7 +188,7 @@
         <p class="hint" th:if="${castControls or (rendererControls and !localAudio)}">Direct media links also work on compatible TVs and speakers. For direct audio, the speaker must be able to reach the URL.</p>
         <p class="hint" th:if="${localAudio}">This speaker plays through the server: direct audio links and Jellyfin music work. The server must be able to reach the URL.</p></details>
     </section>
-    <details class="keyboard-help" th:if="${remoteKeys}"><summary>Keyboard shortcuts</summary><p>With no button or field focused: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> to navigate, <kbd>Enter</kbd> to select, <kbd>Space</kbd> to play or pause, <kbd>H</kbd> for Home, <kbd>M</kbd> to mute.</p></details>
+    <details class="keyboard-help" th:if="${remoteKeys}"><summary>Keyboard shortcuts</summary><p>With no button or field focused: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> to navigate, <kbd>Enter</kbd> to select, <kbd>Space</kbd> to play or pause, <kbd>H</kbd> for Home, <kbd>M</kbd> to mute, <kbd>Backspace</kbd> to go back. The arrows and <kbd>Backspace</kbd> also work while one of the remote's keys, such as OK, is focused.</p></details>
 </dialog>
 
 <dialog id="play-sheet" class="sheet" aria-labelledby="sheet-title">
