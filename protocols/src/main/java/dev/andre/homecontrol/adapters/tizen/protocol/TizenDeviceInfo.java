@@ -7,4 +7,9 @@ public record TizenDeviceInfo(String name, String modelName, String powerState, 
     public boolean on() {
         return powerState.isEmpty() || powerState.equalsIgnoreCase("on");
     }
+
+    /** Where the TV takes the remote-control channel: a set without token support has none on the TLS port. */
+    public TizenChannel channel() {
+        return tokenAuthSupport ? TizenChannel.WSS : TizenChannel.WS;
+    }
 }

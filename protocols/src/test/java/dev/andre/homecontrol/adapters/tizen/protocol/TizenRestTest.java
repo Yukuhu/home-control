@@ -37,6 +37,19 @@ class TizenRestTest {
         assertThat(info.on()).isTrue();
         assertThat(info.wifiMac()).isEqualTo("70:2A:D5:01:02:03");
         assertThat(info.tokenAuthSupport()).isTrue();
+        assertThat(info.channel()).isEqualTo(TizenChannel.WSS);
+    }
+
+    @Test
+    void aSetFromBefore2018SaysItKnowsNoTokensByNotSayingItDoes() throws IOException {
+        try (FakeTizenServer old = FakeTizenServer.withoutTokenSupport()) {
+            TizenDeviceInfo info = new TizenRest(InsecureTls.httpClient(Duration.ofSeconds(2)), old.options())
+                    .deviceInfo("127.0.0.1").orElseThrow();
+
+            assertThat(info.tokenAuthSupport()).isFalse();
+            assertThat(info.channel()).isEqualTo(TizenChannel.WS);
+            assertThat(info.on()).isTrue();
+        }
     }
 
     @Test

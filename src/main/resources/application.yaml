@@ -80,7 +80,8 @@ home-control:
     liveness-interval: 30s
   tizen:
     enabled: true
-    # Remote-control WebSocket (TLS, self-signed), REST API and DIAL.
+    # Remote-control WebSocket (TLS, self-signed), REST API and DIAL. A TV from before 2018 without token support takes
+    # the WebSocket on rest-port, in clear.
     port: 8002
     rest-port: 8001
     dial-port: 8080

@@ -12,28 +12,34 @@ class TizenMessagesTest {
 
     @Test
     void theRemoteUrlCarriesTheBase64ClientName() throws MalformedURLException {
-        assertThat(TizenMessages.remoteUri("192.168.1.61", 8002, "Home Control", null)).hasToString("wss://192.168.1.61:8002/api/v2/channels/samsung.remote.control?name=SG9tZSBDb250cm9s");
+        assertThat(TizenMessages.remoteUri(TizenChannel.WSS, "192.168.1.61", 8002, "Home Control", null)).hasToString("wss://192.168.1.61:8002/api/v2/channels/samsung.remote.control?name=SG9tZSBDb250cm9s");
     }
 
     @Test
     void aStoredTokenIsAppended() throws MalformedURLException {
-        assertThat(TizenMessages.remoteUri("192.168.1.61", 8002, "Home Control", "73184052")).hasToString("wss://192.168.1.61:8002/api/v2/channels/samsung.remote.control?name=SG9tZSBDb250cm9s&token=73184052");
+        assertThat(TizenMessages.remoteUri(TizenChannel.WSS, "192.168.1.61", 8002, "Home Control", "73184052")).hasToString("wss://192.168.1.61:8002/api/v2/channels/samsung.remote.control?name=SG9tZSBDb250cm9s&token=73184052");
+    }
+
+    @Test
+    void aSetWithoutTokensIsReachedInClear() throws MalformedURLException {
+        assertThat(TizenMessages.remoteUri(TizenChannel.WS, "192.168.1.61", 8001, "TV", null))
+                .hasToString("ws://192.168.1.61:8001/api/v2/channels/samsung.remote.control?name=VFY%3D");
     }
 
     @Test
     void base64PaddingIsUrlEncoded() throws MalformedURLException {
-        assertThat(TizenMessages.remoteUri("192.168.1.61", 8002, "TV", null).toString()).endsWith("name=VFY%3D");
+        assertThat(TizenMessages.remoteUri(TizenChannel.WSS, "192.168.1.61", 8002, "TV", null).toString()).endsWith("name=VFY%3D");
     }
 
     @Test
     void ipv6HostsAreBracketed() throws MalformedURLException {
-        assertThat(TizenMessages.remoteUri("fe80::1", 8002, "Home Control", null).toString()).startsWith("wss://[fe80::1]:8002/");
+        assertThat(TizenMessages.remoteUri(TizenChannel.WSS, "fe80::1", 8002, "Home Control", null).toString()).startsWith("wss://[fe80::1]:8002/");
     }
 
     @Test
     void aHostThatWouldChangeTheUrlIsRefused() {
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> TizenMessages.remoteUri("evil.example/x?", 8002, "Home Control", null))
+                        () -> TizenMessages.remoteUri(TizenChannel.WSS, "evil.example/x?", 8002, "Home Control", null))
                 .isInstanceOf(MalformedURLException.class);
     }
 

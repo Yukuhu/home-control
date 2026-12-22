@@ -34,22 +34,31 @@ public final class TizenRemoteConnection implements AutoCloseable {
 
     private final TextWebSocket socket;
     private final Channel channel;
+    private final boolean encrypted;
 
-    private TizenRemoteConnection(TextWebSocket socket, Channel channel) {
+    private TizenRemoteConnection(TextWebSocket socket, Channel channel, boolean encrypted) {
         this.socket = socket;
         this.channel = channel;
+        this.encrypted = encrypted;
     }
 
-    /** Nothing that needs closing exists until the socket is open, so a failed open leaves nothing behind. */
-    public static TizenRemoteConnection open(HttpClient http, String host, TizenOptions options, String token,
-                                             Consumer<String> onClosed) throws IOException {
+    /**
+     * Opens the channel the way {@code over} says and no other: a TV that does not answer there is not tried in clear.
+     * Nothing that needs closing exists until the socket is open, so a failed open leaves nothing behind.
+     *
+     * @throws IllegalArgumentException for a token to send over {@link TizenChannel#WS}
+     */
+    public static TizenRemoteConnection open(HttpClient http, String host, TizenOptions options, TizenChannel over,
+                                             String token, Consumer<String> onClosed) throws IOException {
+        if (over == TizenChannel.WS && token != null) {
+            throw new IllegalArgumentException("A token does not cross the network in clear");
+        }
         Channel channel = new Channel(onClosed);
         TextWebSocket socket = TextWebSocket.connect(http,
-                TizenMessages.remoteUri(host, options.port(), options.clientName(), token),
+                TizenMessages.remoteUri(over, host, over.port(options), options.clientName(), token),
                 options.connectTimeout(), channel);
-        return new TizenRemoteConnection(socket, channel);
+        return new TizenRemoteConnection(socket, channel, over == TizenChannel.WSS);
     }
-
 
     public Authorization awaitAuthorization(Duration timeout) throws IOException {
         try {
@@ -73,9 +82,12 @@ public final class TizenRemoteConnection implements AutoCloseable {
         }
     }
 
-    /** A token the TV issued on this connection (only after a fresh Allow). */
+    /**
+     * A token the TV issued on this connection (only after a fresh Allow). One it sent in clear is no secret, and could
+     * not be sent back in clear either: there is none then.
+     */
     public Optional<String> token() {
-        return Optional.ofNullable(channel.issuedToken);
+        return encrypted ? Optional.ofNullable(channel.issuedToken) : Optional.empty();
     }
 
     public void key(String code) throws IOException {

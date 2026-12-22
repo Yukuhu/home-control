@@ -42,8 +42,9 @@ import java.util.function.Consumer;
 
 /**
  * One Samsung Tizen TV. Samsung pushes no state, so a poll (every {@link TizenTimings#pollInterval()})
- * reads power and MAC from the REST API, (re)opens the remote channel with the stored token when
- * the TV is on, and derives the current app from the visibility of the known service apps.
+ * reads power and MAC from the REST API, (re)opens the remote channel with the stored token, or over
+ * ws to a set that was paired without tokens, when the TV is on, and derives the current app from the
+ * visibility of the known service apps.
  * An explicit refusal ({@code ms.channel.unauthorized}) makes the session UNPAIRED and stops it.
  * Silence after opening the channel is transient (a slow-booting TV): the token is kept and the
  * next handshake waits with a doubling backoff, so a stale token cannot put the Allow prompt on
@@ -256,8 +257,8 @@ public class TizenSession implements DeviceHandle {
         TizenRemoteConnection opened = null;
         boolean held = false;
         try {
-            opened = TizenRemoteConnection.open(http, device.host(), properties.protocol(), settings.token(),
-                    reason -> loop.execute(() -> lost(attempt.get(), reason)));
+            opened = TizenRemoteConnection.open(http, device.host(), properties.protocol(), settings.channel(),
+                    settings.token(), reason -> loop.execute(() -> lost(attempt.get(), reason)));
             attempt.set(opened);
             TizenRemoteConnection.Authorization answer = opened.awaitAuthorization(timings.requestTimeout());
             if (answer == TizenRemoteConnection.Authorization.CONNECTED) {

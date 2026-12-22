@@ -4,6 +4,7 @@ import dev.andre.homecontrol.adapters.support.PromptPairingKeys;
 import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.adapters.net.FakeWebSocketServer;
 import dev.andre.homecontrol.adapters.tizen.protocol.FakeTizenServer;
+import dev.andre.homecontrol.adapters.tizen.protocol.TizenChannel;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.PromptPairingResult;
@@ -98,7 +99,8 @@ class TizenPairingTest {
         assertThat(result).isInstanceOf(PromptPairingResult.Paired.class);
         verify(enrollment).attach(eq("127.0.0.1"), eq("[TV] Samsung 8 Series (55)"), eq(DeviceKind.TIZEN), eq("tizen"), any());
         Map<String, String> settings = attachedSettings();
-        assertThat(settings).containsOnlyKeys("paired", "keyRef").containsEntry("paired", "true");
+        assertThat(settings).containsOnlyKeys("paired", "channel", "keyRef").containsEntry("paired", "true")
+                .containsEntry("channel", "wss");
         assertThat(secrets.deviceSecret(TizenSettings.secretName(settings.get("keyRef")))).contains("73184052");
         assertThat(tv.queries().getLast()).doesNotContain("token=");
     }
@@ -111,7 +113,8 @@ class TizenPairingTest {
 
         pairing(tv.port(), 2).pair("127.0.0.1", null);
 
-        assertThat(attachedSettings()).isEqualTo(Map.of("paired", "true", "keyRef", "0123456789abcdef"));
+        assertThat(attachedSettings())
+                .isEqualTo(Map.of("paired", "true", "channel", "wss", "keyRef", "0123456789abcdef"));
         assertThat(secrets.all()).containsOnlyKeys("device.tizen.0123456789abcdef.token");
     }
 
@@ -129,8 +132,84 @@ class TizenPairingTest {
         pairing(tv.port(), 2).pair("127.0.0.1", "TV");
 
         verify(enrollment).attach(eq("127.0.0.1"), eq("TV"), eq(DeviceKind.TIZEN), eq("tizen"), any());
-        assertThat(attached).containsExactly(Map.of("paired", "true"));
+        assertThat(attached).containsExactly(Map.of("paired", "true", "channel", "wss"));
         assertThat(secrets.all()).isEmpty();
+    }
+
+    /** Sets from before 2018: their device info knows no tokens, and only ws on the REST port answers. */
+    @Test
+    void aSetWithoutTokenSupportPairsInClearAndIsRememberedSo() throws IOException {
+        useASetWithoutTokenSupport();
+
+        PromptPairingResult result = pairing(tv.port(), 2).pair("127.0.0.1", null);
+
+        assertThat(result).isInstanceOf(PromptPairingResult.Paired.class);
+        verify(enrollment).attach(eq("127.0.0.1"), eq("[TV] Samsung 8 Series (55)"), eq(DeviceKind.TIZEN), eq("tizen"), any());
+        assertThat(attached).containsExactly(Map.of("paired", "true", "channel", "ws"));
+        assertThat(secrets.all()).isEmpty();
+    }
+
+    @Test
+    void aSetWithoutTokenSupportCanDeclineToo() throws IOException {
+        useASetWithoutTokenSupport();
+        tv.setAuthorization(FakeTizenServer.Authorization.DENY);
+
+        assertThat(pairing(tv.port(), 2).pair("127.0.0.1", "TV")).isInstanceOf(PromptPairingResult.Declined.class);
+        assertThat(attached).isEmpty();
+    }
+
+    /**
+     * Another set at the address: the entry's token was the other one's, and would keep the channel on TLS. The entry
+     * lets go of it; an older version may have given a second entry the same reference, and that one keeps its token.
+     */
+    @Test
+    void aSetWithoutTokenSupportReplacesOneWithAToken() throws IOException {
+        useASetWithoutTokenSupport();
+        Map<String, String> withAToken = Map.of("paired", "true", "keyRef", "0123456789abcdef");
+        secrets.putDeviceSecret(TizenSettings.secretName("0123456789abcdef"), FakeTizenServer.TOKEN);
+        try (Devices devices = Devices.assemble(new JsonFileDeviceRegistry(dir.resolve("devices.json")), List.of(),
+                new PromptPairingKeys(secrets), event -> { })) {
+            Device replaced = devices.enrollment().attach("127.0.0.1", "Samsung", DeviceKind.TIZEN, "tizen",
+                    _ -> withAToken);
+            Device other = devices.enrollment().attach("192.0.2.7", "Bedroom", DeviceKind.TIZEN, "tizen",
+                    _ -> withAToken);
+
+            new TizenPairing(properties(tv.port(), 2), devices.enrollment(), secrets).pair("127.0.0.1", null);
+
+            TizenSettings settings = TizenSettings.of(devices.queries().device(replaced.id()).orElseThrow(), secrets);
+            assertThat(settings.channel()).isEqualTo(TizenChannel.WS);
+            assertThat(settings.keyRef()).isNull();
+            assertThat(TizenSettings.of(devices.queries().device(other.id()).orElseThrow(), secrets).token())
+                    .isEqualTo(FakeTizenServer.TOKEN);
+        }
+        assertThat(tv.queries()).noneMatch(query -> query.contains("token="));
+    }
+
+    /** New firmware may bring tokens to an old set: it is paired again and stays on TLS from then on. */
+    @Test
+    void aSetThatLearnedTokensMovesToTls() {
+        registered.add(new Device("tizen-127-0-0-1", "Samsung", DeviceKind.TIZEN, "127.0.0.1",
+                Map.of("tizen", Map.of("paired", "true", "channel", "ws")), Instant.now()));
+
+        pairing(tv.port(), 2).pair("127.0.0.1", null);
+
+        assertThat(attachedSettings()).containsEntry("channel", "wss").containsKey("keyRef");
+    }
+
+    /** Without the TV's own word that it knows no tokens, nothing opens in clear. */
+    @Test
+    void aTvThatDoesNotSayHowItIsReachedIsNotTriedInClear() throws IOException {
+        useASetWithoutTokenSupport();
+        tv.setRestAvailable(false);
+
+        assertThat(pairing(tv.port(), 2).pair("127.0.0.1", "TV")).isInstanceOfSatisfying(PromptPairingResult.Failed.class,
+                failed -> assertThat(failed.reason()).contains("Could not reach a Samsung TV at 127.0.0.1"));
+        assertThat(tv.connections()).isZero();
+    }
+
+    private void useASetWithoutTokenSupport() throws IOException {
+        tv.close();
+        tv = FakeTizenServer.withoutTokenSupport();
     }
 
     /**
