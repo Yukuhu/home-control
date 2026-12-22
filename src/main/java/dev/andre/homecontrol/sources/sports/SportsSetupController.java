@@ -32,6 +32,10 @@ public class SportsSetupController {
     private static final String SAVE_ERROR = "Could not save sports settings";
     private static final String REDIRECT = "redirect:/setup#sports";
     private static final String ERROR = "sportsError";
+    /** The mapping form is far below the section's messages and has its own. */
+    private static final String PROVIDERS_REDIRECT = "redirect:/setup#sports-providers";
+    private static final String PROVIDERS_MESSAGE = "sportsProvidersMessage";
+    private static final String PROVIDERS_ERROR = "sportsProvidersError";
 
     private static final Logger log = LoggerFactory.getLogger(SportsSetupController.class);
 
@@ -118,14 +122,14 @@ public class SportsSetupController {
         });
         try {
             settings.update(current -> SportsProviders.apply(current, mapping));
-            flash.addFlashAttribute(MESSAGE,
+            flash.addFlashAttribute(PROVIDERS_MESSAGE,
                     "Saved. These are your own settings; Home Control does not check broadcast rights.");
         } catch (IllegalArgumentException e) {
-            flash.addFlashAttribute(ERROR, e.getMessage());
+            flash.addFlashAttribute(PROVIDERS_ERROR, e.getMessage());
         } catch (StorageException e) {
             log.warn(SAVE_ERROR, e);
-            flash.addFlashAttribute(ERROR, e.withAdvice(SAVE_ERROR));
+            flash.addFlashAttribute(PROVIDERS_ERROR, e.withAdvice(SAVE_ERROR));
         }
-        return "redirect:/setup#sports-providers";
+        return PROVIDERS_REDIRECT;
     }
 }

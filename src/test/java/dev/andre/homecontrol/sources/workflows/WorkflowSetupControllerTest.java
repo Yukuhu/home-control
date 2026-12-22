@@ -92,7 +92,8 @@ class WorkflowSetupControllerTest extends WebSliceTest {
                         .param("calls[0].variables[0].name", "C").param("calls[0].variables[0].pointer", "/token")
                         .param("calls[0].variables[0].sensitive", "true").param("_calls[0].variables[0].sensitive", "on")
                         .param("calls[0].variables[1].name", "A").param("calls[0].variables[1].pointer", "/id"))
-                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/setup/workflows/" + id));
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/setup/workflows/" + id))
+                .andExpect(flash().attribute("workflowMessage", "Workflow saved"));
         var draft = captureUpdatedDraft();
         assertThat(draft.calls().getFirst().url()).isEqualTo(saved.draft().calls().getFirst().url());
         assertThat(draft.calls().getFirst().headers()).isEqualTo(saved.draft().calls().getFirst().headers());
@@ -365,7 +366,9 @@ class WorkflowSetupControllerTest extends WebSliceTest {
 
     @Test void normalInvalidIdAndUnknownRecoveryTokensCannotRemoveOtherKeys() throws Exception {
         when(workflowStore.problems()).thenReturn(Map.of(id, "Stored definition cannot be loaded"));
-        mvc.perform(post("/setup/workflows/" + id + "/remove-invalid")).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/setup/workflows/" + id + "/remove-invalid"))
+                .andExpect(redirectedUrl("/setup#workflows"))
+                .andExpect(flash().attribute("workflowMessage", "Unreadable workflow removed"));
         verify(workflowStore).removeInvalid(eq(id), any());
         for (String token : List.of("invalid-Lg", "invalid-!", "invalid-dy0wMTIzNDU2Nzg5YWI")) {
             mvc.perform(post("/setup/workflows/" + token + "/remove-invalid")).andExpect(status().isBadRequest());
@@ -373,12 +376,25 @@ class WorkflowSetupControllerTest extends WebSliceTest {
         verify(workflowStore, times(1)).removeInvalid(anyString(), any());
     }
 
+    @Test void theListAndTheEditorShowWhatWasDone() throws Exception {
+        String setup = mvc.perform(get("/setup").flashAttr("workflowMessage", "Workflow removed"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(section(setup, "workflows")).contains("<p class=\"hint\">Workflow removed</p>");
+        String editor = mvc.perform(get("/setup/workflows/" + id).flashAttr("workflowMessage", "Workflow saved"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(editor).contains("<p class=\"hint\">Workflow saved</p>");
+    }
+
     @Test void enableAndRemoveUseExpectedRevisionAndRequestAuthentication() throws Exception {
         mvc.perform(post("/setup/workflows/" + id + "/enabled").param("expectedRevision", "3").param("enabled", "false"))
-                .andExpect(status().is3xxRedirection());
+                .andExpect(redirectedUrl("/setup#workflows"))
+                .andExpect(flash().attribute("workflowMessage", "Workflow disabled"));
         verify(workflowStore).setEnabled(eq(id), eq(3L), eq(false), any());
+        mvc.perform(post("/setup/workflows/" + id + "/enabled").param("expectedRevision", "3").param("enabled", "true"))
+                .andExpect(flash().attribute("workflowMessage", "Workflow enabled"));
         mvc.perform(post("/setup/workflows/" + id + "/remove").param("expectedRevision", "3"))
-                .andExpect(status().is3xxRedirection());
+                .andExpect(redirectedUrl("/setup#workflows"))
+                .andExpect(flash().attribute("workflowMessage", "Workflow removed"));
         verify(workflowStore).remove(eq(id), eq(3L), any());
         when(login.loginRequired()).thenReturn(false);
         when(login.isAuthenticated(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(false);

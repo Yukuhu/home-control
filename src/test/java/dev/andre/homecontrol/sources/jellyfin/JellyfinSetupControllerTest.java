@@ -35,7 +35,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
         given(devices.capabilities("shield")).willReturn(java.util.Set.of(Capability.REMOTE_KEYS,
                 Capability.ANDROID_APPS));
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "shield").param("player", "vlc"))
-                .andExpect(redirectedUrl("/setup")).andExpect(flash().attribute("jellyfinMessage", "Player preference saved"));
+                .andExpect(redirectedUrl("/setup#jellyfin")).andExpect(flash().attribute("jellyfinMessage", "Player preference saved"));
         verify(jellyfinSetup).choosePlayer("shield", JellyfinSettings.Player.VLC);
         org.mockito.Mockito.clearInvocations(jellyfinSetup);
         mockMvc.perform(post("/setup/sources/jellyfin/players").param("device", "shield").param("player", "unknown"))
@@ -60,7 +60,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                         .param("loginPassword", "household pw 1")
                         .param("loginPasswordConfirmation", "household pw 1"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#jellyfin"))
                 .andExpect(flash().attribute("jellyfinMessage", "Connected to nas as andre"));
 
         org.mockito.ArgumentCaptor<JellyfinSetupService.ConnectRequest> captor =
@@ -94,7 +94,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                         .param("loginPassword", "household pw 1")
                         .param("loginPasswordConfirmation", "household pw 1"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#jellyfin"))
                 .andExpect(flash().attribute("jellyfinError", "Jellyfin rejected the user name or password"))
                 .andExpect(flash().attributeExists("jellyfinForm"))
                 .andReturn().getFlashMap();
@@ -114,7 +114,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
 
         mockMvc.perform(post("/setup/sources/jellyfin/test"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#jellyfin"))
                 .andExpect(flash().attribute("jellyfinMessage", "Connected to nas as andre"));
 
         willThrow(new JellyfinException(ContentSourceException.Kind.UNREACHABLE, "Could not reach Jellyfin"))
@@ -125,7 +125,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
 
         mockMvc.perform(post("/setup/sources/jellyfin/disconnect"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#jellyfin"))
                 .andExpect(flash().attribute("jellyfinMessage", "Jellyfin disconnected"));
 
         verify(jellyfinSetup).disconnect();
@@ -137,7 +137,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                         .param("session", "jf-1")
                         .param("device", "shield"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup"));
+                .andExpect(redirectedUrl("/setup#jellyfin"));
 
         verify(jellyfinSetup).link("jf-1", "shield");
     }
@@ -170,7 +170,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                 .given(jellyfinSetup).connect(any(), any());
 
         FlashMap flashMap = mockMvc.perform(post("/setup/sources/jellyfin"))
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#jellyfin"))
                 .andReturn().getFlashMap();
 
         assertThat((Map<String, Object>) flashMap).containsEntry("jellyfinForm", Map.of("serverUrl", "", "deviceServerUrl", "", "mode", "password",
@@ -198,7 +198,7 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                 .given(jellyfinSetup).link("jf-1", "shield");
 
         mockMvc.perform(post("/setup/sources/jellyfin/links").param("session", "jf-1").param("device", "shield"))
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#jellyfin"))
                 .andExpect(flash().attribute("jellyfinError", "Jellyfin is not connected"));
     }
 

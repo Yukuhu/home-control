@@ -19,13 +19,16 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.servlet.support.ExtendedServletRequestDataBinder;
+import org.springframework.web.servlet.support.RequestContextUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 @Controller
@@ -38,6 +41,8 @@ public final class WorkflowSetupController {
     private static final String CHANGED = "changed";
     private static final String WORKFLOW_FORM = "workflowForm";
     private static final String VIEW = "workflow-editor";
+    /** What a change did, on the page it goes back to: the editor after a save, otherwise the list on the setup page. */
+    private static final String MESSAGE = "workflowMessage";
     private static final String BASE = "/setup/workflows";
     private static final String ENABLED = "enabled";
     private static final Set<String> SCALARS = Set.of("name", ENABLED, "mode", "kind", "title", "subtitle", "artwork",
@@ -192,6 +197,7 @@ public final class WorkflowSetupController {
             var changed = id == null ? store.create(draft, form.loginPassword, form.loginPasswordConfirmation, context)
                     : store.update(id, form.expectedRevision, draft, context);
             form.clearSecrets();
+            RequestContextUtils.getOutputFlashMap(request).put(MESSAGE, "Workflow saved");
             return "redirect:" + BASE + "/" + changed.id();
         } catch (LoginRequiredException _) {
             response.setStatus(401); binding.reject("login", "Log in again before changing workflows.");
@@ -273,31 +279,43 @@ public final class WorkflowSetupController {
 
     @PostMapping(BASE + "/{id}/enabled")
     public String enabled(@PathVariable String id, HttpServletRequest request, LoginContext context,
-                          HttpServletResponse response, Model model) {
-        return mutate(id, context, response, model, () -> {
+                          HttpServletResponse response, Model model, RedirectAttributes redirect) {
+        return mutate(id, context, response, model, redirect, () -> {
             String value = request.getParameter(ENABLED);
             if (!"true".equals(value) && !"false".equals(value)) throw new IllegalArgumentException();
-            store.setEnabled(id, revision(request), Boolean.parseBoolean(value), context);
+            boolean enabled = Boolean.parseBoolean(value);
+            store.setEnabled(id, revision(request), enabled, context);
+            return enabled ? "Workflow enabled" : "Workflow disabled";
         });
     }
 
     @PostMapping(BASE + "/{id}/remove")
     public String remove(@PathVariable String id, HttpServletRequest request, LoginContext context,
-                         HttpServletResponse response, Model model) {
-        return mutate(id, context, response, model, () -> store.remove(id, revision(request), context));
+                         HttpServletResponse response, Model model, RedirectAttributes redirect) {
+        return mutate(id, context, response, model, redirect, () -> {
+            store.remove(id, revision(request), context);
+            return "Workflow removed";
+        });
     }
 
     @PostMapping(BASE + "/{id}/remove-invalid")
-    public String removeInvalid(@PathVariable String id, LoginContext context, HttpServletResponse response, Model model) {
-        return mutate(null, context, response, model,
-                () -> store.removeInvalid(WorkflowRecoveryToken.decodeRecorded(id, store.problems()), context));
+    public String removeInvalid(@PathVariable String id, LoginContext context, HttpServletResponse response, Model model,
+                                RedirectAttributes redirect) {
+        return mutate(null, context, response, model, redirect, () -> {
+            store.removeInvalid(WorkflowRecoveryToken.decodeRecorded(id, store.problems()), context);
+            return "Unreadable workflow removed";
+        });
     }
 
-    private String mutate(String id, LoginContext context, HttpServletResponse response, Model model, Runnable operation) {
+    /** {@code operation} says what it did, for the list the page goes back to. */
+    private String mutate(String id, LoginContext context, HttpServletResponse response, Model model,
+                          RedirectAttributes redirect, Supplier<String> operation) {
         privateResponse(response);
         String error = "Could not change this workflow. Reopen Setup and try again.";
         try {
-            context.requireLogin(); operation.run(); return "redirect:/setup#workflows";
+            context.requireLogin();
+            redirect.addFlashAttribute(MESSAGE, operation.get());
+            return "redirect:/setup#workflows";
         } catch (LoginRequiredException _) {
             response.setStatus(401);
         } catch (IllegalArgumentException _) {

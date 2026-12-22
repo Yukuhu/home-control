@@ -168,7 +168,7 @@ class SportsSetupControllerTest extends WebSliceTest {
                         .param("unrelated", "x"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/setup#sports-providers"))
-                .andExpect(flash().attribute("sportsMessage",
+                .andExpect(flash().attribute("sportsProvidersMessage",
                         "Saved. These are your own settings; Home Control does not check broadcast rights."));
 
         @SuppressWarnings("unchecked")
@@ -190,7 +190,21 @@ class SportsSetupControllerTest extends WebSliceTest {
         });
 
         mockMvc.perform(post("/setup/sources/sports/providers").param("provider:thesportsdb:4331", "sky"))
-                .andExpect(flash().attribute("sportsError", "Unknown streaming service"));
+                .andExpect(flash().attribute("sportsProvidersError", "Unknown streaming service"));
+    }
+
+    /** The page returns to this form, far below the section's own messages. */
+    @Test
+    void theMappingFormShowsItsOwnOutcome() throws Exception {
+        given(sportsSettings.current()).willReturn(SportsSettings.empty().withCalendars(List.of(
+                new SportsSettings.CalendarEntry("c-3f9a1c2b7d4e", "Bundesliga 2026/27", "calendar.example.org", null, Instant.EPOCH))));
+
+        String body = mockMvc.perform(get("/setup").flashAttr("sportsProvidersMessage", "Saved.")
+                .flashAttr("sportsProvidersError", "Unknown streaming service")).andReturn().getResponse().getContentAsString();
+
+        assertThat(body.substring(body.indexOf("id=\"sports-providers\"")))
+                .contains("<p class=\"ok\">Saved.</p>")
+                .contains("<p class=\"error\" role=\"alert\">Unknown streaming service</p>");
     }
 
     @Test
@@ -237,7 +251,7 @@ class SportsSetupControllerTest extends WebSliceTest {
                 .andExpect(flash().attribute("sportsError", "Could not save sports settings"));
         mockMvc.perform(post("/setup/sources/sports/providers").param("provider:thesportsdb:4331", "dazn"))
                 .andExpect(redirectedUrl("/setup#sports-providers"))
-                .andExpect(flash().attribute("sportsError", "Could not save sports settings"));
+                .andExpect(flash().attribute("sportsProvidersError", "Could not save sports settings"));
     }
 
     /** What to do about it, without the file: the page never names one. */
@@ -252,11 +266,13 @@ class SportsSetupControllerTest extends WebSliceTest {
         for (var request : List.of(
                 post("/setup/sources/sports/calendars").param("url", "https://calendar.example.org/bl.ics"),
                 post("/setup/sources/sports/calendars/c-3f9a1c2b7d4e/remove"),
-                post("/setup/sources/sports/time-zone").param("timeZone", "Europe/London"),
-                post("/setup/sources/sports/providers").param("provider:thesportsdb:4331", "dazn"))) {
+                post("/setup/sources/sports/time-zone").param("timeZone", "Europe/London"))) {
             mockMvc.perform(request).andExpect(flash().attribute("sportsError",
                     "Could not save sports settings: /data is full; free space on the host"));
         }
+        mockMvc.perform(post("/setup/sources/sports/providers").param("provider:thesportsdb:4331", "dazn"))
+                .andExpect(flash().attribute("sportsProvidersError",
+                        "Could not save sports settings: /data is full; free space on the host"));
     }
 
     @Test
@@ -273,7 +289,7 @@ class SportsSetupControllerTest extends WebSliceTest {
         });
 
         mockMvc.perform(post("/setup/sources/sports/providers").param("other", "x"))
-                .andExpect(flash().attribute("sportsError", "Nothing to save"));
+                .andExpect(flash().attribute("sportsProvidersError", "Nothing to save"));
     }
 
     @Test

@@ -20,7 +20,6 @@
         </div>
         <a class="button" th:href="@{/}" th:if="${!#lists.isEmpty(paired)}">Back to home <span aria-hidden="true">↗</span></a>
     </div>
-    <p class="error" role="alert" th:if="${error}" th:text="${error}">Something went wrong</p>
 
     <div class="setup-layout">
     <nav class="setup-nav" aria-label="Setup sections">
@@ -40,6 +39,8 @@
         <h2>Bring your home together</h2>
         <p>Connect a TV or speaker on your home network to get started.</p>
     </div>
+    <p class="error" role="alert" th:if="${devicesError}" th:text="${devicesError}">Could not connect to 192.168.1.50</p>
+    <p class="hint" th:if="${devicesMessage}" th:text="${devicesMessage}">Added Kitchen speaker</p>
 
     <section class="setup-welcome" th:if="${#lists.isEmpty(paired) and !awaitingCode}">
         <span class="badge">Welcome home</span>
@@ -155,6 +156,8 @@
     <section id="paired-devices" th:if="${!#lists.isEmpty(paired)}">
         <h2>Your devices</h2>
         <p class="hint">Manage the TVs and speakers connected to your home.</p>
+        <p class="error" role="alert" th:if="${pairedDevicesError}" th:text="${pairedDevicesError}">These devices cannot be merged</p>
+        <p class="hint" th:if="${pairedDevicesMessage}" th:text="${pairedDevicesMessage}">Forgot Kitchen speaker</p>
         <ul>
             <li th:each="device : ${paired}">
                 <form method="post" th:action="@{/setup/forget}"

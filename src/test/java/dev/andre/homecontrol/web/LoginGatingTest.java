@@ -315,7 +315,7 @@ class LoginGatingTest extends FullAppTest {
         mockMvc.perform(post("/setup/password").session(laptop)
                         .param("current", PASSWORD).param("password", "a new household password")
                         .param("confirmation", "a new household password"))
-                .andExpect(redirectedUrl("/setup"));
+                .andExpect(redirectedUrl("/setup#account"));
 
         mockMvc.perform(get("/setup").session(phone).accept("text/html")).andExpect(status().isFound());
         mockMvc.perform(get("/setup").session(laptop).accept("text/html")).andExpect(status().isOk());
@@ -346,14 +346,14 @@ class LoginGatingTest extends FullAppTest {
             mockMvc.perform(post("/setup/password").session(session)
                             .param("current", "wrong " + i).param("password", "a new household password")
                             .param("confirmation", "a new household password"))
-                    .andExpect(redirectedUrl("/setup"))
+                    .andExpect(redirectedUrl("/setup#account"))
                     .andExpect(flash().attribute("loginError", "The current password is wrong"));
         }
 
         mockMvc.perform(post("/setup/password").session(session)
                         .param("current", PASSWORD).param("password", "a new household password")
                         .param("confirmation", "a new household password"))
-                .andExpect(redirectedUrl("/setup"))
+                .andExpect(redirectedUrl("/setup#account"))
                 .andExpect(flash().attribute("loginError", containsString("Too many attempts")));
         mockMvc.perform(post("/login").param("password", PASSWORD)).andExpect(status().isTooManyRequests());
         assertThat(login.isAuthenticated(session)).isTrue();

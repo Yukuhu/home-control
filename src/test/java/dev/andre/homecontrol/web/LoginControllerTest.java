@@ -179,7 +179,7 @@ class LoginControllerTest {
     void aSuccessfulPasswordChangeClearsTheAddress() {
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
-        assertThat(controller.changePassword("old", "new", "new", request, context, redirect)).isEqualTo("redirect:/setup");
+        assertThat(controller.changePassword("old", "new", "new", request, context, redirect)).isEqualTo("redirect:/setup#account");
 
         verify(login).changePassword("old", "new", "new", context);
         assertThat(flash(redirect))
@@ -197,7 +197,7 @@ class LoginControllerTest {
 
         assertThat(flash(first)).containsEntry("loginError", "The current password is wrong");
         RedirectAttributesModelMap second = new RedirectAttributesModelMap();
-        assertThat(controller.changePassword("guess", "new", "new", request, context, second)).isEqualTo("redirect:/setup");
+        assertThat(controller.changePassword("guess", "new", "new", request, context, second)).isEqualTo("redirect:/setup#account");
         assertThat(flash(second)).containsEntry("loginError", "Too many attempts. Try again in 15 minutes.");
         verify(login, times(1)).changePassword(any(), any(), any(), any());
     }
@@ -224,7 +224,7 @@ class LoginControllerTest {
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
         assertThat(controller.setPassword("household password", "household password", context, redirect))
-                .isEqualTo("redirect:/setup");
+                .isEqualTo("redirect:/setup#account");
 
         verify(login).setPassword("household password", "household password", context);
         assertThat(flash(redirect)).containsEntry("loginMessage",
@@ -247,7 +247,7 @@ class LoginControllerTest {
     void removingThePasswordReportsSuccessAndClearsTheAddress() {
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
-        assertThat(controller.removePassword("household password", request, redirect)).isEqualTo("redirect:/setup");
+        assertThat(controller.removePassword("household password", request, redirect)).isEqualTo("redirect:/setup#account");
 
         verify(login).removePassword("household password");
         assertThat(flash(redirect)).containsEntry("loginMessage",
