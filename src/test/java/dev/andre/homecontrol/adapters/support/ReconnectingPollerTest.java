@@ -2,11 +2,14 @@ package dev.andre.homecontrol.adapters.support;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +33,16 @@ class ReconnectingPollerTest {
         final AtomicInteger pollIoFailures = new AtomicInteger();
         volatile RuntimeException everyPollBug;
         volatile Duration pollDelay = Duration.ofMillis(50);
+        /** While it is above zero a poll does not end, whoever interrupts it. */
+        final CountDownLatch heldPolls;
+
+        ScriptedLink() {
+            this(0);
+        }
+
+        ScriptedLink(int holds) {
+            heldPolls = new CountDownLatch(holds);
+        }
 
         @Override
         public void connect() throws IOException {
@@ -42,6 +55,7 @@ class ReconnectingPollerTest {
         @Override
         public void poll() throws IOException {
             polls.add(System.nanoTime());
+            awaitIgnoringInterrupts(heldPolls);
             if (pollIoFailures.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
                 throw new IOException("gone");
             }
@@ -150,21 +164,47 @@ class ReconnectingPollerTest {
         await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> assertThat(link.polls).hasSize(2));
     }
 
-    @Test
-    void closeStopsEverything() {
-        ScriptedLink link = new ScriptedLink();
+    /** A poll that runs when the poller closes ends as it would have; neither a poll nor a reconnect follows it. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void closeStopsEverything(int failures) {
+        ScriptedLink link = new ScriptedLink(1);
+        link.pollIoFailures.set(failures);
         ReconnectingPoller poller = poller(link);
-        await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> assertThat(link.polls).isNotEmpty());
+        await().atMost(Duration.ofSeconds(5)).until(() -> link.polls.size() == 1);
 
-        long closedAt = System.nanoTime();
         poller.close();
+        link.heldPolls.countDown();
 
-        // A poll already past its closed check may still start right after; nothing may start later.
-        long lastAllowed = closedAt + Duration.ofMillis(50).toNanos();
-        await().during(Duration.ofMillis(550)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-            assertThat(link.connects).allSatisfy(started -> assertThat(started).isLessThan(lastAllowed));
-            assertThat(link.polls).allSatisfy(started -> assertThat(started).isLessThan(lastAllowed));
-        });
+        await().atMost(Duration.ofSeconds(5)).until(() -> link.disconnects.size() == failures);
+        await().during(Duration.ofMillis(550)).atMost(Duration.ofSeconds(5))
+                .until(() -> link.polls.size() == 1 && link.connects.size() == 1);
         assertThat(poller.connected()).isFalse();
+    }
+
+    @Test
+    void closeDropsThePollThatWaits() {
+        ScriptedLink link = new ScriptedLink();
+        link.pollDelay = Duration.ofMillis(100);
+        ReconnectingPoller poller = poller(link);
+        await().atMost(Duration.ofSeconds(5)).until(poller::connected);
+
+        poller.close();
+        int atClose = link.polls.size();
+
+        await().during(Duration.ofMillis(550)).atMost(Duration.ofSeconds(5)).until(() -> link.polls.size() == atClose);
+    }
+
+    /** A step that had already finished when close() interrupted the loop: it goes on as if nothing happened. */
+    @SuppressWarnings("java:S2142") // swallowing the interrupt is the point: it models a step that no longer sees it
+    private static void awaitIgnoringInterrupts(CountDownLatch latch) {
+        while (true) {
+            try {
+                latch.await();
+                return;
+            } catch (InterruptedException _) {
+                // keep waiting
+            }
+        }
     }
 }

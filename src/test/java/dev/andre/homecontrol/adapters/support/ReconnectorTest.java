@@ -9,6 +9,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import java.time.Duration;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -34,8 +35,12 @@ class ReconnectorTest {
 
     /** Each attempt takes the next scripted answer (an outcome, or an exception to throw); CONNECTED once it runs out. */
     private Reconnector reconnector(Duration initial, Duration max, Object... answers) {
+        return reconnector(new Backoff(initial, max), answers);
+    }
+
+    private Reconnector reconnector(Backoff backoff, Object... answers) {
         script.addAll(List.of(answers));
-        return new Reconnector(loop, new Backoff(initial, max), () -> {
+        return new Reconnector(loop, backoff, () -> {
             attempts.add(System.nanoTime());
             Object next = script.poll();
             if (next instanceof RuntimeException failure) {
@@ -47,6 +52,19 @@ class ReconnectorTest {
 
     private long gapMillis(int from) {
         return (attempts.get(from + 1) - attempts.get(from)) / 1_000_000;
+    }
+
+    /**
+     * How long a loss, reported on the loop as sessions do, waits for the next attempt: half of what the backoff says
+     * after it, because it doubles with every use.
+     */
+    private Duration waitAfterALoss(Reconnector reconnector, Backoff backoff) throws Exception {
+        CompletableFuture<Duration> following = new CompletableFuture<>();
+        loop.execute(() -> {
+            reconnector.lost();
+            following.complete(backoff.next());
+        });
+        return following.get(5, TimeUnit.SECONDS).dividedBy(2);
     }
 
     @Test
@@ -68,16 +86,15 @@ class ReconnectorTest {
     }
 
     @Test
-    void connectedResetsTheBackoffForTheNextLoss() {
-        // Without the reset after the fourth attempt connected, the next delay would be 800 ms.
-        Reconnector reconnector = reconnector(Duration.ofMillis(100), Duration.ofSeconds(10), RETRY, RETRY, RETRY);
+    void connectedResetsTheBackoffForTheNextLoss() throws Exception {
+        Backoff backoff = new Backoff(Duration.ofMillis(100), Duration.ofSeconds(10));
+        Reconnector reconnector = reconnector(backoff, RETRY, RETRY, RETRY);
         reconnector.start();
         await().atMost(Duration.ofSeconds(3)).until(() -> attempts.size() == 4);
 
-        // On the loop, as sessions call it: it then runs after the fourth attempt has connected and reset the backoff.
-        loop.execute(reconnector::lost);
-
-        await().atMost(Duration.ofMillis(600)).until(() -> attempts.size() == 5);
+        // Without the reset after the fourth attempt connected, it would be 800 ms.
+        assertThat(waitAfterALoss(reconnector, backoff)).isEqualTo(Duration.ofMillis(100));
+        await().atMost(Duration.ofSeconds(3)).until(() -> attempts.size() == 5);
     }
 
     @Test
@@ -247,10 +264,9 @@ class ReconnectorTest {
     }
 
     @Test
-    void aPendingAttemptThatConnectsResetsTheBackoffForTheNextLoss() {
-        // Three retries grow the backoff to 800 ms; connected() resets it, so the attempt after the loss waits 100 ms.
-        Reconnector reconnector = reconnector(Duration.ofMillis(100), Duration.ofSeconds(10), RETRY, RETRY, RETRY,
-                PENDING);
+    void aPendingAttemptThatConnectsResetsTheBackoffForTheNextLoss() throws Exception {
+        Backoff backoff = new Backoff(Duration.ofMillis(100), Duration.ofSeconds(10));
+        Reconnector reconnector = reconnector(backoff, RETRY, RETRY, RETRY, PENDING);
         reconnector.start();
         await().atMost(Duration.ofSeconds(3)).until(() -> attempts.size() == 4);
 
@@ -258,7 +274,8 @@ class ReconnectorTest {
         reconnector.reconnectNow();
         await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> attempts.size() == 4);
 
-        reconnector.lost();
-        await().atMost(Duration.ofMillis(600)).until(() -> attempts.size() == 5);
+        // Three retries grew the backoff to 800 ms.
+        assertThat(waitAfterALoss(reconnector, backoff)).isEqualTo(Duration.ofMillis(100));
+        await().atMost(Duration.ofSeconds(3)).until(() -> attempts.size() == 5);
     }
 }

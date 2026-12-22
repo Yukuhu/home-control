@@ -178,7 +178,7 @@ The roadmap's measures, updated by each workstream that moves them.
 | `test` task wall time | not measured | 3 min 27 s (four JVMs, 4 CPUs) |
 | Spring context starts per test run | 67 (one JVM) | 32 (four JVMs: 11, 10, 7, 4) |
 | CI "Build and test" job time | about 9 min | 3 min 45 s |
-| Wall-clock upper-bound assertions | 9 | 1 |
+| Wall-clock upper-bound assertions | 9 | 1 (`NoElapsedTimeLimitsTest` finds a new one in its usual forms) |
 | Copies of `MutableClock` | 5, one of them nested in `SsdpDiscoveryTest` | 1 |
 | Classes the compiler keeps free of Spring and the app | 0 | 179 (`core` 86, `protocols` 93) |
 

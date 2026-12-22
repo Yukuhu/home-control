@@ -691,15 +691,15 @@ class AndroidTvSessionTest {
         RecordingStateListener states = new RecordingStateListener();
 
         try (LoggedLines lines = new LoggedLines(AndroidTvSession.class);
-             AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(200), Duration.ofMillis(800)),
+             AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(100), Duration.ofMillis(400)),
                      states, opener)) {
             latched.start();
-            opener.awaitAttempts(9, Duration.ofSeconds(10));
+            // Nine waits after the latch, 3.1 s with the longest at 400 ms. Doubling on, they would take 51 s.
+            opener.awaitAttempts(14, Duration.ofSeconds(20));
 
-            assertThat(opener.gapMillis(4)).isGreaterThanOrEqualTo(190);
-            assertThat(opener.gapMillis(5)).isGreaterThanOrEqualTo(390);
-            assertThat(opener.gapMillis(6)).isGreaterThanOrEqualTo(790);
-            assertThat(opener.gapMillis(7)).as("the longest wait").isBetween(790L, 1590L);
+            assertThat(opener.gapMillis(4)).isGreaterThanOrEqualTo(90);
+            assertThat(opener.gapMillis(5)).isGreaterThanOrEqualTo(190);
+            assertThat(opener.gapMillis(6)).isGreaterThanOrEqualTo(390);
             assertThat(sinceLatched(states)).containsExactly(DeviceStatus.UNPAIRED);
             assertThat(lines.at(Level.WARN)).singleElement().asString().contains("shield-1");
             assertThat(lines.at(Level.INFO)).as("the four verdicts before the latch").hasSize(4);
@@ -779,16 +779,16 @@ class AndroidTvSessionTest {
     void anAnnouncementBringsTheShortWaitsBack() {
         CountingOpener opener = new CountingOpener();
 
-        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(200), Duration.ofHours(1)),
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(50), Duration.ofHours(1)),
                 state -> { }, opener)) {
             latched.start();
-            opener.awaitAttempts(8, Duration.ofSeconds(10)); // the wait after the eighth is 1.6 s, then 3.2 s
+            opener.awaitAttempts(10, Duration.ofSeconds(20)); // the wait after the tenth is 1.6 s, then 3.2 s
 
             int before = opener.attempts.size();
             latched.reconnectNow();
 
-            // At once, then after 200 ms and 400 ms. Without the short waits the third would come after 4.8 s.
-            opener.awaitAttempts(before + 3, Duration.ofSeconds(4));
+            // At once, then four more within 750 ms. Without the short waits those would take 48 s.
+            opener.awaitAttempts(before + 5, Duration.ofSeconds(20));
             assertThat(latched.state().status()).isEqualTo(DeviceStatus.UNPAIRED);
         }
     }

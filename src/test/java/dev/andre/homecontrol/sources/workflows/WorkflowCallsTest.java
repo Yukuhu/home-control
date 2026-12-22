@@ -29,8 +29,15 @@ import static org.mockito.Mockito.mock;
 
 @Timeout(20)
 class WorkflowCallsTest {
+    /** Longer than a test may take: a run that waits for a held call never ends. */
+    private static final Duration NEVER = Duration.ofMinutes(5);
+
     private static WorkflowHttpClient client() {
-        return new WorkflowHttpClient(new WorkflowProperties(true, true, Duration.ofSeconds(1), Duration.ofSeconds(5), 8, 2_097_152, 3),
+        return client(Duration.ofSeconds(5));
+    }
+
+    private static WorkflowHttpClient client(Duration requestTimeout) {
+        return new WorkflowHttpClient(new WorkflowProperties(true, true, Duration.ofSeconds(1), requestTimeout, 8, 2_097_152, 3),
                 new OutboundAddressPolicy(true, host -> new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")}));
     }
 
@@ -121,7 +128,7 @@ class WorkflowCallsTest {
 
     @Test void aFailureEndsTheRunWithoutWaitingForASlowIndependentCall() throws Exception {
         var release = new CountDownLatch(1);
-        try (var server = new FakeWorkflowServer(); var http = client()) {
+        try (var server = new FakeWorkflowServer(); var http = client(NEVER)) {
             server.respond("/broken", 404, "{}");
             server.route("/slow", exchange -> {
                 try { release.await(); } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
@@ -129,17 +136,15 @@ class WorkflowCallsTest {
             });
             var draft = WorkflowFixtures.singleWith(List.of(
                     call("slow", server.url("/slow").toString()), call("broken", server.url("/broken").toString())));
-            long started = System.nanoTime();
             assertThatThrownBy(() -> new WorkflowCalls(http).run(draft.calls(), WorkflowPlan.of(draft), Map.of(),
-                    new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED), null))
+                    new WorkflowCalls.Run(NEVER, 4, WorkflowHttpClient.Slots.SHARED), null))
                     .hasMessage("Call broken: server returned HTTP 404");
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         } finally { release.countDown(); }
     }
 
     @Test void twoIndependentCallsFailingTogetherEndTheRunPromptlyWithOneMessage() throws Exception {
         var release = new CountDownLatch(1);
-        try (var server = new FakeWorkflowServer(); var http = client()) {
+        try (var server = new FakeWorkflowServer(); var http = client(NEVER)) {
             server.respond("/broken1", 404, "{}");
             server.respond("/broken2", 404, "{}");
             server.route("/slow", exchange -> {
@@ -148,15 +153,13 @@ class WorkflowCallsTest {
             });
             var draft = WorkflowFixtures.singleWith(List.of(call("slow", server.url("/slow").toString()),
                     call("broken1", server.url("/broken1").toString()), call("broken2", server.url("/broken2").toString())));
-            long started = System.nanoTime();
             var plan = WorkflowPlan.of(draft);
-            var run = new WorkflowCalls.Run(Duration.ofSeconds(10), 4, WorkflowHttpClient.Slots.SHARED);
+            var run = new WorkflowCalls.Run(NEVER, 4, WorkflowHttpClient.Slots.SHARED);
             var engine = new WorkflowCalls(http);
             var calls = draft.calls();
             assertThatThrownBy(() -> engine.run(calls, plan, Map.of(), run, null))
                     .isInstanceOf(WorkflowException.class)
                     .hasMessageMatching("Call broken[12]: server returned HTTP 404");
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         } finally { release.countDown(); }
     }
 
@@ -186,20 +189,18 @@ class WorkflowCallsTest {
 
     @Test void theRunDeadlineEndsARunThatTakesTooLong() throws Exception {
         var release = new CountDownLatch(1);
-        try (var server = new FakeWorkflowServer(); var http = client()) {
+        try (var server = new FakeWorkflowServer(); var http = client(NEVER)) {
             server.route("/slow", exchange -> {
                 try { release.await(); } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
                 reply(exchange, "{}");
             });
             var draft = WorkflowFixtures.singleWith(List.of(call("slow", server.url("/slow").toString())));
-            long started = System.nanoTime();
             var plan = WorkflowPlan.of(draft);
             var run = new WorkflowCalls.Run(Duration.ofMillis(300), 4, WorkflowHttpClient.Slots.SHARED);
             var engine = new WorkflowCalls(http);
             var calls = draft.calls();
             assertThatThrownBy(() -> engine.run(calls, plan, Map.of(), run, null))
                     .isInstanceOf(WorkflowException.class);
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
         } finally { release.countDown(); }
     }
 
