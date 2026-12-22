@@ -160,7 +160,12 @@ no pairing.
 - If that guess is wrong, use **Split** on the device, or **Merge devices** to join two
   entries. An Android TV pairing always stays with its own entry: merge the Cast entry into
   the TV, not the other way round.
-- A Cast device's drawer has a volume slider, **Mute**, **Unmute** and **Stop casting**.
+- A Cast device's drawer has a volume slider, **Pause**, **Play**, **Mute**, **Unmute** and
+  **Stop casting**. **Pause**, **Play** and **Stop casting** act on whatever is casting, also when
+  a phone started it. When there is nothing to pause, or the app says that what it plays cannot be
+  paused (a live stream, usually), a message says so. A TV that is a
+  [Wi-Fi speaker](#wi-fi-speakers-dlnaupnp-and-sonos) as well has one set of buttons: **Pause**
+  goes to the side that plays, **Play** to the side that is paused.
 - Paste a direct media link (`.mp4`, `.m4v`, `.mkv`, `.webm`, `.m3u8`, `.mpd`, `.mp3`, `.m4a`,
   `.aac`, `.flac`, `.ogg`, `.wav`) into **Open a link on this device** to play it with Google's
   Default Media Receiver. The receiver downloads the URL itself, so it must be reachable from

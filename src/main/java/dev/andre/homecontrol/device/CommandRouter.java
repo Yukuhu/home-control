@@ -11,20 +11,29 @@ import dev.andre.homecontrol.core.DeviceHandle;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceRegistry;
+import dev.andre.homecontrol.core.NowPlaying;
+import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.core.ReceiverApps;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** Sends commands and questions to a device through the first of its adapters that can take them. Lock-free. */
 final class CommandRouter implements DeviceCommands {
 
     private static final String NO_DEVICE_PREFIX = "No device with id ";
     private static final String NOT_CONNECTED_SUFFIX = " is not connected";
+    /** What pause is for, and what resume is for. */
+    private static final Set<PlaybackState> ACTIVE = EnumSet.of(PlaybackState.PLAYING, PlaybackState.BUFFERING);
+    private static final Set<PlaybackState> HELD = EnumSet.of(PlaybackState.PAUSED);
 
     private final DeviceRegistry registry;
     private final Map<String, DeviceAdapter> adapters;
@@ -37,7 +46,7 @@ final class CommandRouter implements DeviceCommands {
     }
 
     /**
-     * Tries the device's adapters that declare the needed capability, in order. An adapter that
+     * Tries the device's adapters that declare the needed capability, {@link #inOrder in order}. An adapter that
      * could not even send — unsupported, offline, or declaring the capability without a live
      * handle (not yet connected, or a failed connect) — hands over to the next; an adapter whose
      * device answered "no" ({@link ActionFailedException}) ends it.
@@ -55,12 +64,44 @@ final class CommandRouter implements DeviceCommands {
             return;
         }
         FallThrough failures = new FallThrough(device);
-        for (String adapterId : device.adapters().keySet()) {
+        for (String adapterId : inOrder(device, deviceHandles, action)) {
             if (accepts(device, adapterId, action::acceptedBy) && failures.sent(deviceHandles.get(adapterId), action)) {
                 return;
             }
         }
         throw failures.reason(() -> new UnsupportedActionException(device.name() + " cannot " + action.purpose()));
+    }
+
+    /**
+     * The device's adapters in their order, but pause asks first the one that plays, and resume the one that is paused.
+     * On a TV that is both a Cast receiver and a media renderer the other one may hold a title of its own: it would
+     * refuse, take the command without any effect on what plays, or start its old title again.
+     */
+    private static List<String> inOrder(Device device, Map<String, DeviceHandle> deviceHandles, Action action) {
+        return switch (action) {
+            case Action.Pause _ -> ranked(device, deviceHandles, ACTIVE, HELD);
+            case Action.Resume _ -> ranked(device, deviceHandles, HELD, ACTIVE);
+            default -> List.copyOf(device.adapters().keySet());
+        };
+    }
+
+    /** Those whose playback is in {@code first}, then in {@code second}, then the rest, each in the device's order. */
+    private static List<String> ranked(Device device, Map<String, DeviceHandle> deviceHandles,
+                                       Set<PlaybackState> first, Set<PlaybackState> second) {
+        Map<Integer, List<String>> byRank = device.adapters().keySet().stream()
+                .collect(Collectors.groupingBy(adapterId -> {
+                    PlaybackState playback = playback(deviceHandles.get(adapterId));
+                    if (first.contains(playback)) {
+                        return 0;
+                    }
+                    return second.contains(playback) ? 1 : 2;
+                }, TreeMap::new, Collectors.toList()));
+        return byRank.values().stream().flatMap(List::stream).toList();
+    }
+
+    private static PlaybackState playback(DeviceHandle handle) {
+        NowPlaying playing = handle == null ? null : handle.state().nowPlaying();
+        return playing == null ? PlaybackState.IDLE : playing.state();
     }
 
     /**

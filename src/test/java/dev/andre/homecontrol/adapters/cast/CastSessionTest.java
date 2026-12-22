@@ -268,8 +268,6 @@ class CastSessionTest {
                 Arguments.of(new Action.SelectInput("HDMI_1"), "Living Room TV is a Cast receiver and has no inputs"),
                 Arguments.of(new Action.PlayMedia(URI.create("http://nas/film.mp4"), "video/mp4", "Film", null),
                         "Living Room TV cannot play a direct stream"),
-                Arguments.of(new Action.Pause(), "Living Room TV cannot pause a direct stream"),
-                Arguments.of(new Action.Resume(), "Living Room TV cannot resume a direct stream"),
                 Arguments.of(new Action.JoinGroup("kitchen"), "Living Room TV cannot be grouped"),
                 Arguments.of(new Action.LeaveGroup(), "Living Room TV cannot be grouped"));
     }
@@ -479,6 +477,137 @@ class CastSessionTest {
         awaitFollowing("Song");
         assertThat(session.state().nowPlaying().positionSeconds()).isGreaterThanOrEqualTo(12.0);
         assertThat(receiver.last(CONNECTION, "CONNECT").orElseThrow().destinationId()).isEqualTo("transport-1");
+    }
+
+    /** Somebody casts from a phone: a second title, so the session has to use the id of the one that plays now. */
+    private void aPhoneCasts(String title, String playerState) throws IOException {
+        start(receiver.port());
+        awaitStatus();
+        receiver.runApp(FakeCastReceiver.DEFAULT_MEDIA_RECEIVER, "Default Media Receiver");
+        receiver.startMedia("Trailer", "PLAYING", 0);
+        receiver.startMedia(title, playerState, 12.0);
+        receiver.pushReceiverStatus();
+    }
+
+    private static final Action PAUSE = new Action.Pause();
+    private static final Action RESUME = new Action.Resume();
+
+    @Test
+    void pausesAndResumesWhatAPhoneCast() throws Exception {
+        aPhoneCasts("Song", "PLAYING");
+        awaitFollowing("Song");
+
+        session.execute(PAUSE);
+
+        await().until(() -> session.state().nowPlaying().state() == PlaybackState.PAUSED);
+        assertThat(receiver.received(MEDIA, "PAUSE")).singleElement()
+                .returns("transport-1", CastIncoming::destinationId)
+                .returns(2L, sent -> sent.payload().path("mediaSessionId").asLong(0));
+
+        session.execute(RESUME);
+
+        await().until(() -> session.state().nowPlaying().state() == PlaybackState.PLAYING);
+        assertThat(receiver.received(MEDIA, "PLAY")).singleElement()
+                .returns("transport-1", CastIncoming::destinationId)
+                .returns(2L, sent -> sent.payload().path("mediaSessionId").asLong(0));
+    }
+
+    static Stream<Arguments> pauseAndResume() {
+        return Stream.of(Arguments.of(PAUSE, "PAUSE", "pause"), Arguments.of(RESUME, "PLAY", "resume playback"));
+    }
+
+    /** Unsupported, not failed: a renderer on the same device may be what plays. */
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void withNothingCastingThereIsNothingToPauseOrResume(Action action, String type) {
+        start(receiver.port());
+        awaitStatus();
+
+        assertThatThrownBy(() -> session.execute(action))
+                .isInstanceOf(UnsupportedActionException.class)
+                .hasMessage("Nothing is casting to Living Room TV");
+        assertThat(receiver.received(MEDIA, type)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void anAppThatReportsNoMediaIsNamed(Action action, String type) {
+        receiver.runApp("233637DE", "YouTube");
+        start(receiver.port());
+        await().until(() -> "YouTube".equals(session.state().currentApp()));
+
+        assertThatThrownBy(() -> session.execute(action))
+                .isInstanceOf(UnsupportedActionException.class)
+                .hasMessage("YouTube on Living Room TV does not report anything that is playing");
+        assertThat(receiver.received(MEDIA, type)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void mediaThatHasEndedIsNotPausedOrResumed(Action action, String type) throws Exception {
+        aPhoneCasts("Song", "PLAYING");
+        awaitFollowing("Song");
+        receiver.setMediaState("IDLE", 0);
+        receiver.pushMediaStatus(false);
+        await().until(() -> session.state().nowPlaying() == null);
+
+        assertThatThrownBy(() -> session.execute(action))
+                .isInstanceOf(UnsupportedActionException.class)
+                .hasMessage("Default Media Receiver on Living Room TV does not report anything that is playing");
+        assertThat(receiver.received(MEDIA, type)).isEmpty();
+    }
+
+    /** A failure, not unsupported: it is what plays, so a renderer on the same device must not be asked instead. */
+    @Test
+    void mediaThatCannotBePausedSaysSoWithoutAskingTheReceiver() throws Exception {
+        receiver.supportMediaCommands(12);
+        aPhoneCasts("Evening News", "PLAYING");
+        awaitFollowing("Evening News");
+
+        assertThatThrownBy(() -> session.execute(PAUSE))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Living Room TV cannot pause what is casting: it does not support pausing, as is usual"
+                        + " for a live stream");
+        assertThat(receiver.received(MEDIA, "PAUSE")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void aPauseOrResumeTheReceiverNeverAnswersFailsWithAReason(Action action, String type, String what) throws Exception {
+        receiver.ignore(type);
+        aPhoneCasts("Song", "PLAYING");
+        awaitFollowing("Song");
+
+        assertThatThrownBy(() -> session.execute(action))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Living Room TV did not answer in time when asked to " + what);
+    }
+
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void aPauseOrResumeTheReceiverRejectsFailsWithItsReason(Action action, String type, String what) throws Exception {
+        aPhoneCasts("Song", "PAUSED");
+        awaitFollowing("Song");
+        // Another title came on, which the receiver has not announced yet: the session knows only the old one.
+        receiver.startMedia("Next Song", "PLAYING", 0);
+
+        assertThatThrownBy(() -> session.execute(action))
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("Living Room TV refused to " + what + ": INVALID_PLAYER_STATE");
+        assertThat(receiver.received(MEDIA, type)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void pauseAndResumeWhileDisconnectedAreRejectedNotQueued(Action action) throws Exception {
+        aPhoneCasts("Song", "PLAYING");
+        awaitFollowing("Song");
+        receiver.close();
+        await().until(() -> session.state().status() == DeviceStatus.DISCONNECTED);
+
+        assertThatThrownBy(() -> session.execute(action))
+                .isInstanceOf(DeviceOfflineException.class)
+                .hasMessage("Living Room TV is not connected");
     }
 
     @Test

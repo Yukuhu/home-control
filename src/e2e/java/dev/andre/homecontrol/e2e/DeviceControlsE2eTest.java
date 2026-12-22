@@ -77,13 +77,17 @@ class DeviceControlsE2eTest extends E2eApplicationTest {
     }
 
     @BrowserTest
-    void aCastReceiverOffersVolumeMuteAndStopCasting(String browser) {
+    void aCastReceiverOffersPauseAndPlayVolumeMuteAndStopCasting(String browser) {
         adoptDen("CAST_RECEIVER,VOLUME", "", Map.of());
         try (BrowserSession session = open(browser)) {
             Locator remote = openRemote(session.page());
             Locator cast = remote.locator("section.cast");
             assertThat(remote.locator("section.renderer")).hasCount(0);
 
+            button(cast, "Pause").click();
+            await().until(() -> fakeDevices.recorded("den").contains(new Action.Pause()));
+            button(cast, "Play").click();
+            await().until(() -> fakeDevices.recorded("den").contains(new Action.Resume()));
             slideTo(cast.locator("#volume-den"), 60);
             await().until(() -> fakeDevices.recorded("den").contains(new Action.SetVolume(60)));
             button(cast, "Mute").click();

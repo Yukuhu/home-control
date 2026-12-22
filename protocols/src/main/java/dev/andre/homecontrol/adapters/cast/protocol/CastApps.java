@@ -79,8 +79,19 @@ public final class CastApps {
     /** Connects to the app's transport and loads media there; any answer but MEDIA_STATUS is a refusal. */
     public void load(ReceiverStatus.ReceiverApp app, Map<String, Object> body) throws IOException {
         connection.connect(app.transportId()); // harmless if the media follower already connected
-        CastIncoming reply = connection.request(MEDIA, app.transportId(), CastPayloads.load(app.sessionId(), body),
-                loadTimeout);
+        mediaRequest(app.transportId(), CastPayloads.load(app.sessionId(), body), loadTimeout);
+    }
+
+    /**
+     * A command for the media an app plays, sent to the transport it was announced on, which must be connected; any
+     * answer but MEDIA_STATUS is a refusal.
+     */
+    public void mediaCommand(String transportId, ObjectNode payload) throws IOException {
+        mediaRequest(transportId, payload, commandTimeout);
+    }
+
+    private void mediaRequest(String transportId, ObjectNode payload, Duration timeout) throws IOException {
+        CastIncoming reply = connection.request(MEDIA, transportId, payload, timeout);
         if (!"MEDIA_STATUS".equals(reply.type())) {
             throw new CastRefusedException(reply.describeFailure());
         }

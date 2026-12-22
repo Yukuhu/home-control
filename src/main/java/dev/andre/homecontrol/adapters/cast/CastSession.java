@@ -15,6 +15,7 @@ import dev.andre.homecontrol.adapters.support.SessionLoop;
 import dev.andre.homecontrol.adapters.support.StatePublisher;
 import dev.andre.homecontrol.adapters.support.UnreachableLog;
 import dev.andre.homecontrol.core.Action;
+import dev.andre.homecontrol.core.ActionFailedException;
 import dev.andre.homecontrol.core.CastAppQuery;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceHandle;
@@ -47,8 +48,8 @@ import static dev.andre.homecontrol.adapters.cast.protocol.CastNamespaces.RECEIV
  * its first RECEIVER_STATUS, which must come within the command timeout, the attempt stays pending, so a receiver
  * that hangs up at once backs off like one that cannot be reached. Commands run on the caller's thread and fail at
  * once when they cannot be sent (nothing is queued). The session follows the media channel of whichever app is in
- * front, so casts started from a phone show up as now playing too. Cast has no pairing, so there is no UNPAIRED
- * state.
+ * front, so casts started from a phone show up as now playing too, and pause and resume reach them. Cast has no
+ * pairing, so there is no UNPAIRED state.
  */
 public class CastSession implements DeviceHandle, ReceiverApps {
 
@@ -73,10 +74,10 @@ public class CastSession implements DeviceHandle, ReceiverApps {
     // Immutable record replaced wholesale on the loop; command threads only read it.
     @SuppressWarnings("java:S3077")
     private volatile ReceiverStatus receiver;
-    /** Transport of the foreground app whose media channel we follow, or null. */
-    private volatile String mediaTransportId;
-    /** The last media status, so partial statuses (without {@code media}) keep their title. Loop thread only. */
-    private MediaStatus lastMedia;
+    /** The media channel followed, or null while no app that has one is in front. */
+    // Immutable record replaced wholesale on the loop; command threads only read it.
+    @SuppressWarnings("java:S3077")
+    private volatile Followed followed;
 
     public CastSession(Device device, CastProperties properties, Consumer<DeviceState> onChange, Runnable onClosed) {
         this(device, CastTimings.from(properties), onChange, onClosed);
@@ -135,8 +136,8 @@ public class CastSession implements DeviceHandle, ReceiverApps {
             case Action.SelectInput _ -> throw new UnsupportedActionException(
                     device.name() + " is a Cast receiver and has no inputs");
             case Action.PlayMedia _ -> throw new UnsupportedActionException(device.name() + " cannot play a direct stream");
-            case Action.Pause _ -> throw new UnsupportedActionException(device.name() + " cannot pause a direct stream");
-            case Action.Resume _ -> throw new UnsupportedActionException(device.name() + " cannot resume a direct stream");
+            case Action.Pause _ -> pause();
+            case Action.Resume _ -> resume();
             case Action.JoinGroup _ -> throw new UnsupportedActionException(device.name() + " cannot be grouped");
             case Action.LeaveGroup _ -> throw new UnsupportedActionException(device.name() + " cannot be grouped");
         }
@@ -154,16 +155,54 @@ public class CastSession implements DeviceHandle, ReceiverApps {
     }
 
     private void stopForegroundApp() {
+        Optional<ReceiverStatus.ReceiverApp> app = foregroundApp();
+        if (app.isEmpty()) {
+            return; // nothing is casting, so it is already stopped
+        }
+        receiverCommand(CastPayloads.stop(app.get().sessionId()), "stop " + describe(app.get()));
+    }
+
+    private Optional<ReceiverStatus.ReceiverApp> foregroundApp() {
         requireConnected();
         ReceiverStatus status = receiver;
         if (status == null) {
             throw DeviceCalls.notConnected(device.name()); // the connection dropped just now
         }
-        Optional<ReceiverStatus.ReceiverApp> app = status.foregroundApp();
-        if (app.isEmpty()) {
-            return; // nothing is casting, so it is already stopped
+        return status.foregroundApp();
+    }
+
+    /**
+     * Pauses what plays, whoever started it. Media that cannot be paused is a failure, not unsupported: it is what
+     * plays, so a renderer on the same device must not be asked in its place.
+     */
+    private void pause() {
+        CastApps apps = apps(requireConnected());
+        Followed playing = requireMedia();
+        if (!playing.media().canPause()) {
+            throw new ActionFailedException(device.name() + " cannot pause what is casting: it does not support"
+                    + " pausing, as is usual for a live stream");
         }
-        receiverCommand(CastPayloads.stop(app.get().sessionId()), "stop " + describe(app.get()));
+        DeviceCalls.run(device.name(), "pause", () -> apps.mediaCommand(playing.transportId(),
+                CastPayloads.pause(playing.media().mediaSessionId())));
+    }
+
+    private void resume() {
+        CastApps apps = apps(requireConnected());
+        Followed playing = requireMedia();
+        DeviceCalls.run(device.name(), "resume playback", () -> apps.mediaCommand(playing.transportId(),
+                CastPayloads.play(playing.media().mediaSessionId())));
+    }
+
+    /** What the app in front plays; without it the action is unsupported, so another adapter of the device is asked. */
+    private Followed requireMedia() {
+        Optional<ReceiverStatus.ReceiverApp> app = foregroundApp();
+        Followed current = followed;
+        if (current == null || current.media() == null
+                || current.media().state() == MediaStatus.PlayerState.IDLE) {
+            throw new UnsupportedActionException(app.map(running -> describe(running) + " on " + device.name()
+                    + " does not report anything that is playing").orElse("Nothing is casting to " + device.name()));
+        }
+        return current;
     }
 
     /** Launch the receiver app unless it already runs, then load the media on its transport. */
@@ -243,14 +282,14 @@ public class CastSession implements DeviceHandle, ReceiverApps {
 
     /** Receivers only push on changes; ask while playing so the position moves. Runs on the loop. */
     private void pollMediaPosition() {
-        Optional<CastConnection> current = connection.current();
-        String transport = mediaTransportId;
+        Optional<CastConnection> live = connection.current();
+        Followed current = followed;
         NowPlaying playing = publisher.current().nowPlaying();
-        if (current.isEmpty() || transport == null || playing == null || playing.state() != PlaybackState.PLAYING) {
+        if (live.isEmpty() || current == null || playing == null || playing.state() != PlaybackState.PLAYING) {
             return;
         }
         try {
-            sendMediaGetStatus(current.get(), transport);
+            sendMediaGetStatus(live.get(), current.transportId());
         } catch (IOException e) {
             log.debug("Media status poll failed for {}: {}", device.id(), e.getMessage());
         }
@@ -276,6 +315,13 @@ public class CastSession implements DeviceHandle, ReceiverApps {
         onClosed.run();
     }
 
+    /**
+     * The media channel of the app in front and the last status it sent, which later partial statuses (without
+     * {@code media}) take their title from. {@code media} is null while the app reports none.
+     */
+    private record Followed(String transportId, MediaStatus media) {
+    }
+
     /** One connection's listener: its callbacks run on the loop, and only while its connection is the current one. */
     private final class Link implements CastConnection.Listener {
 
@@ -290,15 +336,19 @@ public class CastSession implements DeviceHandle, ReceiverApps {
             if (RECEIVER.equals(message.namespace()) && RECEIVER_STATUS_TYPE.equals(message.type())) {
                 onReceiverStatus(ReceiverStatus.parse(message.payload().path(STATUS_FIELD)));
             } else if (MEDIA.equals(message.namespace()) && "MEDIA_STATUS".equals(message.type())
-                    && message.sourceId().equals(mediaTransportId)) {
+                    && fromFollowedApp(message)) {
                 onMediaStatus(MediaStatus.parse(message.payload().path(STATUS_FIELD)));
             } else if (CONNECTION.equals(message.namespace()) && "CLOSE".equals(message.type())
-                    && message.sourceId().equals(mediaTransportId)) {
+                    && fromFollowedApp(message)) {
                 // The app closed our virtual connection (it stopped); the next RECEIVER_STATUS says what replaced it.
-                mediaTransportId = null;
-                lastMedia = null;
+                followed = null;
                 publisher.update(state -> state.withNowPlaying(null));
             }
+        }
+
+        private boolean fromFollowedApp(CastIncoming message) {
+            Followed current = followed;
+            return current != null && message.sourceId().equals(current.transportId());
         }
 
         private void onReceiverStatus(ReceiverStatus status) {
@@ -317,11 +367,11 @@ public class CastSession implements DeviceHandle, ReceiverApps {
 
         /** Subscribes to the media channel of whatever app is in front — including casts started from a phone. */
         private void followMedia(String transportId) {
-            if (Objects.equals(transportId, mediaTransportId)) {
+            Followed current = followed;
+            if (Objects.equals(transportId, current == null ? null : current.transportId())) {
                 return;
             }
-            mediaTransportId = transportId;
-            lastMedia = null;
+            followed = transportId == null ? null : new Followed(transportId, null);
             if (transportId == null) {
                 publisher.update(state -> state.withNowPlaying(null));
                 return;
@@ -335,13 +385,14 @@ public class CastSession implements DeviceHandle, ReceiverApps {
         }
 
         private void onMediaStatus(List<MediaStatus> statuses) {
+            Followed current = followed;
             if (statuses.isEmpty()) {
-                lastMedia = null;
+                followed = new Followed(current.transportId(), null);
                 publisher.update(state -> state.withNowPlaying(null));
                 return;
             }
-            MediaStatus latest = statuses.getFirst().fillFrom(lastMedia);
-            lastMedia = latest;
+            MediaStatus latest = statuses.getFirst().fillFrom(current.media());
+            followed = new Followed(current.transportId(), latest);
             PlaybackState playback = playback(latest.state());
             NowPlaying playing = playback == PlaybackState.IDLE ? null
                     : new NowPlaying(latest.displayTitle(), playback, latest.currentTime(), latest.duration());
@@ -372,8 +423,7 @@ public class CastSession implements DeviceHandle, ReceiverApps {
         private void handleDisconnect(CastDisconnectCause cause) {
             connection.takeIf(own);
             receiver = null;
-            mediaTransportId = null;
-            lastMedia = null;
+            followed = null;
             log.info("Lost the Cast connection to {} ({}); reconnecting", device.id(), cause);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED).withNowPlaying(null));
             reconnector.lost();

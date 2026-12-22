@@ -9,7 +9,10 @@ import java.util.List;
 
 /** One entry of a MEDIA_STATUS {@code status} array. Nullable fields were absent. */
 public record MediaStatus(long mediaSessionId, String playerState, double currentTime, String contentId,
-                          String title, Double duration, String idleReason) {
+                          String title, Double duration, String idleReason, Long supportedMediaCommands) {
+
+    /** The bit of {@code supportedMediaCommands} that says the media can be paused. */
+    private static final long PAUSE = 1;
 
     public static List<MediaStatus> parse(JsonNode statusArray) {
         List<MediaStatus> statuses = new ArrayList<>();
@@ -23,7 +26,9 @@ public record MediaStatus(long mediaSessionId, String playerState, double curren
                     media.has("contentId") ? media.path("contentId").asString("") : null,
                     metadata.has("title") ? metadata.path("title").asString("") : null,
                     media.path("duration").isNumber() ? media.path("duration").asDouble(0.0) : null,
-                    entry.has("idleReason") ? entry.path("idleReason").asString("") : null));
+                    entry.has("idleReason") ? entry.path("idleReason").asString("") : null,
+                    entry.path("supportedMediaCommands").isNumber()
+                            ? entry.path("supportedMediaCommands").asLong(0) : null));
         }
         return List.copyOf(statuses);
     }
@@ -37,7 +42,13 @@ public record MediaStatus(long mediaSessionId, String playerState, double curren
                 contentId != null ? contentId : previous.contentId,
                 title != null ? title : previous.title,
                 duration != null ? duration : previous.duration,
-                idleReason);
+                idleReason,
+                supportedMediaCommands != null ? supportedMediaCommands : previous.supportedMediaCommands);
+    }
+
+    /** False only when the receiver says that this media cannot be paused, as for a live stream. */
+    public boolean canPause() {
+        return supportedMediaCommands == null || (supportedMediaCommands & PAUSE) != 0;
     }
 
     /** Cast's player states, as this server tells them apart. */
