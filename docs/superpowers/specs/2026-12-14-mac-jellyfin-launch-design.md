@@ -40,7 +40,8 @@ The Mac side fixes the protocol; this change is Home Control's alone. The design
    it was approved, signs in, sends `jellyfinClient`, and jellyfin-web loads signed in. In the run of 2026-12-14,
    2.0 s passed between Home Control's approval and the link.
 3. **The display.** The link does not wake a sleeping display. The key `WAKEUP` does, and `state.power` then says
-   `on`. Playback that starts in a Jellyfin surface already in front does not wake the display either.
+   `on`. Playback that starts in a Jellyfin surface already in front does not wake the display either (the Mac has
+   changed this since; see "Out of scope").
 4. **A `play` waits 15 s** for its `playResult`. The Jellyfin surface coming to the front does not end the wait.
    After 15 s the TV says "Home Control didn't answer", a later answer is ignored, and OK on a tile can be pressed
    again.
@@ -55,7 +56,8 @@ The Mac side fixes the protocol; this change is Home Control's alone. The design
 8. **Kept alive.** Signed in and told the server, the Mac loads Jellyfin hidden by itself, so its session normally
    opens within moments of the `jellyfin` message. The recipe is for the times it has not.
 9. **Shown as it was.** When the Jellyfin page last loaded the same server, the link brings it to the front as it
-   is. The Mac loads it afresh for another server, and when its web content process ended; nothing else reloads it.
+   is. The Mac loads it afresh for another server, and when its web content process ended; nothing else reloads it
+   (the Mac has changed this since too; see "Out of scope").
 
 ## Goals
 
@@ -396,11 +398,17 @@ The run's script borrows the Mac Media Center repository's browser test helpers 
   Jellyfin was not ready in time, and going back to the home screen and pressing OK on the tile again does not help
   until the page is loaded afresh. So of the three cases under "Why", the third is covered only where jellyfin-web
   reconnects by itself. Loading the page afresh when `mmc:jellyfin` arrives and it has no session is the Mac's to
-  add; it is noted for that repository.
+  add; it is noted for that repository. Built there since, in its
+  `docs/superpowers/specs/2026-12-14-jellyfin-wake-and-reload-design.md`: a Mac Media Center with that change asks the
+  server whether its page has a session, and loads the page afresh when it has none. Nothing changes here: the link
+  asks for it.
 - **A display that sleeps while Jellyfin is in front.** With the session open, Home Control sends `PlayNow` and no
   key, and the Mac does not wake its display for playback in a surface already in front (fact 3). That is the Mac's
   to change; it is noted for that repository. A play from the dashboard in that state is answered as played while the
-  screen stays dark; Home Control could send `WAKEUP` there too, and that choice is the owner's.
+  screen stays dark. Built there since, in the same design: a Mac Media Center with that change turns its screen on
+  when playback starts in Jellyfin, and pauses what plays when its screen turns off. So Home Control sends no
+  `WAKEUP` for an open session, which was the open choice here. With an older Mac Media Center the screen still stays
+  dark.
 - **Before its first sign-in a Mac has no link** (changed on 2026-12-17, after this design was built). The first
   half's lookup falls back to matching by address and then by name (`JellyfinSessions.match`), so another Jellyfin
   client on that Mac that Home Control's user can control (a browser tab or Jellyfin Media Player, signed in as that
