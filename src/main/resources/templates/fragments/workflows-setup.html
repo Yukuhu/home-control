@@ -25,7 +25,7 @@
         </form>
     </li><li th:each="problem : ${workflows.problems()}">
         <p class="error" th:text="${problem.message()}">Stored definition cannot be loaded</p>
-        <form method="post" th:action="@{/setup/workflows/{id}/remove-invalid(id=${problem.token()})}"
+        <form method="post" th:if="${problem.token() != null}" th:action="@{/setup/workflows/{id}/remove-invalid(id=${problem.token()})}"
               data-confirm="Remove this unreadable workflow? What is stored of it is deleted."><button type="submit" class="danger">Remove unreadable workflow</button></form>
     </li></ul>
 </section>

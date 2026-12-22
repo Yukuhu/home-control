@@ -55,8 +55,17 @@ public final class WorkflowStore {
         return List.copyOf(result);
     }
 
+    /** The damaged definitions, by the id {@link #removeInvalid} takes. */
     public Map<String, String> problems() {
         return snapshot.problems;
+    }
+
+    /**
+     * The ids of the definitions that a newer Home Control wrote, as after a rollback. They are not damaged: that
+     * release still reads them, so nothing here changes or removes them.
+     */
+    public Set<String> fromNewerVersion() {
+        return snapshot.fromNewerVersion;
     }
 
     public Optional<WorkflowDefinition> find(String id) {
@@ -223,14 +232,20 @@ public final class WorkflowStore {
         Map<String, WorkflowDefinition> definitions = new HashMap<>();
         Map<String, String> problems = new HashMap<>();
         Map<String, String> invalidKeys = new HashMap<>();
+        Set<String> fromNewerVersion = new HashSet<>();
         Set<String> keys = new HashSet<>();
         for (String key : secrets.names()) {
             if (!key.startsWith(PREFIX)) continue;
             keys.add(key);
             String id = key.substring(PREFIX.length());
             try {
+                String stored = secrets.secret(key).orElseThrow();
+                if (WorkflowCodec.isFromNewerVersion(stored)) {
+                    fromNewerVersion.add(id);
+                    continue;
+                }
                 if (!secretName(id).equals(key)) throw new IllegalArgumentException("Invalid key");
-                WorkflowDefinition definition = codec.decode(secrets.secret(key).orElseThrow());
+                WorkflowDefinition definition = codec.decode(stored);
                 if (!definition.id().equals(id)) throw new IllegalArgumentException("ID mismatch");
                 definitions.put(id, definition);
             } catch (RuntimeException _) {
@@ -238,7 +253,7 @@ public final class WorkflowStore {
                 invalidKeys.put(id, key);
             }
         }
-        return new Snapshot(definitions, problems, invalidKeys, keys);
+        return new Snapshot(definitions, problems, invalidKeys, fromNewerVersion, keys);
     }
 
     private String newId(Set<String> keys) {
@@ -283,11 +298,12 @@ public final class WorkflowStore {
     }
 
     private record Snapshot(Map<String, WorkflowDefinition> definitions, Map<String, String> problems,
-                            Map<String, String> invalidKeys, Set<String> keys) {
+                            Map<String, String> invalidKeys, Set<String> fromNewerVersion, Set<String> keys) {
         Snapshot {
             definitions = Map.copyOf(definitions);
             problems = Map.copyOf(problems);
             invalidKeys = Map.copyOf(invalidKeys);
+            fromNewerVersion = Set.copyOf(fromNewerVersion);
             keys = Set.copyOf(keys);
         }
 
@@ -296,13 +312,13 @@ public final class WorkflowStore {
             nextDefinitions.put(definition.id(), definition);
             Set<String> nextKeys = new HashSet<>(keys);
             nextKeys.add(secretName(definition.id()));
-            return new Snapshot(nextDefinitions, problems, invalidKeys, nextKeys);
+            return new Snapshot(nextDefinitions, problems, invalidKeys, fromNewerVersion, nextKeys);
         }
 
         Snapshot withUpdated(WorkflowDefinition definition) {
             Map<String, WorkflowDefinition> nextDefinitions = new HashMap<>(definitions);
             nextDefinitions.put(definition.id(), definition);
-            return new Snapshot(nextDefinitions, problems, invalidKeys, keys);
+            return new Snapshot(nextDefinitions, problems, invalidKeys, fromNewerVersion, keys);
         }
 
         Snapshot without(String id, String key) {
@@ -314,7 +330,7 @@ public final class WorkflowStore {
             nextProblems.remove(id);
             nextInvalidKeys.remove(id);
             nextKeys.remove(key);
-            return new Snapshot(nextDefinitions, nextProblems, nextInvalidKeys, nextKeys);
+            return new Snapshot(nextDefinitions, nextProblems, nextInvalidKeys, fromNewerVersion, nextKeys);
         }
     }
 }

@@ -127,10 +127,36 @@ class WorkflowStoreTest {
                 new WorkflowCodec(), event -> {}, new SecureRandom());
         assertThat(restored.all()).containsExactly(saved);
         assertThat(restored.find(corruptId)).isEmpty();
-        assertThat(restored.problems()).containsKeys(corruptId, futureId, mismatchId, "damaged-record")
-                .hasSize(4);
+        assertThat(restored.problems()).containsOnlyKeys(corruptId, mismatchId, "damaged-record");
+        assertThat(restored.fromNewerVersion()).containsExactly(futureId);
         assertThat(restored.problems().values()).allSatisfy(message ->
                 assertThat(message).doesNotContain("api.example", "saved-secret", "media.example", "{bad"));
+    }
+
+    /** After a rollback: the newer release still reads what it wrote, whatever it calls it and however it looks. */
+    @Test void whatANewerVersionWroteIsNoDamageAndStaysAsItIs() {
+        Map<String, String> newer = Map.of("workflow.w-bbbbbbbbbbbb", "{\"schemaVersion\":3,\"steps\":[1]}",
+                "workflow.flow-7", "{\"schemaVersion\":4,\"draft\":\"api.example\"}");
+        Map<String, String> damaged = Map.of("workflow.w-aaaaaaaaaaaa", "{\"schemaVersion\":0}",
+                "workflow.w-cccccccccccc", "{\"schemaVersion\":\"3\"}", "workflow.w-dddddddddddd", "[3]",
+                "workflow.w-eeeeeeeeeeee", "3");
+        login.storeSecrets(newer, PASSWORD, PASSWORD, request);
+        login.storeSecrets(damaged, null, null, request);
+        workflows = new WorkflowStore(secrets, login, new WorkflowCodec(), events::add, new SecureRandom());
+
+        assertThat(workflows.fromNewerVersion()).containsExactlyInAnyOrder("w-bbbbbbbbbbbb", "flow-7");
+        assertThat(workflows.problems()).containsOnlyKeys("w-aaaaaaaaaaaa", "w-cccccccccccc", "w-dddddddddddd",
+                "w-eeeeeeeeeeee");
+        assertThatThrownBy(() -> workflows.removeInvalid("w-bbbbbbbbbbbb", request))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        WorkflowDefinition saved = workflows.create(draft(), null, null, request);
+        workflows.setEnabled(saved.id(), saved.revision(), false, request);
+        workflows.remove(saved.id(), 2, request);
+        workflows.removeInvalid("w-aaaaaaaaaaaa", request);
+
+        newer.forEach((key, stored) -> assertThat(secrets.secret(key)).contains(stored));
+        assertThat(workflows.fromNewerVersion()).containsExactlyInAnyOrder("w-bbbbbbbbbbbb", "flow-7");
     }
 
     @Test void readsUseTheStartupSnapshotWithoutFilesystemAccess() throws Exception {

@@ -116,6 +116,13 @@ becomes a call named `main`, and the next Save stores the new format. A release 
 change cannot read a workflow saved since. A converted definition is a little longer, so one
 close to the size limit may need shortening before it saves again.
 
+After a rollback to an older release, a workflow that a newer Home Control wrote in a format of its
+own does not run, but it is kept as it is, also when you save another workflow, and works again once
+you upgrade. **Setup → Workflows** names such a workflow and does not let you edit or remove it. In
+v0.26.1 or earlier it says **Stored definition cannot be loaded** instead and offers to remove the
+workflow: do not, as that deletes it for good. In a later release those words mean that the stored
+definition is damaged, and that it can only be removed.
+
 The selected device needs a Cast receiver. Its Default Media Receiver must reach the direct
 media URL itself; Home Control does not proxy the media, add download headers, or guarantee
 that the receiver supports a particular codec. Workflows make HTTP(S) JSON GET calls and one
