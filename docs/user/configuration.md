@@ -107,8 +107,9 @@ pairing and setting:
   `compose.yaml`, is re-protected under a generated one.
 
 The upgrade is one-way: an older image cannot read the new files, and it cannot open the
-re-protected `keystore.p12`. **Copy the whole data directory before you upgrade.** To roll back,
-stop the app, put that copy back in place, and start the older image. Without a copy there is
+re-protected `keystore.p12`. **Copy the whole data directory before you upgrade**, as
+[Back up](#back-up-restore-and-move-to-another-machine) describes. To roll back, stop the app, put
+that copy back in place, and start the older image. Without a copy there is
 no way back that keeps the Android TV pairings: delete `keystore.p12` and `secrets.json`, pair
 the TVs again and reconnect the content sources. Each original is also kept once beside it as
 `<name>.v<n>.json`, for example `devices.v2.json`, for reference; that copy leaves out the LG
@@ -140,6 +141,94 @@ service it does not offer or a refresh interval outside 1 to 1440 minutes, is le
 file is read and named once in the log; the household's other choices still apply. It stays in
 the file until the next change saved under **Setup → Dashboard**, which saves without it and
 keeps the file as it was beside it, as `sources.rejected-<time>.json`.
+
+## Back up, restore and move to another machine
+
+Everything Home Control keeps is in its data directory: `./data` beside `compose.yaml`, or
+`/DATA/AppData/$AppID/data` on CasaOS. The files only work together, so copy and restore the directory as a whole,
+and only while the app is stopped: `devices.json`, `secrets.json` and `keystore.p12` are written one after the other,
+and a copy made in between can hold a TV without its pairing key.
+
+**Back up**, in the directory that holds `compose.yaml`:
+
+```bash
+docker compose stop
+sudo tar --numeric-owner -cpzf ~/home-control-data.tar.gz data
+sudo chmod 600 ~/home-control-data.tar.gz
+docker compose start
+```
+
+Unlike a plain `cp`, `tar` keeps each file's owner and permissions. Keep the archive private: `secret.key` is in it,
+so whoever has the archive can decrypt every stored password and key, unless you set `HOME_CONTROL_SECRET` (see
+[Secrets](security.md#secrets)). Do not leave it beside `compose.yaml`, where `docker compose up --build` copies it
+into the build.
+
+**Restore**, in the same place, with the directory that is there now moved out of the way:
+
+```bash
+docker compose stop
+sudo mv data ~/home-control-data.old
+sudo tar --numeric-owner -xpzf ~/home-control-data.tar.gz
+docker compose start
+```
+
+The files of an older version are upgraded at that start. Files of a newer one are refused with a message that says
+so: start at least the version that wrote them.
+
+**On CasaOS** the container is called `shield-remote`: use `docker stop shield-remote` and
+`docker start shield-remote`, and run the lines between them in the directory above the data directory. This prints
+the data directory, there and for any other container:
+
+```bash
+docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' shield-remote
+```
+
+**Move to another machine:**
+
+1. Stop the old one, make the archive, and do not start it again: `docker compose down` removes its container, as
+   removing the app does on CasaOS. The lock on the data directory does not see a second copy, and two Home Controls
+   would each keep changes the other does not know.
+2. Install Home Control on the new machine and restore the archive before the first start.
+3. Check the owner. The files belong to user 1000 with Compose and to root on CasaOS, and neither can use the other's.
+   From CasaOS to Compose, hand them over with `sudo chown -R 1000:1000 data`; from Compose to CasaOS, with
+   `sudo chown -R 0:0 data`. A start that cannot use the directory says so and names the `chown`.
+
+What the directory holds:
+
+| File | Without it |
+| --- | --- |
+| `devices.json` | No device is registered |
+| `keystore.p12` | Every Android TV has to be paired again |
+| `secrets.json` | The LG, Samsung and Mac pairing keys, the keystore's password, the login password, the content sources' credentials and your workflows are gone, and the app does not start until `keystore.p12`, which needs that password, is gone too |
+| `secret.key` | Nothing in `secrets.json` can be read, and the app does not start; not needed while `HOME_CONTROL_SECRET` is set |
+| `sources.json` | The content sources' settings and the dashboard preferences are gone |
+| `pinned.json`, `sports.json` | Your pins, and your calendars and competitions, are gone |
+| `themes/` | The themes you installed are gone |
+
+You can leave out the rest:
+
+- `logins.json`: without it every browser logs in again.
+- `youtube-quota.json`: the count of today's YouTube calls starts at zero.
+- `.lock` and `.lock-owner`: each start makes them anew.
+- `login-reset.done`: it only notes that `HOME_CONTROL_RESET_LOGIN=true` has done its work. Leave it out only if that
+  setting is unset, or the next start removes the login password again.
+- `<name>.v<n>.json`, `<name>.rejected-<time>.json` and `youtube-quota.json.corrupt-<time>`: copies for you to look at,
+  which the app never reads.
+- Hidden files that end in `.tmp`: left behind when the power failed during a write.
+
+What does not travel with it:
+
+- **The environment.** Your variables are in `compose.yaml`, or in the app's settings on CasaOS. Set the same ones on
+  the new machine. If you set `HOME_CONTROL_SECRET` or `HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD`, the app does not
+  start without the same value, and the archive does not hold it.
+- **Bluetooth pairings.** They stay in the old machine's Bluetooth, so a speaker does not connect on the new one:
+  **Forget** it on **Setup** and pair it again.
+- **Addresses.** `devices.json` names each device by its address, so nothing changes in the same network. In another
+  one, or behind a new router, Android TVs and Cast receivers are found again by themselves; **Forget** an LG or
+  Samsung TV, a Mac or a network speaker on **Setup** and add it again. A source connected at `localhost`, such as
+  Jellyfin on the old machine, has to be connected again at that machine's address.
+- **Browser logins and phone apps.** They belong to the old machine's address. If the new one has another, log in there
+  and add the app to the home screen again.
 
 ## Module switches
 

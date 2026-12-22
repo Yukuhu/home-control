@@ -52,7 +52,7 @@ public final class ThemeCatalog {
     private static final int MAX_CAUSE_CHARS = 500;
     private static final int MAX_IMPORTS = 32;
     private static final long MAX_STORAGE = 256L * 1024 * 1024;
-    private static final String THEMES = "themes";
+    private static final String THEMES_FIELD = "themes";
     private static final String TOKENS = "tokens.json";
     private static final String STYLESHEET = "theme.css";
     private static final String REVISION_PATTERN = "[a-f0-9]{64}";
@@ -97,7 +97,7 @@ public final class ThemeCatalog {
     /** With the walk a test makes fail part way, as a stored source that changes while it is read does. */
     ThemeCatalog(DataDirectory data, SourceWalk walk) {
         this.walk = walk;
-        directory = data.resolve(THEMES).toAbsolutePath().normalize();
+        directory = data.resolve(DataDirectory.THEMES).toAbsolutePath().normalize();
         registry = new VersionedJsonFile<>(directory.resolve("catalog.json"), "the theme catalog", 1,
                 Map::of, ThemeCatalog::readRegistry, ThemeCatalog::writeRegistry);
         for (String id : List.of("default", "cyberpunk")) {
@@ -559,7 +559,7 @@ public final class ThemeCatalog {
     }
 
     private static Map<String, Revision> readRegistry(JsonNode document) {
-        JsonNode themes = document.path(THEMES);
+        JsonNode themes = document.path(THEMES_FIELD);
         if (!themes.isObject()) throw new IllegalArgumentException("Theme catalog needs a themes object.");
         Map<String, Revision> entries = new LinkedHashMap<>();
         themes.properties().forEach(field -> {
@@ -576,7 +576,7 @@ public final class ThemeCatalog {
     }
     private static ObjectNode writeRegistry(Map<String, Revision> entries) {
         ObjectNode document = Json.MAPPER.createObjectNode();
-        ObjectNode themes = document.putObject(THEMES);
+        ObjectNode themes = document.putObject(THEMES_FIELD);
         new java.util.TreeMap<>(entries).forEach((id, revision) -> {
             ObjectNode item = themes.putObject(id).put("current", revision.current());
             if (revision.previous() != null) item.put("previous", revision.previous());
