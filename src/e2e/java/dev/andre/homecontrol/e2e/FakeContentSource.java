@@ -226,8 +226,9 @@ public class FakeContentSource implements ContentSource {
         held.release();
     }
 
+    /** More than any test uses, and with room for {@link #releaseShelf} of a shelf that was not held. */
     private static Semaphore unlimited() {
-        return new Semaphore(Integer.MAX_VALUE);
+        return new Semaphore(Integer.MAX_VALUE / 2);
     }
 
     private AtomicBoolean flagFor(String railId) {

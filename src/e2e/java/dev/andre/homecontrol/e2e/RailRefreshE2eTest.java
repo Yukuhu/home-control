@@ -4,8 +4,12 @@ import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.ReducedMotion;
 import dev.andre.homecontrol.content.RailSnapshot;
+import dev.andre.homecontrol.content.SourcePreferencesService;
+import dev.andre.homecontrol.core.content.SourcePreferences;
 import org.junit.jupiter.api.AfterEach;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,6 +31,9 @@ class RailRefreshE2eTest extends E2eApplicationTest {
     private static final String SHELF = ".rail[data-rail='e2e/shelf']";
     private static final String FOCUSED_ITEM = "shelf-10";
     private static final Pattern REFRESHING = Pattern.compile("\\brefreshing\\b");
+
+    @Autowired
+    private SourcePreferencesService sourcePreferences;
 
     @AfterEach
     void letTheShelfLoadAgain() {
@@ -126,6 +133,28 @@ class RailRefreshE2eTest extends E2eApplicationTest {
             org.assertj.core.api.Assertions.assertThat(fetches).as("one fetch, for the new items").hasSize(1);
             org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
             assertThat(film(page, FOCUSED_ITEM)).isFocused();
+        }
+    }
+
+    /** Someone looks at the start of the rail while the tenth film, far off to the right, still has the focus. */
+    @BrowserTest
+    void aFocusedFilmOutOfSightGetsTheFocusBackWithoutBeingScrolledTo(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            // Without it the rails scroll smoothly, and an unwanted scroll would only have begun when the test looks.
+            page.emulateMedia(new Page.EmulateMediaOptions().setReducedMotion(ReducedMotion.REDUCE));
+            openScrolledAndFocused(page);
+            page.locator(SHELF + " .tiles").evaluate("el => el.scrollTo({ left: 0, behavior: 'instant' })");
+
+            fakeContent.stockShelf(1, 15);
+            refreshShelf();
+
+            assertThat(page.locator(SHELF + " .tile")).hasCount(15);
+            assertThat(film(page, FOCUSED_ITEM)).isFocused();
+            assertThat(film(page, FOCUSED_ITEM)).not().isInViewport();
         }
     }
 
@@ -273,6 +302,210 @@ class RailRefreshE2eTest extends E2eApplicationTest {
             fetch.get().fulfill(new Route.FulfillOptions().setResponse(whileRefreshing));
 
             assertTheShelfShowsTheResult(page, "rails", version);
+        }
+    }
+
+    /** Runs {@code change}, and waits until the page has replaced its whole list of rails because of it. */
+    private static void replaceTheList(Page page, Runnable change) {
+        Locator list = page.locator("#rails");
+        list.evaluate("el => { el.dataset.probe = 'the list from before'; }");
+        change.run();
+        assertThat(list).not().hasAttribute("data-probe", "the list from before");
+    }
+
+    /** One rail that changes, such as an edited workflow's, replaces them all. */
+    @BrowserTest
+    void aChangeToTheListOfRailsLeavesEveryoneWhereTheyWere(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            openScrolledAndFocused(page);
+            double scrolled = scrollLeft(page);
+            org.assertj.core.api.Assertions.assertThat(scrolled).as("the shelf scrolled to its tenth film").isPositive();
+            Locator picked = page.locator(".rail[data-rail='e2e/picks'] .tile[data-item='clip-2']");
+            picked.evaluate("el => el.focus({ preventScroll: true })");
+
+            replaceTheList(page, () -> rails.railChanged("e2e", "flaky"));
+
+            assertThat(picked).isFocused();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    /** The rail that caused the change has no items at first. It holds the focus until it has them again. */
+    @BrowserTest
+    void aRailThatLoadsAnewTakesWhoeverWasInItBack(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            openScrolledAndFocused(page);
+            double scrolled = scrollLeft(page);
+            fakeContent.holdShelf();
+
+            replaceTheList(page, () -> rails.railChanged("e2e", "shelf"));
+
+            assertThat(page.locator(SHELF)).hasAttribute("data-status", "LOADING");
+            assertThat(page.locator(SHELF)).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+            fakeContent.releaseShelf();
+
+            assertThat(film(page, FOCUSED_ITEM)).isFocused();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
+        }
+    }
+
+    @BrowserTest
+    void aRailThatLoadsAnewAndFailsTakesThemBackAfterARetry(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openScrolledAndFocused(page);
+            double scrolled = scrollLeft(page);
+            fakeContent.failShelf("The shelf fell down");
+
+            replaceTheList(page, () -> rails.railChanged("e2e", "shelf"));
+
+            assertThat(page.locator(SHELF)).hasAttribute("data-status", "FAILED");
+            assertThat(page.locator(SHELF + " .retry")).isFocused();
+            fakeContent.healShelf();
+            page.keyboard().press("Enter");
+
+            assertThat(film(page, FOCUSED_ITEM)).isFocused();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
+        } finally {
+            fakeContent.healShelf();
+        }
+    }
+
+    @BrowserTest
+    void aRailThatLoadsAnewLeavesSomeoneWhoMovedOnAlone(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openScrolledAndFocused(page);
+            double scrolled = scrollLeft(page);
+            fakeContent.holdShelf();
+            replaceTheList(page, () -> rails.railChanged("e2e", "shelf"));
+            assertThat(page.locator(SHELF)).hasAttribute("data-status", "LOADING");
+
+            page.locator("#search-q").focus();
+            fakeContent.releaseShelf();
+
+            assertThat(film(page, FOCUSED_ITEM)).isVisible();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
+            assertThat(page.locator("#search-q")).isFocused();
+        }
+    }
+
+    /** The page hears nothing of a focus it gives while another window is in front, and may have to hand it on again. */
+    @BrowserTest
+    void aFocusedFilmThatChangesTwiceWhileAnotherWindowIsInFrontLeavesTheFocusWithTheRails(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openScrolledAndFocused(page);
+            bringAnotherWindowToTheFront(page);
+
+            fakeContent.stockShelf(1, 15);
+            refreshShelf();
+            assertThat(page.locator(SHELF + " .tile")).hasCount(15);
+            assertThat(film(page, FOCUSED_ITEM)).isFocused();
+            fakeContent.stockShelf(IntStream.empty());
+            refreshShelf();
+
+            assertThat(page.locator(SHELF)).isHidden();
+            assertThat(page.locator("#rails")).isFocused();
+        }
+    }
+
+    @BrowserTest
+    void aRailThatGoesLeavesTheFocusWithTheRails(String browser) {
+        SourcePreferences original = sourcePreferences.current();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            openDashboard(page);
+            page.locator(".rail[data-rail='e2e/picks'] .tile[data-item='clip-2']").focus();
+
+            sourcePreferences.update(preferences -> preferences.withSourceEnabled("e2e", false));
+
+            assertThat(page.locator("#rails .tile")).hasCount(0);
+            assertThat(page.locator("#rails")).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        } finally {
+            sourcePreferences.update(ignored -> original);
+        }
+    }
+
+    @BrowserTest
+    void closingThePlaySheetOfAFilmThatIsGoneLeavesTheFocusWithTheRails(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            openScrolledAndFocused(page);
+            page.keyboard().press("Enter");
+            assertThat(page.locator("#sheet-title")).hasText("Shelf film 10");
+            fakeContent.stockShelf(1, 9);
+            refreshShelf();
+            assertThat(film(page, FOCUSED_ITEM)).hasCount(0);
+
+            page.keyboard().press("Escape");
+
+            assertThat(page.locator("#play-sheet")).isHidden();
+            assertThat(page.locator("#rails")).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    /** Search results cover the rails; once they are gone, everyone finds each rail where they left it. */
+    @BrowserTest
+    void railsThatChangeBehindSearchResultsStayWhereTheyWereScrolled(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openScrolledAndFocused(page);
+            double scrolled = scrollLeft(page);
+            Locator found = page.locator("#search-results .tile[data-item='clip-1']");
+
+            page.locator("#search-q").fill("bunny");
+            assertThat(found).isVisible();
+            assertThat(page.locator("#rails")).isHidden();
+            fakeContent.stockShelf(1, 17);
+            refreshShelf();
+            assertThat(page.locator(SHELF + " .tile")).hasCount(17);
+            page.locator("#search-q").fill("");
+            assertThat(page.locator(SHELF)).isVisible();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).as("after the rail alone was replaced")
+                    .isCloseTo(scrolled, within(1.0));
+
+            page.locator("#search-q").fill("bunny");
+            assertThat(found).isVisible();
+            replaceTheList(page, () -> rails.railChanged("e2e", "flaky"));
+            page.locator("#search-q").fill("");
+            assertThat(page.locator(SHELF)).isVisible();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).as("after the whole list was replaced")
+                    .isCloseTo(scrolled, within(1.0));
         }
     }
 

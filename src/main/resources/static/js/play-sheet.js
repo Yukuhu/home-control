@@ -232,17 +232,18 @@ function playbackFailed() {
 }
 
 // Closing the sheet gives focus back to the tile that opened it. A rail that changed while the sheet was open has
-// replaced that tile, so the browser had nothing to give focus to: the same item's new tile, in the same rail, gets it.
-// Focus may still sit in the closed sheet then, until the browser moves it to the page at its next rendering. Like the
-// browser's own return of the focus, this scrolls nothing.
+// replaced that tile, so the browser had nothing to give focus to: the same item's new tile, in the same rail, gets it,
+// or the list of rails when the item is gone. Focus may still sit in the closed sheet then, until the browser moves it
+// to the page at its next rendering. Like the browser's own return of the focus, this scrolls nothing.
 function focusOpener() {
     if (!opener || opener.tile.isConnected) return;
     const active = document.activeElement;
     if (active && active !== document.body && !sheet().contains(active)) return;
     const { source, item } = opener.tile.dataset;
     const scope = opener.rail ? document.querySelector(`.rail[data-rail="${CSS.escape(opener.rail)}"]`) : document;
-    scope?.querySelector(`button.tile[data-source="${CSS.escape(source)}"][data-item="${CSS.escape(item)}"]`)
-        ?.focus({ preventScroll: true });
+    const again = scope?.querySelector(`button.tile[data-source="${CSS.escape(source)}"][data-item="${CSS.escape(item)}"]`);
+    if (again) again.focus({ preventScroll: true });
+    else holdFocus(document.getElementById("rails"));
 }
 
 export function openPlaySheet(tile) {

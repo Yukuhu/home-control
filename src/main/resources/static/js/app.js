@@ -52,8 +52,9 @@ document.addEventListener("keydown", (event) => {
     // The play sheet lies over the page: while it is open a key is meant for it, also when nothing in it has the focus.
     if (document.querySelector("#play-sheet[open]")) return;
     const passedOn = PAST_A_REMOTE_BUTTON.has(event.key) && event.target.closest("[data-remote] button[data-key]");
-    // Native activation and text editing take precedence over remote shortcuts.
-    if (!passedOn && event.target.closest("input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable=false]), #touchpad")) return;
+    // Native activation and text editing take precedence over remote shortcuts. A tabindex marks the touchpad, which has
+    // keys of its own, and whatever took the focus over from something that went away (focus.js).
+    if (!passedOn && event.target.closest("input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable=false]), [tabindex]")) return;
     const key = KEYS[event.key];
     if (!key) return;
     event.preventDefault();

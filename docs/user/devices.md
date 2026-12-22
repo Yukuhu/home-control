@@ -124,9 +124,12 @@ typically through a reverse proxy. With it, the app shows its offline page while
 cannot be reached, also while the proxy answers that the server is down.
 
 An open dashboard follows the devices and rails live. A rail that refreshes in the background
-stays where you scrolled it, and the item you had focused stays focused, also after you close its
-play sheet. A rail whose items did not change is not redrawn at all. If you press **Retry** on a
-rail that could not load and it fails again, a message says why.
+stays where you scrolled it, also behind search results, and the item you had focused with the
+keyboard stays focused, also after you close its play sheet. The same goes for all rails when their
+list changes, for example because someone edited a workflow. A rail whose items did not change is not
+redrawn at all. If you press **Retry** on a rail that could not load and it fails again, a message
+says why. If it works and you pressed it with the keyboard, the rail's first item gets the focus and
+scrolls into view, so the keyboard goes on from there.
 
 Messages about what you pressed appear at the bottom of the page, or of the remote on a phone, and a
 screen reader reads them out. A message goes by itself after four seconds, but not while the mouse
