@@ -174,11 +174,11 @@ The roadmap's measures, updated by each workstream that moves them.
 | `JsonMapper` builders | 20 | 6 (`config.Json` and five adapter mappers) |
 | Summed test-class time | 495 s (one JVM) | 320 s (one JVM), 569 s (four JVMs) |
 | `test` task wall time | not measured | 3 min 27 s (four JVMs, 4 CPUs) |
-| Spring context starts per test run | 67 (one JVM) | 29 (four JVMs: 10, 9, 7, 3) |
+| Spring context starts per test run | 67 (one JVM) | 32 (four JVMs: 11, 10, 7, 4) |
 | CI "Build and test" job time | about 9 min | 3 min 45 s |
 | Wall-clock upper-bound assertions | 9 | 1 |
 | Copies of `MutableClock` | 5, one of them nested in `SsdpDiscoveryTest` | 1 |
-| Classes the compiler keeps free of Spring and the app | 0 | 149 (`core` 76, `protocols` 73) |
+| Classes the compiler keeps free of Spring and the app | 0 | 179 (`core` 86, `protocols` 93) |
 
 Since #117 the unit tests run in up to four JVMs at once. Summed class time and context starts count all of them, and
 a class takes longer while it shares the CPUs, so compare runs with the same number of JVMs.
@@ -186,10 +186,10 @@ a class takes longer while it shares the CPUs, so compare runs with the same num
 Context starts are Spring Boot's `Started …` log lines in the test results, nested test classes included. The 43
 recorded before Phase 1.3d-3 left out two nested ones. Each JVM now starts one web slice, one modules-off context and
 one full-application context. The rest are the twelve tests listed in `SharedContextRulesTest.OWN_CONTEXT` and the
-two applications `EventStreamShutdownEndToEndTest` starts and closes itself. (`BluetoothClassLoadingTest` starts the
-application in a JVM of its own, which these counts leave out.) The 29 were counted before the twelfth of those tests,
-`SecretsStayOnTheServerEndToEndTest`, was added, which starts one more. The `test` task's wall time did not fall with
-the context starts.
+eight applications that tests start and close themselves: `EventStreamShutdownEndToEndTest`, `KeystoreUpgradeStartupTest`
+and `LegacyConfigurationStartupTest` two each, `ModuleSwitchStartupTest` and `DataDirectoryLockTest` one each.
+(`BluetoothClassLoadingTest` starts the application in a JVM of its own, which these counts leave out.) The `test`
+task's wall time did not fall with the context starts.
 
 The nine counted at the baseline are now outcome assertions. `EventStreamShutdownEndToEndTest`, added since, keeps
 its bound, because the elapsed time of closing the application is the behaviour it tests.
