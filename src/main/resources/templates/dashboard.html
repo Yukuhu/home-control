@@ -51,7 +51,10 @@
         <output class="search-pending htmx-indicator">Searching…</output>
     </form>
     </section>
-    <div id="search-results" aria-live="polite"></div>
+    <!--/* What a screen reader hears of a search; js/search.js writes it. The results are for reading, not for hearing in
+           full with every source that answers. */-->
+    <output id="search-status" class="visually-hidden"></output>
+    <div id="search-results"></div>
     <section id="rails" th:replace="~{fragments/rails :: rails}"></section>
 </main>
 

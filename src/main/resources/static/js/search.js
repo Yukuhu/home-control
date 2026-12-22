@@ -26,9 +26,29 @@ function showFailed(section) {
     section.removeAttribute("aria-busy");
 }
 
+// What a screen reader hears: how much was found where. It finds the results themselves below; read out, they would
+// go on from the first to the last with every source that answers. A source that failed says so in its section.
+function summary(results) {
+    const parts = [];
+    for (const section of results.querySelectorAll(".search-hits")) {
+        const found = section.querySelectorAll(".tile[data-item]").length;
+        const nothing = section.querySelector(".rail-empty");
+        if (found) parts.push(`${found} ${found === 1 ? "result" : "results"} from ${section.querySelector("h2").textContent}`);
+        else if (nothing) parts.push(nothing.textContent);
+    }
+    if (results.querySelector(LOADING)) parts.push("Searching…");
+    if (parts.length) return parts.join(". ");
+    // "Type at least 2 characters", or "Nothing found", which app.css shows once every source has answered.
+    const hint = [...results.querySelectorAll(":scope > .hint")].find((text) => text.getClientRects().length);
+    return hint?.textContent ?? "";
+}
+
 export function initSearch() {
     const results = document.getElementById("search-results");
     if (!results) return;
+    const status = document.getElementById("search-status");
+    new MutationObserver(() => { status.textContent = summary(results); })
+        .observe(results, { childList: true, subtree: true });
     results.addEventListener("htmx:beforeSwap", ({ target, detail }) => {
         if (target === results && detail.shouldSwap) abandonLoading(results);
     });

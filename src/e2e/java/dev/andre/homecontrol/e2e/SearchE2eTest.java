@@ -3,6 +3,7 @@ package dev.andre.homecontrol.e2e;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +60,8 @@ class SearchE2eTest extends E2eApplicationTest {
             page.locator("#search-q").fill("bunny");
 
             assertThat(section(page, "e2e").locator(".tile[data-item='clip-1']")).isVisible();
+            Locator status = page.locator("#search-status");
+            assertThat(status).hasText("1 result from E2E. Searching…");
             Locator archived = section(page, "archive");
             assertThat(archived).hasAttribute("aria-busy", "true");
             assertThat(archived.locator(".tile[data-item]")).hasCount(0);
@@ -69,7 +72,7 @@ class SearchE2eTest extends E2eApplicationTest {
 
             assertThat(archived.locator(".tile[data-item='archive-1']")).isVisible();
             assertThat(archived).not().hasAttribute("aria-busy", "true");
-            assertThat(page.locator(RESULTS)).hasAttribute("aria-live", "polite");
+            assertThat(status).hasText("1 result from Archive. 1 result from E2E");
             org.assertj.core.api.Assertions.assertThat(sectionOrder(page))
                     .as("Each source keeps its place, whenever it answers").isEqualTo(order);
 
@@ -90,6 +93,7 @@ class SearchE2eTest extends E2eApplicationTest {
 
             assertThat(section(page, "e2e").locator(".tile[data-item='clip-1']")).isVisible();
             assertThat(section(page, "archive").locator(".rail-error[role='alert']")).hasText("Archive is unreachable");
+            assertThat(page.locator("#search-status")).hasText("1 result from E2E"); // the alert has said the rest
             assertThat(section(page, "e2e")).not().containsText("Archive");
             assertThat(page.locator(RESULTS + " .search-nothing")).isHidden();
         }
@@ -113,6 +117,46 @@ class SearchE2eTest extends E2eApplicationTest {
             assertThat(page.locator(RESULTS + " .search-nothing")).hasText("Nothing found for “zebra”");
             assertThat(section(page, "archive")).isHidden();
             assertThat(page.locator("#rails")).isHidden();
+        }
+    }
+
+    /** A screen reader hears one short line: read out in full, every source that answers would repeat all its titles. */
+    @BrowserTest
+    void onlyTheOutcomeOfASearchIsReadOut(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+            Locator status = page.getByRole(AriaRole.STATUS).and(page.locator("#search-status"));
+            assertThat(status).hasText("");
+            assertThat(page.locator(RESULTS)).not().hasAttribute("aria-live", Pattern.compile(".*"));
+
+            page.locator("#search-q").fill("z");
+            assertThat(status).hasText("Type at least 2 characters");
+            page.locator("#search-q").fill("zebra");
+            assertThat(status).hasText("Searching…");
+            archive.wake();
+            assertThat(status).hasText("Nothing found for “zebra”");
+            page.locator("#search-q").fill("film");
+            assertThat(status).hasText("1 result from E2E");
+            page.locator("#search-q").fill("");
+            assertThat(status).hasText("");
+        }
+    }
+
+    @BrowserTest
+    void aSearchOnDemandAddsItsOutcomeToTheLine(String browser) {
+        archive.onDemand();
+        archive.wake();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+            Locator status = page.locator("#search-status");
+            page.locator("#search-q").fill("sintel");
+            assertThat(status).hasText("1 result from E2E");
+
+            page.locator(RESULTS + " .search-on-demand .search-more").click();
+
+            assertThat(status).hasText("1 result from E2E. Nothing found on Archive");
         }
     }
 

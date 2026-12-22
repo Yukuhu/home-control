@@ -7,8 +7,7 @@
     <p class="hint" th:if="${state == 'long'}">Search for 2 to 100 characters</p>
     <th:block th:if="${state == 'done'}">
         <!--/* Each source's section loads on its own (hx-trigger="load"), so a slow source holds up nobody else's
-               results; "source-section" below replaces it. aria-busy keeps a screen reader from reading out a
-               placeholder; its results are read out when they replace it, inside the polite #search-results. */-->
+               results; "source-section" below replaces it. js/search.js tells a screen reader how much each found. */-->
         <section class="rail search-hits" th:each="source : ${sources}" aria-busy="true"
                  th:attr="data-source=${source.sourceId()},hx-get=@{/search/results/{id}(id=${source.sourceId()},q=${query})}"
                  hx-trigger="load" hx-swap="outerHTML" hx-indicator=".search-pending">
