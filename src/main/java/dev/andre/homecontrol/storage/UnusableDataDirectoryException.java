@@ -9,14 +9,17 @@ public final class UnusableDataDirectoryException extends RuntimeException {
     private final transient Path unusable;
     private final String chown;
     private final boolean root;
+    private final boolean readOnly;
 
-    public UnusableDataDirectoryException(Path directory, Path unusable, ProcessUser user) {
+    /** {@code readOnly}: the directory is mounted read-only, so no owner could write to it. */
+    public UnusableDataDirectoryException(Path directory, Path unusable, ProcessUser user, boolean readOnly) {
         super("The data directory " + directory + " cannot be used: this process, running as " + user.describe()
                 + ", may not read and write " + unusable);
         this.directory = directory;
         this.unusable = unusable;
         this.chown = user.chown();
         this.root = user.uid() == 0;
+        this.readOnly = readOnly;
     }
 
     public Path directory() {
@@ -29,6 +32,9 @@ public final class UnusableDataDirectoryException extends RuntimeException {
 
     /** What to do about it, for whoever starts the app. */
     public String remedy() {
+        if (readOnly) {
+            return StorageException.MOUNTED_READ_ONLY + ".";
+        }
         if (root) {
             return "Root may use the files of other users only with the capability DAC_OVERRIDE, which the Compose "
                     + "and CasaOS files take away. Hand the directory over to root, on the host:\n\n"

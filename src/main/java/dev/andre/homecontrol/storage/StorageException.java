@@ -10,6 +10,8 @@ public final class StorageException extends RuntimeException {
     /** How Linux says that there is no room, or none left for this user. */
     private static final List<String> FULL = List.of("No space left on device", "Disk quota exceeded");
     private static final String READ_ONLY = "Read-only file system";
+    static final String MOUNTED_READ_ONLY = "/data is mounted read-only; mount it writable again, and check the host's"
+            + " disk if nobody made it read-only";
 
     /** What to do about it, as {@link #cannotWrite} ends the message with it; empty for any other failure. */
     private final String advice;
@@ -50,15 +52,19 @@ public final class StorageException extends RuntimeException {
         return new StorageException(what, remedy(cause).map(remedy -> ": " + remedy).orElse("; " + otherwise), cause);
     }
 
+    /** Whether a refused write was refused by a read-only mount, whoever owns the file. */
+    static boolean saysReadOnly(Throwable refused) {
+        return String.valueOf(refused.getMessage()).contains(READ_ONLY);
+    }
+
     private static Optional<String> remedy(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             String reason = String.valueOf(cause.getMessage());
             if (FULL.stream().anyMatch(reason::contains)) {
                 return Optional.of("/data is full; free space on the host");
             }
-            if (reason.contains(READ_ONLY)) {
-                return Optional.of("/data is mounted read-only; mount it writable again, and check the host's disk if"
-                        + " nobody made it read-only");
+            if (saysReadOnly(cause)) {
+                return Optional.of(MOUNTED_READ_ONLY);
             }
             if (cause instanceof AccessDeniedException) {
                 ProcessUser user = ProcessUser.current();

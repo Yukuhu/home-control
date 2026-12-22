@@ -12,6 +12,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class DataDirectoryTest {
@@ -106,7 +107,7 @@ class DataDirectoryTest {
     void aUserWithoutANameIsNamedByItsIdsAndTheRemedyHandsTheDirectoryToThem() {
         for (String unnamed : new String[] {null, "?"}) {
             var failure = new UnusableDataDirectoryException(Path.of("/data"), Path.of("/data/secret.key"),
-                    new ProcessUser(unnamed, 1001, 1002));
+                    new ProcessUser(unnamed, 1001, 1002), false);
 
             assertThat(failure).hasMessage("The data directory /data cannot be used: this process, running as "
                     + "uid 1001, gid 1002, may not read and write /data/secret.key");
@@ -118,7 +119,7 @@ class DataDirectoryTest {
     void rootThatMayNotUseTheDirectoryIsNotToldToRunAsRoot() {
         // The Compose and CasaOS files drop the capability that lets root use every file.
         var failure = new UnusableDataDirectoryException(Path.of("/data"), Path.of("/data"),
-                new ProcessUser("root", 0, 0));
+                new ProcessUser("root", 0, 0), false);
 
         assertThat(failure.remedy()).contains("DAC_OVERRIDE")
                 .contains("chown -R 0:0 <the directory mounted at /data>")
@@ -127,9 +128,33 @@ class DataDirectoryTest {
     }
 
     @Test
+    void aReadOnlyMountIsNotBlamedOnTheOwner() {
+        var failure = new UnusableDataDirectoryException(Path.of("/data"), Path.of("/data"),
+                new ProcessUser("root", 0, 0), true);
+
+        assertThat(failure.remedy()).startsWith("/data is mounted read-only; mount it writable again")
+                .doesNotContain("chown", "DAC_OVERRIDE");
+    }
+
+    /** /sys: a container mounts it read-only, and elsewhere it belongs to root. */
+    @Test
+    void aStartNamesTheReasonTheSystemGivesForRefusingTheDirectory() {
+        Path refused = RefusedWrites.directory();
+        assumeFalse(Files.isWritable(refused), "root may write to a /sys that is not mounted read-only");
+
+        assertThatThrownBy(new DataDirectory(refused)::verifyUsable)
+                .isInstanceOfSatisfying(UnusableDataDirectoryException.class, failure -> {
+                    boolean readOnly = failure.remedy().contains("/data is mounted read-only");
+                    assertThat(failure.remedy().contains("chown -R ")).isNotEqualTo(readOnly);
+                    assertThat(StorageException.saysReadOnly(catchThrowable(() ->
+                            Files.createTempFile(refused, "write", null)))).isEqualTo(readOnly);
+                });
+    }
+
+    @Test
     void aFailedStartSaysWhatIsWrongAndWhatToDoInsteadOfAStackTrace() {
         var failure = new UnusableDataDirectoryException(Path.of("/data"), Path.of("/data/secret.key"),
-                new ProcessUser("ubuntu", 1000, 1000));
+                new ProcessUser("ubuntu", 1000, 1000), false);
 
         var analysis = new UnusableDataDirectoryFailureAnalyzer()
                 .analyze(new IllegalStateException("the context did not start", failure));

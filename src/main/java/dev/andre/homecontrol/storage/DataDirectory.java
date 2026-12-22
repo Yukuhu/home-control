@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -74,7 +75,7 @@ public final class DataDirectory {
             return;
         }
         firstUnusable().ifPresent(unusable -> {
-            throw new UnusableDataDirectoryException(path, unusable, ProcessUser.current());
+            throw new UnusableDataDirectoryException(path, unusable, ProcessUser.current(), readOnly(unusable));
         });
     }
 
@@ -112,6 +113,16 @@ public final class DataDirectory {
         } catch (IOException | UncheckedIOException _) {
             // A directory that cannot be listed is reported as a whole.
             return Optional.of(path);
+        }
+    }
+
+    /** Whether the mount refuses the write, and not the owner. Only the refusal says so; the file store misses it. */
+    private static boolean readOnly(Path entry) {
+        try {
+            entry.getFileSystem().provider().checkAccess(entry, AccessMode.WRITE);
+            return false;
+        } catch (IOException e) {
+            return StorageException.saysReadOnly(e);
         }
     }
 
