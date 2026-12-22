@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.web;
 
+import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.androidtv.AndroidTvSettings;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.CodePairingOutcome;
@@ -73,10 +74,14 @@ class SetupControllerTest extends WebSliceTest {
                 new AccessDeniedException("/data")))
                 .given(pairing).begin("192.168.1.50", null, null);
 
-        mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50"))
-                .andExpect(redirectedUrl(DEVICES))
-                .andExpect(flash().attribute("devicesError",
-                        "Data directory is not writable: /data; check that /data is bind-mounted and writable"));
+        try (LoggedLines lines = new LoggedLines(SetupController.class)) {
+            mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50"))
+                    .andExpect(redirectedUrl(DEVICES))
+                    .andExpect(flash().attribute("devicesError",
+                            "Data directory is not writable: /data; check that /data is bind-mounted and writable"));
+
+            assertThat(lines.at(Level.WARN)).containsExactly("Could not begin Android TV pairing with 192.168.1.50");
+        }
     }
 
     @Test
@@ -196,10 +201,14 @@ class SetupControllerTest extends WebSliceTest {
                 "Could not write /data/devices.json; check that /data is bind-mounted and writable",
                 new AccessDeniedException("/data/devices.json")));
 
-        mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
-                .andExpect(redirectedUrl(DEVICES))
-                .andExpect(flash().attribute("devicesError",
-                        "Could not write /data/devices.json; check that /data is bind-mounted and writable"));
+        try (LoggedLines lines = new LoggedLines(SetupController.class)) {
+            mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
+                    .andExpect(redirectedUrl(DEVICES))
+                    .andExpect(flash().attribute("devicesError",
+                            "Could not write /data/devices.json; check that /data is bind-mounted and writable"));
+
+            assertThat(lines.at(Level.WARN)).containsExactly("Could not save the Android TV pairing");
+        }
     }
 
     @Test

@@ -59,6 +59,7 @@ public class SetupController {
     private static final String PAIRED_DEVICES_SECTION = "redirect:/setup#paired-devices";
     private static final String PAIRED_MESSAGE = "pairedDevicesMessage";
     private static final String PAIRED_ERROR = "pairedDevicesError";
+    private static final String NOT_BEGUN = "Could not begin Android TV pairing with {}";
     /** Refused before anything connects: adapters build the address of a device from its host. */
     private static final String NOT_A_HOST =
             "Enter the device's address as a host name or an IP address, such as 192.168.1.50";
@@ -117,9 +118,10 @@ public class SetupController {
             pairing.begin(address, name, announcedName);
             return DEVICES_SECTION;
         } catch (StorageException e) {
+            log.warn(NOT_BEGUN, address, e);
             return notConnected(redirect, e.getMessage());
         } catch (IOException e) {
-            log.warn("Could not begin Android TV pairing with {}", address, e);
+            log.warn(NOT_BEGUN, address, e);
             return notConnected(redirect, "Could not connect to " + address + ": " + e.getMessage());
         }
     }
@@ -131,6 +133,7 @@ public class SetupController {
         try {
             result = pairing.submit(code);
         } catch (StorageException e) {
+            log.warn("Could not save the Android TV pairing", e);
             return notConnected(redirect, e.getMessage());
         }
         return switch (result) {
