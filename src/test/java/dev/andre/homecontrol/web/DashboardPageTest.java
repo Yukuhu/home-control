@@ -19,7 +19,9 @@ import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
+import java.io.UnsupportedEncodingException;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
@@ -44,6 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DashboardPageTest extends WebSliceTest {
 
     private static final Pattern LG_SLIDER_ID = Pattern.compile("\\sid=\"volume-lg\"");
+
+    private static final Pattern PAIR_AGAIN = Pattern.compile("<a class=\"pair-again\"[^>]*+>");
 
     @Autowired
     MockMvc mockMvc;
@@ -80,11 +84,68 @@ class DashboardPageTest extends WebSliceTest {
                 .andExpect(content().string(containsString(remoteKeysOf("living"))))
                 .andExpect(content().string(containsString("<button type=\"button\" data-key=\"DPAD_UP\"")))
                 .andExpect(content().string(not(containsString(remoteKeysOf("bedroom")))))
-                .andExpect(content().string(containsString("com.netflix.ninja")))
                 .andExpect(content().string(containsString("/devices/living/play")))
                 .andExpect(result -> org.assertj.core.api.Assertions.assertThat(result.getResponse().getContentAsString())
                         .containsPattern("<body[^>]* data-device=\"living\""))
                 .andExpect(content().string(not(containsString("/devices/living/volume"))));
+    }
+
+    /** The first paint of what {@code state-view.js} keeps up to date, in the same words. */
+    @Test
+    void saysHowEachDeviceIsReachedWhatItRunsAndHowLoudItIs() throws Exception {
+        Device living = device("living", "Living Room", Instant.now());
+        Device bedroom = device("bedroom", "Bedroom", Instant.now());
+        given(devices.devices()).willReturn(List.of(living, bedroom));
+        given(devices.defaultDevice()).willReturn(Optional.of(living));
+        given(devices.state("living")).willReturn(new DeviceState(
+                DeviceStatus.CONNECTED, true, "org.jellyfin.androidtv", 7, 15, false, Instant.now()));
+        given(devices.state("bedroom")).willReturn(DeviceState.initial());
+        given(devices.capabilities(any())).willReturn(EnumSet.of(Capability.REMOTE_KEYS, Capability.VOLUME));
+        given(rails.snapshots()).willReturn(List.of());
+
+        String page = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat(textOf(page, "id=\"status-living\"")).isEqualTo("Connected");
+        assertThat(textOf(page, "id=\"app-living\"")).isEqualTo("Jellyfin");
+        assertThat(textOf(page, "id=\"status-bedroom\"")).isEqualTo("Offline");
+        assertThat(textOf(page, "id=\"app-bedroom\"")).isEqualTo("Nothing playing");
+        assertThat(textOf(page, "class=\"remote-connection hint\" data-status-for=\"living\"")).isEqualTo("Connected");
+        assertThat(textOf(page, "id=\"vol-living\"")).isEqualTo("vol 47%");
+        assertThat(page).containsPattern("id=\"volume-living\"\\s+value=\"47\"")
+                .doesNotContain("org.jellyfin.androidtv", ">CONNECTED<", ">DISCONNECTED<");
+    }
+
+    @Test
+    void aDeviceThatNeedsPairingAgainLinksToItsPlaceInSetup() throws Exception {
+        Device living = device("living", "Living Room", Instant.now());
+        Device bedroom = device("bedroom", "Bedroom", Instant.now());
+        given(devices.devices()).willReturn(List.of(living, bedroom));
+        given(devices.defaultDevice()).willReturn(Optional.of(living));
+        given(devices.state("living")).willReturn(DeviceState.unpaired());
+        given(devices.state("bedroom")).willReturn(DeviceState.initial());
+        given(devices.capabilities(any())).willReturn(EnumSet.of(Capability.REMOTE_KEYS));
+        given(rails.snapshots()).willReturn(List.of());
+
+        String page = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat(textOf(page, "id=\"status-living\"")).isEqualTo("Needs pairing again");
+        // On the chip and in the remote. The link of a device that needs no pairing waits, hidden, for the live state.
+        String livingLink = pairAgain("living\"", "Living Room");
+        assertThat(PAIR_AGAIN.matcher(page).results().map(link -> link.group().replaceAll("\\s+", " ")))
+                .containsExactly(livingLink, pairAgain("bedroom\" hidden=\"hidden\"", "Bedroom"), livingLink);
+    }
+
+    private static String pairAgain(String device, String name) {
+        return "<a class=\"pair-again\" href=\"/setup#paired-devices\" aria-label=\"Pair again: " + name
+                + "\" data-pair-again-for=\"" + device + ">";
+    }
+
+    /** The text of the element whose tag holds {@code attributes}. */
+    private static String textOf(String page, String attributes) {
+        int tag = page.indexOf(attributes);
+        assertThat(tag).as(attributes).isNotNegative();
+        int text = page.indexOf('>', tag) + 1;
+        return page.substring(text, page.indexOf('<', text));
     }
 
     /** The page takes its event stream for dead once it has been silent for longer than this interval explains. */
@@ -449,12 +510,18 @@ class DashboardPageTest extends WebSliceTest {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"remote-drawer\"")))
-                .andExpect(content().string(containsString("hidden=\"hidden\"")))
+                .andExpect(result -> assertThat(remoteDrawerTag(result)).contains(" hidden=\"hidden\""))
                 .andExpect(content().string(containsString(remoteKeysOf("bedroom"))));
 
         mockMvc.perform(get("/").param("remote", "open"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(not(containsString("hidden=\"hidden\""))));
+                .andExpect(result -> assertThat(remoteDrawerTag(result)).doesNotContain("hidden"));
+    }
+
+    private static String remoteDrawerTag(MvcResult result) throws UnsupportedEncodingException {
+        String page = result.getResponse().getContentAsString();
+        int tag = page.indexOf("<dialog id=\"remote-drawer\"");
+        return page.substring(tag, page.indexOf('>', tag));
     }
 
     @Test

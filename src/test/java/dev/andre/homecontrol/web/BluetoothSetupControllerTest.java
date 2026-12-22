@@ -95,7 +95,8 @@ class BluetoothSetupControllerTest extends WebSliceTest {
                         "pulse/bluez_output.AA_BB_CC_DD_EE_FF.1").toMap()), Instant.now());
         Device tv = new Device("androidtv-1", "Shield", DeviceKind.ANDROID_TV, "192.168.1.2", Map.of(), Instant.now());
         given(devices.devices()).willReturn(List.of(speaker, tv));
-        given(devices.state("bluetooth-aa-bb-cc-dd-ee-ff")).willReturn(DeviceState.initial().withStatus(DeviceStatus.CONNECTED));
+        given(devices.states()).willReturn(Map.of("bluetooth-aa-bb-cc-dd-ee-ff",
+                DeviceState.initial().withStatus(DeviceStatus.CONNECTED)));
         given(bluetoothPairing.lastScan()).willReturn(new BluetoothScan(Instant.now(),
                 List.of(new BluetoothDeviceInfo("AA:BB:CC:DD:EE:FF", "JBL Flip 5", "audio-card", true, true, true,
                         List.of(A2DP_SINK), null)), 0, null));
@@ -105,7 +106,7 @@ class BluetoothSetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(containsString("/setup/bluetooth/disconnect")))
                 .andExpect(content().string(containsString("/setup/bluetooth/audio-device")))
                 .andExpect(content().string(containsString("value=\"pulse/bluez_output.AA_BB_CC_DD_EE_FF.1\"")))
-                .andExpect(content().string(containsString("CONNECTED")))
+                .andExpect(content().string(containsString("<span class=\"badge\">Connected</span>")))
                 .andExpect(content().string(containsString("Added")));
     }
 

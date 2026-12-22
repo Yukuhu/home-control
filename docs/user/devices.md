@@ -14,6 +14,25 @@ device strip on the dashboard.
 **Forget** next to a device on **Setup** removes it. Home Control asks first and names the device, because you have
 to connect a forgotten device again before you can control it.
 
+Each chip says how its device is reached:
+
+| Status | What it means |
+|---|---|
+| **Connected** | Home Control controls the device. |
+| **Connecting…** | It is trying to reach the device. |
+| **Offline** | The device does not answer: it is switched off, asleep or not on the network. A Bluetooth speaker is offline while it is not connected to the server, also when it is on: playing something on it connects it. A device whose module is switched off is offline too. |
+| **Needs pairing again** | The pairing no longer works: the device refused it, or another device has its address now. |
+
+**Pair again** on such a chip, and in its remote, opens the device in the list on **Setup**, which says where to
+pair it:
+
+- If the device is still at the address shown there, pair it at that address, and do not forget it first: it stays the
+  same device, with its name and everything merged into it.
+- If its address has changed, do not pair at the old one: another device that has that address now would take its
+  place. An Android TV comes back by itself once it is switched on, or when you pair it at its new address (see below).
+  Forget an LG or Samsung TV or a Mac, and pair it at its new address.
+- Forget a Bluetooth speaker, then pair it anew.
+
 The app stores its Remote v2 client certificate in `data/keystore.p12` and its
 paired-device registry in `data/devices.json`. **The certificate is the pairing
 credential** — losing it means the Shield must be paired again. The keystore's password is
@@ -29,11 +48,11 @@ An Android TV that was switched off or lost the network is reconnected as soon a
 itself over mDNS again, instead of at the next retry, which can be up to a minute away.
 
 An Android TV that no longer accepts Home Control's certificate (it was reset, or its pairing
-was removed on the TV) shows **UNPAIRED**, and Home Control stops trying to reach it until you
+was removed on the TV) shows **Needs pairing again**, and Home Control stops trying to reach it until you
 pair it again from **Setup**. A Shield that is still starting up can turn connections away in
 the same way, so Home Control decides this only after five refusals in a row that span at least
 a minute. A device at that address with another certificate than the paired one shows
-**UNPAIRED** at once.
+**Needs pairing again** at once.
 
 An Android TV whose address changed (a DHCP renewal, a new router) is followed there. Android
 TVs announce themselves over mDNS. When one does at an address where no Android TV is
@@ -45,8 +64,8 @@ dead. The one that answers with its certificate is moved to the new address and 
 and keeps its chip, its name and what belongs to it, such as its Cast entry and its Jellyfin
 link. A TV there with another certificate changes nothing. A TV added by a host name (such as
 `shield.lan`) keeps it while the name points to the address the TV announces itself at. Until
-the TV announces itself, it shows **DISCONNECTED**, or **UNPAIRED** if another TV took its old
-address. This needs mDNS, so `network_mode: host`.
+the TV announces itself, it shows **Offline**, or **Needs pairing again** if another TV took its
+old address; it then comes back without being paired again. This needs mDNS, so `network_mode: host`.
 
 Without mDNS, pair the TV again at its new address. Home Control recognises it by the same
 certificate, so the pairing lands on the device you already have instead of adding a second
@@ -58,18 +77,20 @@ Home Control has a TV at its new address, another TV paired at the old one becom
 own; before that, it takes the TV's place. A DHCP reservation for the TV in your router keeps its
 address from changing at all.
 
-Each device's current foreground package is shown on its chip in the device strip as
-connection context. Remote v2 does not expose a reliable way to derive a launchable deep link
-from that package — see [Opening links on a device](#opening-links-on-a-device) for how to start an app
-from the remote instead.
+The app in front is shown on the device's chip in the device strip. An Android TV reports it by its
+package name, which Home Control turns into the app's name for well-known apps, such as **Netflix**,
+and into **Home screen** for the TV's launcher; any other app shows its package name. Remote v2 does
+not expose a reliable way to derive a launchable deep link from that package — see
+[Opening links on a device](#opening-links-on-a-device) for how to start an app from the remote instead.
 
 ## On your phone
 
 The dashboard at `/` shows rails of content from every connected source; tap a tile to see
 how it will play and on which device before committing. The remote for the currently selected
 device opens from its **Remote** button in the device strip. On a desktop it opens beside
-the library; on a phone it opens as a bottom panel. Press Escape or use the close button to
-return to browsing.
+the library; on a phone it opens on top of the page. Press Escape or use the close button to
+return to browsing. It shows the device's status, and its volume as a percentage of the device's own
+range unless the device does not report one.
 
 The remote drawer has a **Touchpad** mode alongside the usual buttons: tap the pad for OK,
 swipe to move (a longer swipe sends more steps, up to four at once), and hold for a long press
@@ -204,11 +225,11 @@ port, is it reached on the plain port 3000.
 Switch a module off with `HOME_CONTROL_WEBOS_ENABLED=false` or `HOME_CONTROL_TIZEN_ENABLED=false`.
 Its TVs stay registered, with their pairing keys encrypted in `data/secrets.json`; **Forget** on one
 of them removes its key too.
-An LG TV that forgot this server (factory reset, stored key rejected) shows **UNPAIRED**; pair it
+An LG TV that forgot this server (factory reset, stored key rejected) shows **Needs pairing again**; pair it
 again from **Setup**. A Samsung TV cannot tell "forgot this server" apart from "still booting":
-it simply does not answer, so the device shows **DISCONNECTED**, keeps its pairing and is retried
+it simply does not answer, so the device shows **Offline**, keeps its pairing and is retried
 at growing intervals of up to 5 minutes — each retry may put the Allow prompt back on the TV
-screen. Only choosing **Deny** on the TV makes a Samsung device **UNPAIRED**. If the prompt keeps
+screen. Only choosing **Deny** on the TV makes a Samsung device show **Needs pairing again**. If the prompt keeps
 reappearing, choose Allow once or pair the TV again from **Setup**.
 
 ## Mac Media Center (preview)
@@ -248,7 +269,7 @@ Mac's pairing key lets its holder speak to the Mac as Home Control: press keys, 
 show rows of its own on the TV, read what the Mac reports (its name and version, whether it is on, the app in front,
 what is playing, and the Jellyfin device and user it signed in as), and get and answer its Quick Connect codes and the
 TV's requests for those rows. Connecting, it takes Home Control's place on the Mac: Home Control shows the Mac as
-**DISCONNECTED** until it dials again and takes the place back. It gets nothing from Home Control itself: neither its
+**Offline** until it dials again and takes the place back. It gets nothing from Home Control itself: neither its
 rows nor a Jellyfin approval.
 
 Jellyfin on the Mac: when Home Control is signed in to Jellyfin, the Mac signs in to Jellyfin without anyone typing.
@@ -271,7 +292,7 @@ Not yet: volume.
 
 **A new Mac identity means pairing again.** When the Mac gets a new identity (Mac Media Center's
 data was deleted, or the Mac was set up again) or forgets this server, the device shows
-**UNPAIRED** and Home Control stops trying to reach it. Pair it again from **Setup** at the same
+**Needs pairing again** and Home Control stops trying to reach it. Pair it again from **Setup** at the same
 address; the device keeps its place. The Mac's pairing prompt shows the address of the server
 asking to pair: if you did not reset or reinstall Mac Media Center, check that it is Home
 Control's address before pressing OK.

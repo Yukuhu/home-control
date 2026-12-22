@@ -6,11 +6,14 @@ import dev.andre.homecontrol.core.CodePairingOutcome;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
+import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -24,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -285,6 +289,74 @@ class SetupControllerTest extends WebSliceTest {
                 .andExpect(redirectedUrl(PAIRED_DEVICES))
                 .andExpect(flash().attribute("pairedDevicesMessage",
                         "Living Room TV (cast) is now a device of its own"));
+    }
+
+    @Test
+    void aConnectionThatCanBeSplitOffIsNamedNotItsAdapterId() throws Exception {
+        given(devices.devices()).willReturn(List.of(deviceNamed("Living Room TV", "androidtv", "cast", "upnp")));
+
+        String page = section(mockMvc.perform(get("/setup")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "paired-devices");
+
+        assertThat(page).contains("Split Google Cast into its own device", "Split DLNA/UPnP into its own device",
+                "name=\"adapter\" value=\"cast\"").doesNotContain("Split Android TV");
+    }
+
+    /**
+     * Where the dashboard's link leads. Forgetting the device would lose its name and what was merged into it, but
+     * pairing whatever has its old address by now would put another TV in its place.
+     */
+    @Test
+    void anAndroidTvThatNeedsPairingAgainIsPairedAtItsAddressOnlyWhileItIsStillThere() throws Exception {
+        Device kitchen = deviceNamed("Kitchen", "cast");
+        String page = pairedDevices(needingPairing(DeviceKind.ANDROID_TV, "androidtv", "10.0.0.5"), kitchen);
+
+        assertThat(page).containsOnlyOnce("Needs pairing again");
+        assertThat(page.indexOf("Needs pairing again")).isLessThan(page.indexOf("Kitchen at"));
+        assertThat(wordsOf(page)).contains("Needs pairing again. If it is still at 10.0.0.5, pair it there"
+                + " without forgetting it first, and it stays the same device here."
+                + " If its address has changed, switch it on: Home Control finds it again by itself,"
+                + " or you pair it at its new address.");
+        assertThat(page).contains("<a href=\"#devices\">pair it there</a>").doesNotContain("href=\"#bluetooth\"");
+    }
+
+    /** Home Control does not follow these to a new address, and pairing one there makes a device of its own. */
+    @ParameterizedTest
+    @CsvSource({"WEBOS, webos", "TIZEN, tizen", "MAC, mac"})
+    void aDevicePairedByAPromptIsForgottenOnlyWhenItsAddressChanged(DeviceKind kind, String adapterId)
+            throws Exception {
+        String page = pairedDevices(needingPairing(kind, adapterId, "10.0.0.5"));
+
+        assertThat(wordsOf(page)).contains("Needs pairing again. If it is still at 10.0.0.5, pair it there"
+                + " without forgetting it first, and it stays the same device here."
+                + " If its address has changed, forget it here and pair it at its new address.");
+        assertThat(page).contains("<a href=\"#devices\">pair it there</a>").doesNotContain("href=\"#bluetooth\"");
+    }
+
+    @Test
+    void aBluetoothSpeakerThatNeedsPairingAgainIsPairedFromItsOwnSection() throws Exception {
+        String page = pairedDevices(needingPairing(DeviceKind.BLUETOOTH, "bluetooth", "AA:BB:CC:DD:EE:FF"));
+
+        assertThat(wordsOf(page)).contains(
+                "Needs pairing again. Forget it here, then pair it under Bluetooth speakers.");
+        assertThat(page).contains("href=\"#bluetooth\"").doesNotContain("href=\"#devices\"");
+    }
+
+    private static Device needingPairing(DeviceKind kind, String adapterId, String host) {
+        return new Device("refusing", "Living Room", kind, host, Map.of(adapterId, Map.of()), Instant.EPOCH);
+    }
+
+    /** The page's list of devices, where {@code refusing} no longer accepts its pairing. */
+    private String pairedDevices(Device refusing, Device... others) throws Exception {
+        given(devices.devices()).willReturn(Stream.concat(Stream.of(refusing), Stream.of(others)).toList());
+        given(devices.states()).willReturn(Map.of(refusing.id(), DeviceState.unpaired()));
+        return section(mockMvc.perform(get("/setup")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "paired-devices");
+    }
+
+    /** What the markup says, without its tags and line breaks. */
+    private static String wordsOf(String html) {
+        return html.replaceAll("<[^>]*+>", "").replaceAll("\\s++", " ");
     }
 
     @Test

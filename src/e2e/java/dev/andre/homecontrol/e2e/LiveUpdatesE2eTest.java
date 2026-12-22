@@ -44,7 +44,7 @@ class LiveUpdatesE2eTest extends E2eApplicationTest {
     private static void openDashboard(Page page) {
         page.navigate("/?device=living");
         assertThat(page.locator("#connection-status")).hasText("Live updates");
-        assertThat(page.locator("#status-living")).hasText("CONNECTED");
+        assertThat(page.locator("#status-living")).hasText("Connected");
     }
 
     /** The device disconnects; a page learns it only from a stream that still delivers. */
@@ -53,7 +53,7 @@ class LiveUpdatesE2eTest extends E2eApplicationTest {
     }
 
     private static void assertPageIsLiveAgain(Page page) {
-        assertThat(page.locator("#status-living")).hasText("DISCONNECTED");
+        assertThat(page.locator("#status-living")).hasText("Offline");
         assertThat(page.locator("#connection-status")).hasText("Live updates");
     }
 
@@ -82,7 +82,7 @@ class LiveUpdatesE2eTest extends E2eApplicationTest {
             network.loseOpenStreams();
             disconnectTheLivingRoom();
 
-            assertThat(page.locator("#status-living")).hasText("DISCONNECTED",
+            assertThat(page.locator("#status-living")).hasText("Offline",
                     new LocatorAssertions.HasTextOptions().setTimeout(15_000));
             assertThat(page.locator("#connection-status")).hasText("Live updates");
             org.assertj.core.api.Assertions.assertThat(page.evaluate("() => window.announced.join()"))
@@ -123,7 +123,7 @@ class LiveUpdatesE2eTest extends E2eApplicationTest {
             page.clock().fastForward(120_000);
             await().during(Duration.ofSeconds(1)).until(() -> network.streamsOpened() == opened);
             disconnectTheLivingRoom();
-            assertThat(page.locator("#status-living")).hasText("CONNECTED");
+            assertThat(page.locator("#status-living")).hasText("Connected");
 
             setHidden(page, false);
 

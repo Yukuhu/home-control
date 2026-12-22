@@ -28,10 +28,13 @@
                 <span class="name" th:text="${device.name()}">Shield</span>
                 <span class="badge" th:id="'status-' + ${device.id()}"
                       th:classappend="${state.connected()} ? 'ok' : 'off'"
-                      th:text="${state.status()}">DISCONNECTED</span>
+                      th:text="${state.statusLabel()}">Offline</span>
                 <span class="app" th:id="'app-' + ${device.id()}"
-                      th:text="${state.nowPlaying() != null ? state.nowPlaying().title() : (state.currentApp() ?: 'Nothing playing')}">Nothing playing</span>
+                      th:text="${state.state().nowPlaying() != null ? state.state().nowPlaying().title() : (state.appLabel() ?: 'Nothing playing')}">Nothing playing</span>
             </a>
+            <a class="pair-again" href="/setup#paired-devices"
+               th:attr="data-pair-again-for=${device.id()},hidden=${states[device.id()].needsPairing()} ? null : 'hidden'"
+               th:aria-label="'Pair again: ' + ${device.name()}">Pair again</a>
             <button type="button" class="drawer-toggle" th:if="${device.id() == selected.id()}"
                     aria-controls="remote-drawer" th:attr="aria-expanded=${remoteOpen}" aria-label="Open the remote"><svg class="control-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="2" width="12" height="20" rx="4"/><circle cx="12" cy="9" r="3"/><path d="M10 16h4"/></svg> Remote</button>
         </div>
@@ -58,9 +61,12 @@
         <div><p class="eyebrow">REMOTE CONTROL</p><h2 th:text="${selected.name()}">Shield</h2></div>
         <button type="button" class="drawer-close" aria-controls="remote-drawer" aria-label="Close the remote">✕</button>
     </header>
-    <p class="remote-connection hint" th:attr="data-status-for=${selected.id()}" th:text="${selectedState.status()}">CONNECTED</p>
+    <p class="remote-connection hint" th:attr="data-status-for=${selected.id()}" th:text="${selectedState.statusLabel()}">Connected</p>
+    <a class="pair-again" href="/setup#paired-devices"
+       th:attr="data-pair-again-for=${selected.id()},hidden=${selectedState.needsPairing()} ? null : 'hidden'"
+       th:aria-label="'Pair again: ' + ${selected.name()}">Pair again</a>
     <p class="meta">
-        <span th:id="'vol-' + ${id}" th:text="${selectedState.muted()} ? 'muted' : ('vol ' + ${selectedState.volumeLevel()})">vol</span>
+        <span th:id="'vol-' + ${id}" th:text="${selectedState.volumeLabel()}">vol 40%</span>
     </p>
 
     <th:block th:if="${remoteKeys}">
@@ -110,7 +116,7 @@
     <section th:if="${volumeSlider}" aria-label="Volume">
         <label class="volume">Volume
             <input type="range" name="level" min="0" max="100" step="1" th:id="'volume-' + ${id}"
-                   th:value="${selectedState.volumeMax() > 0 ? T(java.lang.Math).round(selectedState.volumeLevel() * 100.0 / selectedState.volumeMax()) : 0}"
+                   th:value="${selectedState.volumePercent()}"
                    th:attr="hx-post=@{/devices/{id}/volume(id=${id})}" hx-trigger="change">
         </label>
     </section>
@@ -124,7 +130,7 @@
         <h2>Cast</h2>
         <label class="volume">Volume
             <input type="range" name="level" min="0" max="100" step="1" th:id="'volume-' + ${id}"
-                   th:value="${selectedState.volumeMax() > 0 ? T(java.lang.Math).round(selectedState.volumeLevel() * 100.0 / selectedState.volumeMax()) : 0}"
+                   th:value="${selectedState.volumePercent()}"
                    th:attr="hx-post=@{/devices/{id}/volume(id=${id})}" hx-trigger="change">
         </label>
         <div class="row">
@@ -138,7 +144,7 @@
         <h2>Playback</h2>
         <label class="volume" th:unless="${castControls}">Volume
             <input type="range" name="level" min="0" max="100" step="1" th:id="'volume-' + ${id}"
-                   th:value="${selectedState.volumeMax() > 0 ? T(java.lang.Math).round(selectedState.volumeLevel() * 100.0 / selectedState.volumeMax()) : 0}"
+                   th:value="${selectedState.volumePercent()}"
                    th:attr="hx-post=@{/devices/{id}/volume(id=${id})}" hx-trigger="change">
         </label>
         <div class="row">
@@ -201,7 +207,7 @@
             <span th:text="${device.name()}">Shield</span>
             <span class="badge" th:attr="data-status-for=${device.id()}"
                   th:classappend="${states[device.id()].connected()} ? 'ok' : 'off'"
-                  th:text="${states[device.id()].status()}">CONNECTED</span>
+                  th:text="${states[device.id()].statusLabel()}">Connected</span>
         </label>
     </div>
     <p id="sheet-route" class="sheet-route" aria-live="polite">Working out how to play this…</p>

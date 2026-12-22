@@ -45,12 +45,12 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
             page.locator("button.tile[data-item='clip-1']").click();
             assertThat(page.locator("#sheet-route")).hasText("Play on Living Room · Open in the YouTube app");
 
-            page.getByLabel(Pattern.compile("Speaker")).check();
+            page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Speaker")).check();
             assertThat(page.locator("[data-sheet-device='speaker']")).isChecked();
             assertThat(page.locator("#sheet-route")).containsText("Cannot play on Speaker");
             assertThat(page.locator("#sheet-play")).isDisabled();
 
-            page.getByLabel(Pattern.compile("Bedroom")).check();
+            page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Bedroom")).check();
             assertThat(page.locator("[data-sheet-device='bedroom']")).isChecked();
             assertThat(page.locator("#sheet-route")).hasText("Play on Bedroom · Open in the YouTube app");
             assertThat(page.locator("#sheet-play")).isEnabled();
@@ -66,15 +66,15 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
             page.navigate("/?device=living");
 
             fakeDevices.push("living", DeviceState.initial());
-            assertThat(page.locator("#status-living")).hasText("DISCONNECTED");
+            assertThat(page.locator("#status-living")).hasText("Offline");
 
             page.locator("button.tile[data-item='clip-1']").click();
-            assertThat(page.locator("#play-sheet [data-status-for='living']")).hasText("DISCONNECTED");
+            assertThat(page.locator("#play-sheet [data-status-for='living']")).hasText("Offline");
 
             fakeDevices.push("living", new DeviceState(DeviceStatus.CONNECTED, true, "com.example.launcher",
                     0, 0, false, Instant.now()));
-            assertThat(page.locator("#status-living")).hasText("CONNECTED");
-            assertThat(page.locator("#play-sheet [data-status-for='living']")).hasText("CONNECTED");
+            assertThat(page.locator("#status-living")).hasText("Connected");
+            assertThat(page.locator("#play-sheet [data-status-for='living']")).hasText("Connected");
         }
     }
 
@@ -108,12 +108,69 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
             fakeDevices.push("living", new DeviceState(DeviceStatus.CONNECTED, true, "org.videolan.vlc",
                     7, 20, false, Instant.now(), new NowPlaying("Radio", PlaybackState.PLAYING, 30.0, null)));
             assertThat(page.locator("#app-living")).hasText("Radio · 0:30");
-            assertThat(page.locator("#vol-living")).hasText("vol 7");
+            assertThat(page.locator("#vol-living")).hasText("vol 35%");
         }
     }
 
     @BrowserTest
-    void theVolumeSliderShowsADevicesOwnScaleAsAPercentage(String browser) {
+    void aDeviceThatRefusesItsPairingLinksToWhereItIsPairedAgain(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+            Locator onTheChip = page.locator(".chip-group > .pair-again[data-pair-again-for='living']");
+            assertThat(page.locator("#status-living")).hasText("Connected");
+            assertThat(onTheChip).isHidden();
+
+            fakeDevices.push("living", DeviceState.unpaired());
+            assertThat(page.locator("#status-living")).hasText("Needs pairing again");
+            assertThat(onTheChip).isVisible();
+            assertThat(page.locator(".chip-group > .pair-again[data-pair-again-for='bedroom']")).isHidden();
+
+            // Said in the first paint too, and taken back once the device answers.
+            page.reload();
+            assertThat(page.locator("#status-living")).hasText("Needs pairing again");
+            assertThat(onTheChip).isVisible();
+            fakeDevices.push("living", DeviceState.initial().withStatus(DeviceStatus.CONNECTING));
+            assertThat(page.locator("#status-living")).hasText("Connecting…");
+            assertThat(onTheChip).isHidden();
+
+            fakeDevices.push("living", DeviceState.unpaired());
+            page.locator(".drawer-toggle").click();
+            Locator drawer = page.locator("#remote-drawer");
+            assertThat(drawer.locator(".remote-connection")).hasText("Needs pairing again");
+            drawer.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Pair again: Living Room")).click();
+
+            assertThat(page).hasURL(Pattern.compile(".*/setup#paired-devices$"));
+            Locator device = page.locator("#paired-devices li")
+                    .filter(new Locator.FilterOptions().setHasText("Needs pairing again"));
+            assertThat(device).containsText("Living Room at 127.0.0.1");
+            assertThat(device.getByText("Needs pairing again")).isInViewport();
+            device.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("pair it there")).click();
+            assertThat(page.getByText("Find a device")).isInViewport();
+        }
+    }
+
+    @BrowserTest
+    void theAppInFrontIsNamedNotItsPackage(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+
+            fakeDevices.push("living", inFront("org.jellyfin.androidtv"));
+            assertThat(page.locator("#app-living")).hasText("Jellyfin");
+            fakeDevices.push("living", inFront("com.example.unheard.of"));
+            assertThat(page.locator("#app-living")).hasText("com.example.unheard.of");
+            fakeDevices.push("living", inFront(null));
+            assertThat(page.locator("#app-living")).hasText("Nothing playing");
+        }
+    }
+
+    private static DeviceState inFront(String app) {
+        return new DeviceState(DeviceStatus.CONNECTED, true, app, 0, 0, false, Instant.now());
+    }
+
+    @BrowserTest
+    void theVolumeShowsADevicesOwnScaleAsAPercentage(String browser) {
         try (BrowserSession session = open(browser)) {
             Page page = session.page();
             page.navigate("/?device=bedroom&remote=open");
@@ -122,10 +179,12 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
             fakeDevices.push("bedroom", new DeviceState(DeviceStatus.CONNECTED, true, "com.example.launcher",
                     10, 20, false, Instant.now()));
             assertThat(slider).hasValue("50");
+            assertThat(page.locator("#vol-bedroom")).hasText("vol 50%");
 
             fakeDevices.push("bedroom", new DeviceState(DeviceStatus.CONNECTED, true, "com.example.launcher",
                     10, 0, false, Instant.now()));
             assertThat(slider).hasValue("0");
+            assertThat(page.locator("#vol-bedroom")).isEmpty();
         }
     }
 }

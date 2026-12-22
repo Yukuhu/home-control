@@ -52,7 +52,7 @@
         <li th:each="speaker : ${bluetooth.speakers()}">
             <span th:text="${speaker.name()}">JBL Flip 5</span>
             <code th:text="${speaker.address()}">AA:BB:CC:DD:EE:FF</code>
-            <span class="badge" th:text="${speaker.status()}">CONNECTED</span>
+            <span class="badge" th:text="${states[speaker.id()]?.statusLabel()}">Connected</span>
             <form method="post" th:action="@{/setup/bluetooth/connect}" data-submit-once data-pending="Connecting…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
                 <button type="submit">Connect</button>
