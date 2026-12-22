@@ -53,9 +53,10 @@ certificate, so the pairing lands on the device you already have instead of addi
 one, in the same way. A TV added by a host name keeps it while the name points to the address
 you pair it at; one added by its address and paired again at a host name that points there takes
 the name. A device that was reset presents a new certificate: paired again at the
-address it is registered at, it keeps its entry there, as before. Another TV paired later at
-the old address becomes a device of its own. A DHCP reservation for the TV in your router keeps
-its address from changing at all.
+address it is registered at, it keeps its entry there, and its name unless you type another. Once
+Home Control has a TV at its new address, another TV paired at the old one becomes a device of its
+own; before that, it takes the TV's place. A DHCP reservation for the TV in your router keeps its
+address from changing at all.
 
 Each device's current foreground package is shown on its chip in the device strip as
 connection context. Remote v2 does not expose a reliable way to derive a launchable deep link

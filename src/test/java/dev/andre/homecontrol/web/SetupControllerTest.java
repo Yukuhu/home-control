@@ -66,7 +66,7 @@ class SetupControllerTest extends WebSliceTest {
         willThrow(new StorageException(
                 "Data directory is not writable: /data; check that /data is bind-mounted and writable",
                 new AccessDeniedException("/data")))
-                .given(pairing).begin("192.168.1.50", null);
+                .given(pairing).begin("192.168.1.50", null, null);
 
         mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50"))
                 .andExpect(redirectedUrl(DEVICES))
@@ -91,7 +91,7 @@ class SetupControllerTest extends WebSliceTest {
                 .andExpect(status().isFound())
                 .andExpect(redirectedUrl(DEVICES))
                 .andExpect(flash().attributeCount(0));
-        verify(pairing).begin("192.168.1.50", "Living Room Shield");
+        verify(pairing).begin("192.168.1.50", "Living Room Shield", null);
 
         // The page asks for the code because the pairing is in progress, so also after a reload.
         given(pairing.inProgress()).willReturn(true);
@@ -100,9 +100,23 @@ class SetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(containsString("action=\"/setup/code\"")));
     }
 
+    /** The TV's own name must not pass for one somebody typed: a registered TV paired again would be renamed. */
+    @Test
+    void pairingADiscoveredAndroidTvSendsItsNameAsTheOneItAnnounces() throws Exception {
+        given(enrollment.pairable()).willReturn(List.of(new DiscoveredDevice("androidtv", "SHIELD", "192.168.1.50", 6466)));
+        String page = mockMvc.perform(get("/setup")).andReturn().getResponse().getContentAsString();
+        assertThat(page.replaceAll("\\s++", " "))
+                .contains("<input type=\"hidden\" name=\"announcedName\" value=\"SHIELD\">");
+
+        mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50").param("announcedName", "SHIELD"))
+                .andExpect(redirectedUrl(DEVICES));
+
+        verify(pairing).begin("192.168.1.50", null, "SHIELD");
+    }
+
     @Test
     void anUnreachableAndroidTvIsReportedInsteadOfAskingForACode() throws Exception {
-        willThrow(new IOException("Connection refused")).given(pairing).begin("192.168.1.50", null);
+        willThrow(new IOException("Connection refused")).given(pairing).begin("192.168.1.50", null, null);
 
         mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50"))
                 .andExpect(redirectedUrl(DEVICES))
@@ -129,7 +143,7 @@ class SetupControllerTest extends WebSliceTest {
         mockMvc.perform(post("/setup/pair").param("host", " 192.168.1.50 "))
                 .andExpect(flash().attributeCount(0));
 
-        verify(pairing).begin("192.168.1.50", null);
+        verify(pairing).begin("192.168.1.50", null, null);
     }
 
     @Test

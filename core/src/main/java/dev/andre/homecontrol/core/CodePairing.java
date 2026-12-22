@@ -10,8 +10,15 @@ public interface CodePairing {
 
     boolean inProgress();
 
-    /** Starts a pairing attempt; the device shows a code. A new attempt replaces an unfinished one. */
-    void begin(String host, String name) throws IOException;
+    /**
+     * Starts a pairing attempt; the device shows a code. A new attempt replaces an unfinished one. Without a
+     * {@code name}, a registered device that is paired again keeps the name it has.
+     *
+     * @param name          what someone typed as the device's name; null or blank when nobody did
+     * @param announcedName what the device calls itself on the network, for a new one without a typed name; null or
+     *                      blank when it was not discovered, and then its host stands in
+     */
+    void begin(String host, String name, String announcedName) throws IOException;
 
     CodePairingOutcome submit(String code);
 }

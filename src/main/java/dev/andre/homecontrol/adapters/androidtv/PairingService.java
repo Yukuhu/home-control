@@ -97,15 +97,19 @@ public class PairingService implements CodePairing {
     }
 
     @Override
-    public void begin(String host, String name) throws IOException {
-        begin(host, PAIRING_PORT, name);
+    public void begin(String host, String name, String announcedName) throws IOException {
+        begin(host, PAIRING_PORT, name, announcedName);
+    }
+
+    /** For a device that was not discovered; see {@link #begin(String, int, String, String)}. */
+    public void begin(String host, int port, String name) throws IOException {
+        begin(host, port, name, null);
     }
 
     /** Port is a parameter only so tests can point at an in-process fake device. */
-    public void begin(String host, int port, String name) throws IOException {
+    void begin(String host, int port, String name, String announcedName) throws IOException {
         cancel();
         dataDirectory.verifyWritable();
-        String resolvedName = (name == null || name.isBlank()) ? host : name;
         ClientCertificate credential = storedFor(host).orElseGet(() -> ClientCertificate.generate(CLIENT_NAME));
 
         PairingSession starting = new PairingSession(host, port, credential);
@@ -117,7 +121,11 @@ public class PairingService implements CodePairing {
             starting.close();
             throw e;
         }
-        install(new Attempt(starting, credential, host, resolvedName));
+        install(new Attempt(starting, credential, host, given(name).orElse(null), given(announcedName).orElse(host)));
+    }
+
+    private static Optional<String> given(String name) {
+        return Optional.ofNullable(name).filter(some -> !some.isBlank());
     }
 
     /**
@@ -255,8 +263,8 @@ public class PairingService implements CodePairing {
      *   <li>The Android TV registered with that certificate, wherever it was: this is the same device. It keeps its
      *       id, its name, its port and its other adapters. When it is not here it moved, which is logged, and takes
      *       the pairing's host. One registered here goes first.</li>
-     *   <li>Otherwise the Android TV registered here, paired again in place under the name given now, as before: a
-     *       device that was reset presents a new certificate.</li>
+     *   <li>Otherwise the Android TV registered here, paired again in place: a device that was reset presents a new
+     *       certificate. It takes the name typed now, and without one keeps its own.</li>
      *   <li>Otherwise a new device, under the id this address gives, unless a device that moved away keeps that id:
      *       then under one of its own, so the newcomer never lands on the device that left.</li>
      * </ol>
@@ -281,7 +289,9 @@ public class PairingService implements CodePairing {
         } else {
             Optional<Device> inPlace = androidTvs.stream().filter(here::holds).findFirst();
             String id = inPlace.map(Device::id).orElseGet(() -> unusedId(registered, addressId(host)));
-            landed = AndroidTvSettings.device(id, attempt.name(), inPlace.map(here::hostFor).orElse(host),
+            String name = Optional.ofNullable(attempt.typedName()).or(() -> inPlace.map(Device::name))
+                    .orElse(attempt.newName());
+            landed = AndroidTvSettings.device(id, name, inPlace.map(here::hostFor).orElse(host),
                     AndroidTvSettings.DEFAULT_PORT, fingerprint, Instant.now());
         }
         certificates.save(AndroidTvSettings.certificateAlias(landed), attempt.credential());
@@ -341,12 +351,16 @@ public class PairingService implements CodePairing {
         }
     }
 
-    /** {@code code} is set by the submit that checks it; {@code outcome} is its answer, for the same code again. */
-    private record Attempt(PairingSession session, ClientCertificate credential, String host, String name,
-                           AtomicReference<String> code, CompletableFuture<CodePairingOutcome> outcome) {
+    /**
+     * {@code typedName} is null when nobody typed one, and {@code newName} is what a new device is called then.
+     * {@code code} is set by the submit that checks it; {@code outcome} is its answer, for the same code again.
+     */
+    private record Attempt(PairingSession session, ClientCertificate credential, String host, String typedName,
+                           String newName, AtomicReference<String> code,
+                           CompletableFuture<CodePairingOutcome> outcome) {
 
-        Attempt(PairingSession session, ClientCertificate credential, String host, String name) {
-            this(session, credential, host, name, new AtomicReference<>(), new CompletableFuture<>());
+        Attempt(PairingSession session, ClientCertificate credential, String host, String typedName, String newName) {
+            this(session, credential, host, typedName, newName, new AtomicReference<>(), new CompletableFuture<>());
         }
     }
 }
