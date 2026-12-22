@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DockerImageTest {
     private static final String JDK_JAVA_OPTIONS = "JDK_JAVA_OPTIONS";
     private static final String JAVA_TOOL_OPTIONS = "JAVA_TOOL_OPTIONS";
+    private static final String COMPOSE = "compose.yaml";
+    private static final String CASAOS = "casaos/docker-compose.yml";
 
     @Test
     void theRuntimeTakesItsJarFromTheJarStage() throws Exception {
@@ -82,7 +84,7 @@ class DockerImageTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"compose.yaml", "compose.bluetooth.yaml", "casaos/docker-compose.yml",
+    @ValueSource(strings = {COMPOSE, "compose.bluetooth.yaml", CASAOS,
             "casaos/docker-compose.bluetooth.yml"})
     void noManifestReplacesTheEntrypoint(String manifest) throws Exception {
         // The Java options are the household's to set; a manifest that set them, or its own entrypoint, would
@@ -92,6 +94,34 @@ class DockerImageTest {
         assertThat(service).isNotNull().doesNotContainKey("entrypoint");
         assertThat(String.valueOf(service.get("environment")))
                 .doesNotContain(JDK_JAVA_OPTIONS).doesNotContain(JAVA_TOOL_OPTIONS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {COMPOSE, CASAOS})
+    void theDefaultManifestsTakeAwayWhatTheAppDoesNotNeed(String manifest) throws Exception {
+        // CasaOS runs the app as root in the host's network: without this, code that gets to run in it could capture the
+        // LAN's traffic, send its own under another device's address, and change the app. The app needs its port,
+        // multicast, /data and a scratch directory.
+        Map<String, Object> service = map(map(load(manifest), "services"), "shield-remote");
+
+        assertThat(service).containsEntry("cap_drop", List.of("ALL"))
+                .containsEntry("security_opt", List.of("no-new-privileges:true"))
+                .containsEntry("read_only", true)
+                .containsEntry("tmpfs", List.of("/tmp"))
+                .doesNotContainKeys("cap_add", "privileged", "devices");
+    }
+
+    @Test
+    void theSmokeTestStartsTheImageWithWhatTheManifestsLeaveIt() throws Exception {
+        // A change that needs a capability, or a write outside /data and /tmp, must fail in CI and not on a server.
+        String script = Files.readString(Path.of("scripts/smoke-test-image.sh"));
+
+        assertThat(script).contains("\n  confinement=(--cap-drop ALL --security-opt no-new-privileges:true "
+                + "--read-only --tmpfs /tmp)\n");
+        assertThat(script.lines().filter(line -> line.contains("docker run") && !line.contains("--entrypoint")
+                && !line.startsWith("#")))
+                .as("every start of the app").isNotEmpty()
+                .allMatch(line -> line.contains("\"${confinement[@]}\""));
     }
 
     private static String runtime(String dockerfile) {

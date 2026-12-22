@@ -8,6 +8,12 @@ services:
     restart: unless-stopped
     # The image runs as user 1000, but CasaOS creates the data directory below as root.
     user: "0:0"
+    # Root without its rights: it can use what belongs to it, such as that directory, and nothing else. It cannot gain
+    # them back, and can write to nothing but /data and a /tmp in memory.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
     volumes:
       - type: bind
         source: /DATA/AppData/$AppID/data

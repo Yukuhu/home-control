@@ -309,9 +309,10 @@ to the network directly. The module is **off by default**; it needs a host with 
 Bluetooth adapter and an audio server (a Raspberry Pi class machine works; most NAS boxes do
 not).
 
-- Start it with `docker compose -f compose.yaml -f compose.bluetooth.yaml up -d --build`, the
-  image tag `latest-bluetooth`, or `casaos/docker-compose.bluetooth.yml` on CasaOS (instead of the
-  default manifest, not alongside it).
+- Start it with `docker compose -f compose.yaml -f compose.bluetooth.yaml up -d --build`, or with
+  `casaos/docker-compose.bluetooth.yml` on CasaOS (instead of the default manifest, not alongside it).
+  The image tag `latest-bluetooth` alone is not enough: the container also needs the mounts and
+  rights that these files give it.
 - Pair a speaker on **Setup → Bluetooth speakers**: put it into pairing mode, **Scan for
   speakers**, then **Pair and add**.
 

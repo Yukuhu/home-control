@@ -70,11 +70,16 @@ The image runs as user 1000, not as root. That user must own the directory mount
 - **Another user**: `user: "1001:1001"` in the Compose file, or `--user 1001:1001`, runs the
   app as that user, who must then own the directory. A start that cannot use the directory names
   the uid and gid it runs as, and the `chown` that hands the directory over.
-- **Root after all**: `user: "0:0"`, or `--user 0:0`.
+- **Root after all**: `user: "0:0"`, or `--user 0:0`. The directory must then belong to root, because the
+  Compose file takes away root's right to use other users' files.
 
 Two variants still run as root. The `-bluetooth` image does, because the host's D-Bus lets
 only root talk to BlueZ. The CasaOS manifest does, because CasaOS creates the data directory
 as root.
+
+The Compose file and the CasaOS manifest also start the container without root's special rights and with nothing to
+write to but `/data` and `/tmp`. [What the container may do](docs/user/security.md#what-the-container-may-do) says what
+each of these settings is for and how to undo one your host needs.
 
 ## CasaOS
 
@@ -86,7 +91,8 @@ https://raw.githubusercontent.com/Yukuhu/home-control/main/casaos/docker-compose
 
 The manifest uses host networking so mDNS discovery works and persists `/data` at
 `/DATA/AppData/$AppID/data` on the CasaOS host. Back up and move that directory as a whole: its files
-only work together. The important ones are:
+only work together. One that you bring from another installation must belong to root, so hand it over with
+`sudo chown -R 0:0` first. The important files are:
 
 - `/DATA/AppData/$AppID/data/keystore.p12` — the Remote v2 client credential;
 - `/DATA/AppData/$AppID/data/devices.json` — the paired-device registry;

@@ -105,6 +105,18 @@ class DataDirectoryTest {
     }
 
     @Test
+    void rootThatMayNotUseTheDirectoryIsNotToldToRunAsRoot() {
+        // The Compose and CasaOS files drop the capability that lets root use every file.
+        var failure = new UnusableDataDirectoryException(Path.of("/data"), Path.of("/data"),
+                new ProcessUser("root", 0, 0));
+
+        assertThat(failure.remedy()).contains("DAC_OVERRIDE")
+                .contains("chown -R 0:0 <the directory mounted at /data>")
+                .contains("--user 1000:1000")
+                .doesNotContain("--user 0:0");
+    }
+
+    @Test
     void aFailedStartSaysWhatIsWrongAndWhatToDoInsteadOfAStackTrace() {
         var failure = new UnusableDataDirectoryException(Path.of("/data"), Path.of("/data/secret.key"),
                 new ProcessUser("ubuntu", 1000, 1000));

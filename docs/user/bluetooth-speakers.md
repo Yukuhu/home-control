@@ -28,7 +28,8 @@ page shows the same checks under **Bluetooth speakers** once the module is on.
    needed. A build of your own needs `--build-arg RUN_AS=0:0` for that. Rootless Docker and
    user-namespace remapping do not work. BlueZ does not use polkit for these calls. On hosts
    whose AppArmor denies D-Bus to containers (the setup page shows "refused this container"), add
-   `security_opt: [apparmor:unconfined]` to the service.
+   `apparmor:unconfined` to the list after `security_opt:` in `compose.bluetooth.yaml`, or the line
+   `security_opt: [apparmor:unconfined]` to the service in the CasaOS manifest.
 5. **An audio server with Bluetooth support runs for one host user** — PipeWire (with WirePlumber
    and `pipewire-pulse`, the Raspberry Pi OS default) or PulseAudio (with
    `pulseaudio-module-bluetooth`). Without it BlueZ refuses to connect the speaker with
@@ -53,9 +54,15 @@ page shows the same checks under **Bluetooth speakers** once the module is on.
    `/run/user/<uid>/pulse` to `/run/pulse` and set `PULSE_SERVER=unix:/run/pulse/native`
    (both done by `compose.bluetooth.yaml`; `HOST_AUDIO_UID` defaults to 1000). With PulseAudio
    (not PipeWire) also mount the user's `~/.config/pulse/cookie` to `/root/.config/pulse/cookie`.
+   Only that user may open the directory, so root in the container also needs the right to use other
+   users' files. `compose.yaml` on its own [takes it away](security.md#what-the-container-may-do), and
+   `compose.bluetooth.yaml` gives it back, with everything else Docker gives a container by default; the
+   CasaOS Bluetooth manifest takes nothing away. If you add the mounts to a Compose file of your own
+   instead, add at least `cap_add: [DAC_OVERRIDE]` to the service too.
 7. **The image contains `mpv`.** Use the image tag `latest-bluetooth` (or `<version>-bluetooth`),
-   or build with `--build-arg WITH_MPV=true` (the Compose override does). The default image has
-   no player to stay small (mpv adds about 430 MB).
+   or build with `--build-arg WITH_MPV=true` (the Compose override does). The tag alone is not
+   enough: start it with `compose.bluetooth.yaml` or the CasaOS Bluetooth manifest, which give it the
+   mounts and rights above. The default image has no player to stay small (mpv adds about 430 MB).
 8. **Host networking** as for the rest of Home Control (`network_mode: host`).
 9. **Switch the module on:** `HOME_CONTROL_BLUETOOTH_ENABLED=true` (set by both variants).
 
@@ -98,11 +105,11 @@ Control; switching the module off (`HOME_CONTROL_BLUETOOTH_ENABLED=false`) remov
 | ✗ D-Bus system socket — "No D-Bus system socket (nothing at /run/dbus/system_bus_socket)" | `/run/dbus` is not mounted into the container | Add `/run/dbus:/run/dbus:ro` (use `compose.bluetooth.yaml` or the CasaOS Bluetooth manifest). |
 | ✗ BlueZ — "The container has no D-Bus machine id" | `/etc/machine-id` is not mounted into the container | Add `/etc/machine-id:/etc/machine-id:ro` (use `compose.bluetooth.yaml` or the CasaOS Bluetooth manifest). |
 | ✗ BlueZ — "BlueZ is not running on the host" | `bluez` missing or `bluetooth.service` stopped | `sudo apt install bluez && sudo systemctl enable --now bluetooth` |
-| ✗ BlueZ — "The host's D-Bus refused this container" | Rootless Docker, user-namespace remapping, a non-root container user, or AppArmor denying D-Bus | Run the container as root (the default of the `-bluetooth` image); with AppArmor add `security_opt: [apparmor:unconfined]`. |
+| ✗ BlueZ — "The host's D-Bus refused this container" | Rootless Docker, user-namespace remapping, a non-root container user, or AppArmor denying D-Bus | Run the container as root (the default of the `-bluetooth` image); with AppArmor add `apparmor:unconfined` to `security_opt` (point 4 of the checklist). |
 | ✗ Bluetooth adapter — "No Bluetooth adapter found on the host" | No controller (many NAS and virtual machines), USB dongle unplugged, hard-blocked radio | Plug in a dongle; `bluetoothctl list`; `sudo rfkill unblock bluetooth`. |
 | ✗ Bluetooth adapter — "hci0 (…) is powered off" | Soft-blocked or switched off | Scanning switches it on; otherwise `sudo rfkill unblock bluetooth`. |
 | ✗ mpv player — "mpv is not installed in this container" | The default image has no player | Use the tag `latest-bluetooth`, or build with `WITH_MPV=true`. |
-| ✗ Audio output — "No PipeWire or PulseAudio server is reachable from the container" | Socket directory not mounted, wrong uid, audio server not running (no one logged in and no linger), PulseAudio cookie missing | Mount `/run/user/<uid>/pulse` to `/run/pulse`, set `PULSE_SERVER=unix:/run/pulse/native`, `sudo loginctl enable-linger <user>`, mount the cookie for PulseAudio. |
+| ✗ Audio output — "No PipeWire or PulseAudio server is reachable from the container" | Socket directory not mounted, wrong uid, audio server not running (no one logged in and no linger), PulseAudio cookie missing, or started with `compose.yaml` alone, which takes away root's right to use another user's socket | Start with `-f compose.yaml -f compose.bluetooth.yaml`, or add `cap_add: [DAC_OVERRIDE]` to a service of your own. Mount `/run/user/<uid>/pulse` to `/run/pulse`, set `PULSE_SERVER=unix:/run/pulse/native`, `sudo loginctl enable-linger <user>`, mount the cookie for PulseAudio. |
 | Pairing: "The speaker refused pairing" | Speaker not in pairing mode, or a legacy speaker that wants a PIN | Enter pairing mode and retry. PIN speakers: pair once on the host with `bluetoothctl` (`pair`, `trust`), then **Pair and add**. |
 | Pairing: "… is not a speaker or headphones (no A2DP audio sink)" | The device offers no A2DP audio sink (phone, keyboard, hands-free-only headset) | Pick an audio device. |
 | Connect: "The host has no Bluetooth audio service for this speaker (br-connection-profile-unavailable)" | PipeWire/WirePlumber or PulseAudio's Bluetooth module is not running for the audio user — typical on headless hosts | Enable linger and turn off WirePlumber seat monitoring (see the checklist), then connect again. |
