@@ -27,6 +27,8 @@ export const CHECKS = [
     { key: "smoke", job: "Smoke-test the image", label: "Image smoke test (amd64, arm64)" },
     { key: "smoke-bluetooth", job: "Smoke-test the Bluetooth image",
         label: "Bluetooth image smoke test (amd64, arm64)" },
+    { key: "dependency-graph", job: "Generate the dependency graph", label: "Dependency graph" },
+    { key: "dependency-submission", job: "Submit the dependency graph", label: "Dependency graph submission" },
     { key: "dependencies", job: "Dependency vulnerabilities", label: "Dependency vulnerabilities" },
     { key: "codeql", job: "Scan the code", label: "Code scan (CodeQL)" },
 ];

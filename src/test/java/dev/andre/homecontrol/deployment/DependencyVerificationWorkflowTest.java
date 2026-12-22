@@ -15,7 +15,7 @@ class DependencyVerificationWorkflowTest {
     @Test
     void strictGradleJobsWaitForChecksumVerification() throws IOException {
         Map<String, Object> jobs = jobs();
-        for (String job : List.of("jar", "test", "image", "e2e-chromium", "e2e-firefox", "e2e-webkit", "dependencies")) {
+        for (String job : List.of("jar", "test", "image", "e2e-chromium", "e2e-firefox", "e2e-webkit", "dependency-graph")) {
             assertThat(needs(job(jobs, job))).as("%s waits for checksum verification", job).contains("checksums");
             assertThat(job(jobs, job).get("if").toString()).contains("needs.checksums.outputs.state == 'verified'").doesNotContain("always()", "!cancelled()");
         }

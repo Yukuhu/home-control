@@ -160,6 +160,25 @@ never overwritten; a later run handles the updated PR. Repeating an already veri
 A repeated missing-checksum failure immediately after the App updated the same base/catalog fails visibly
 instead of making an endless sequence of commits. Only verified committed metadata can make `CI passed` green.
 
+#### Why three jobs handle the dependency graph
+
+GitHub learns the build's resolved dependencies only from a graph that CI submits, and submitting takes a
+`contents: write` token, which can also push commits and tags. Making the graph runs Gradle, and with it every
+plugin of the build, one that a Dependabot update has just brought included. The submission action also runs
+Gradle with `-Dorg.gradle.dependency.verification=off`, so strict verification does not cover that run. Code in a
+job can read the job's token. So `Generate the dependency graph` has a token that can only read the repository,
+does not save what it downloaded to the shared Gradle cache, and only uploads the graph. `Submit the dependency
+graph` has the write token, checks nothing out and runs no Gradle. `Dependency vulnerabilities` then reviews what a
+pull request changes. `DependencyGraphWorkflowTest` checks that no job runs Gradle with a token that can write to the
+repository.
+
+So a malicious plugin can no longer push commits or tags. It can still have a wrong graph submitted. And in this
+job, as in every job that runs Gradle, it could use the token that the runner itself holds to change the artifacts of
+the run, the jar among them, and the Actions cache.
+
+Keep `GITHUB_DEPENDENCY_GRAPH_JOB_CORRELATOR` as it is when renaming a job: GitHub replaces a graph only by one
+with the same correlator, so the alerts of the old one would stay.
+
 #### One-time App setup
 
 Install the private `yukuhu-home-control-checksums` GitHub App on this repository with **Contents: read and write**

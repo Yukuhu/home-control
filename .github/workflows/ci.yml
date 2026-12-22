@@ -641,12 +641,16 @@ jobs:
           ./gradlew classes testClasses sonar -x test -x jacocoTestReport -x testCodeCoverageReport \
             "-Dsonar.qualitygate.wait=$REQUIRE_SONAR_QUALITY_GATE"
 
-  dependencies:
-    name: Dependency vulnerabilities
+  dependency-graph:
+    name: Generate the dependency graph
     # GitHub cannot read this build's dependencies from its files, so Dependabot alerts see none
-    # of them until the resolved graph is submitted. Fork pull requests get a read-only token,
-    # which cannot submit, so they are left out. Deliberately not needed by the release: a newly
-    # disclosed vulnerability must not block shipping an unrelated fix.
+    # of them until the resolved graph is submitted. The submission action switches Gradle's
+    # dependency verification off, and the build runs whatever plugin the change brings. So this
+    # job only makes the graph, with a token that cannot write to the repository, and the next one
+    # submits it.
+    # Fork pull requests get a read-only token, which cannot submit, so they are left out.
+    # Deliberately not needed by the release, like the two jobs that follow: a newly disclosed
+    # vulnerability must not block shipping an unrelated fix.
     needs: [changes, checksums]
     if: >-
       needs.changes.outputs.code == 'true'
@@ -656,8 +660,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # To submit the dependency graph.
-      contents: write
+      contents: read
+    env:
+      # GitHub replaces a submitted graph only by one with the same correlator, which is the name of
+      # the workflow and this job unless set. Another one would leave the alerts of the graph
+      # submitted before it open for good.
+      GITHUB_DEPENDENCY_GRAPH_JOB_CORRELATOR: ci-dependencies
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -669,13 +677,40 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - name: Generate the dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          dependency-graph: generate-and-upload
+          # What this job downloads is not verified, so it is not saved to the cache the others read.
+          cache-read-only: true
+
+  dependency-submission:
+    name: Submit the dependency graph
+    # Submitting takes a token that can also push to the repository. So this job runs no Gradle and
+    # checks nothing out: it hands GitHub the file that the job above uploaded.
+    needs: dependency-graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # To submit the dependency graph.
+      contents: write
+    steps:
       - name: Submit the dependency graph
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          dependency-graph: download-and-submit
+          cache-disabled: true
 
-      # Fails on a vulnerable runtime dependency that the pull request adds or changes. What is
-      # disclosed later about a dependency already on main arrives as a Dependabot alert instead.
+  dependencies:
+    name: Dependency vulnerabilities
+    # Fails on a vulnerable runtime dependency that the pull request adds or changes. What is
+    # disclosed later about a dependency already on main arrives as a Dependabot alert instead.
+    needs: dependency-submission
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
       - name: Review the dependencies the pull request changes
-        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
@@ -726,7 +761,7 @@ jobs:
     # One comment per pull request, replaced on every run. Runs when earlier jobs failed, which
     # is when it matters, but not when the run was cancelled. Fork pull requests get a read-only
     # token, so they are left out.
-    needs: [changes, checksums, checksum-update, jar, test, e2e-chromium, e2e-firefox, e2e-webkit, image, smoke, smoke-bluetooth, sonar, dependencies, codeql]
+    needs: [changes, checksums, checksum-update, jar, test, e2e-chromium, e2e-firefox, e2e-webkit, image, smoke, smoke-bluetooth, sonar, dependency-graph, dependency-submission, dependencies, codeql]
     if: >-
       !cancelled()
       && github.event_name == 'pull_request'
@@ -1052,6 +1087,8 @@ jobs:
       - image
       - smoke
       - smoke-bluetooth
+      - dependency-graph
+      - dependency-submission
       - dependencies
       - codeql
       - pr-summary
