@@ -4,8 +4,9 @@ package dev.andre.homecontrol.core;
 public sealed interface CodePairingOutcome {
 
     /**
-     * The device accepted the secret; a credential now exists for it. {@code first} is false when the same code was
-     * sent again, as a double click does: this answer repeats the one that made the pairing.
+     * The device accepted the secret; a credential now exists for it. {@code device} is as the registry has it.
+     * {@code first} is false when the same code was sent again, as a double click does: this answer repeats the one
+     * that made the pairing.
      */
     record Paired(Device device, boolean first) implements CodePairingOutcome {
 

@@ -5,8 +5,6 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.util.regex.Pattern;
-
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,11 +14,13 @@ class PairingCodeE2eTest extends E2eApplicationTest {
     @Autowired
     private FakeCodePairing codePairing;
 
+    /** The TV just paired opens, also in a browser that has chosen another device before. */
     @BrowserTest
-    void thePairButtonSendsTheCodeOnce(String browser) {
-        codePairing.awaitCode();
+    void thePairButtonSendsTheCodeOnceAndLeadsToThatTv(String browser) {
+        codePairing.awaitCode(devices.device("bedroom").orElseThrow());
         try (BrowserSession session = open(browser)) {
             Page page = session.page();
+            page.navigate("/?device=living");
             page.navigate("/setup");
             page.getByLabel("Pairing code").fill("A1B2C3");
             Locator pair = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Pair device"));
@@ -30,7 +30,7 @@ class PairingCodeE2eTest extends E2eApplicationTest {
 
             assertThat(disabledOnceSent).isEqualTo(true);
             codePairing.answer();
-            assertThat(page).hasURL(Pattern.compile(".*/$"));
+            assertThat(page.locator("a.chip.selected")).hasAttribute("data-device", "bedroom");
             assertThat(codePairing.submits()).isEqualTo(1);
         } finally {
             codePairing.reset();

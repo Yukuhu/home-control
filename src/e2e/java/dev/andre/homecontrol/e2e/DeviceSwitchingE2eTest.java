@@ -38,6 +38,30 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
     }
 
     @BrowserTest
+    void theDashboardOpensOnTheDeviceLastChosenInThisBrowser(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator selected = page.locator("a.chip.selected");
+            page.navigate("/");
+            assertThat(selected).hasAttribute("data-device", "speaker"); // the default: nobody has chosen yet
+
+            page.locator("a.chip[data-device='bedroom']").click();
+            assertThat(page).hasURL(Pattern.compile(".*device=bedroom.*"));
+            page.navigate("/");
+            assertThat(selected).hasAttribute("data-device", "bedroom");
+
+            page.navigate("/remote/living");
+            assertThat(page.locator("#remote-drawer")).isVisible();
+            page.navigate("/");
+            assertThat(selected).hasAttribute("data-device", "living");
+
+            enrollment.forget("living");
+            page.navigate("/");
+            assertThat(selected).hasAttribute("data-device", "speaker");
+        }
+    }
+
+    @BrowserTest
     void switchingTheDeviceKeepsAnOpenRemoteOpenAndAClosedOneClosed(String browser) {
         try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
             Page page = session.page();

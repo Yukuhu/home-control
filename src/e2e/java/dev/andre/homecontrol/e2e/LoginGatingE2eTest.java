@@ -84,6 +84,27 @@ class LoginGatingE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** The choice is about the device in this room, not about who is logged in, and it lets nobody in. */
+    @BrowserTest
+    void aLogoutLeavesTheDeviceLastChosen(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            logIn(page);
+            page.locator("a.chip[data-device='bedroom']").click();
+            assertThat(page).hasURL(Pattern.compile(".*device=bedroom.*"));
+
+            page.navigate("/setup#account");
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log out")).click();
+            assertThat(page).hasURL(Pattern.compile(".*/login.*"));
+            page.navigate("/");
+            assertThat(page).hasURL(Pattern.compile(".*/login.*"));
+
+            page.locator("input[name=password]").fill(PASSWORD);
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Log in")).click();
+            assertThat(page.locator("a.chip.selected")).hasAttribute("data-device", "bedroom");
+        }
+    }
+
     @BrowserTest
     void theLoginPageKeepsTheChosenThemeWithoutASession(String browser) {
         try (BrowserSession session = open(browser)) {

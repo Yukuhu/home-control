@@ -138,7 +138,7 @@ public class SetupController {
                 if (first) {
                     SecurityAudit.devicePaired(device, context.clientAddress());
                 }
-                yield "redirect:/";
+                yield dashboardOf(device);
             }
             case CodePairingOutcome.WrongCode() -> notConnected(redirect,
                     "That code was not accepted. The device will show a new one — start again.");
@@ -166,12 +166,17 @@ public class SetupController {
         return switch (chosen.get().pair(address, name)) {
             case PromptPairingResult.Paired(var device) -> {
                 SecurityAudit.devicePaired(device, context.clientAddress());
-                yield "redirect:" + UriComponentsBuilder.fromPath("/")
-                        .queryParam("device", device.id()).encode().build().toUriString();
+                yield dashboardOf(device);
             }
             case PromptPairingResult.Declined(var reason) -> notConnected(redirect, reason);
             case PromptPairingResult.Failed(var reason) -> notConnected(redirect, reason);
         };
+    }
+
+    /** Names the device: the dashboard would otherwise open on the one this browser chose before. */
+    private static String dashboardOf(Device paired) {
+        return "redirect:" + UriComponentsBuilder.fromPath("/").queryParam("device", paired.id())
+                .encode().build().toUriString();
     }
 
     /**

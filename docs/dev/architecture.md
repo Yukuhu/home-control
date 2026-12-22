@@ -40,9 +40,8 @@ replace the file with the new release's `dist/htmx.min.js` and update the versio
 
 The setup page answers a form with a redirect to the anchor of the form's section and a flash message that the section
 shows, so the outcome is in view and a reload does not send the form again. Some forms lead elsewhere: a finished
-pairing goes to the dashboard (to the new device, except after an Android TV code), a sign-in with Google goes to Google,
-logging out goes to the login page, and a workflow's test, or a change to a workflow that is refused, shows the workflow
-editor.
+pairing goes to the dashboard of the device it paired, a sign-in with Google goes to Google, logging out goes to the
+login page, and a workflow's test, or a change to a workflow that is refused, shows the workflow editor.
 
 ## Modules
 

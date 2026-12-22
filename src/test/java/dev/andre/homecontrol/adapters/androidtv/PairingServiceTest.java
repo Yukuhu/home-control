@@ -129,8 +129,8 @@ class PairingServiceTest {
 
         CodePairingOutcome result = service.submit(fakeDevice.awaitDisplayedCode());
 
-        assertThat(result).isInstanceOf(CodePairingOutcome.Paired.class);
         assertThat(registered).singleElement().satisfies(device -> {
+            assertThat(result).isEqualTo(new CodePairingOutcome.Paired(device, true));
             assertThat(device).extracting(Device::id, Device::name, Device::host)
                     .containsExactly("127-0-0-1", "Living Room Shield", "127.0.0.1");
             assertThat(AndroidTvSettings.of(device))
@@ -260,9 +260,11 @@ class PairingServiceTest {
 
         try (FakePairingServer moved = new FakePairingServer(shield)) {
             service.begin("127.0.0.2", moved.port(), "SHIELD");
-            assertThat(service.submit(moved.awaitDisplayedCode())).isInstanceOf(CodePairingOutcome.Paired.class);
+            CodePairingOutcome result = service.submit(moved.awaitDisplayedCode());
 
             assertThat(registered).singleElement().satisfies(device -> {
+                assertThat(result).as("the entry it lands on, not one for its new address")
+                        .isEqualTo(new CodePairingOutcome.Paired(device, true));
                 assertThat(device).extracting(Device::id, Device::name, Device::host)
                         .containsExactly("127-0-0-3", "Living Room", "127.0.0.2");
                 assertThat(AndroidTvSettings.of(device)).isEqualTo(new AndroidTvSettings(6470, fingerprint(shield)));
