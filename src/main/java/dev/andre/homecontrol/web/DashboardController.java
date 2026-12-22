@@ -3,6 +3,7 @@ package dev.andre.homecontrol.web;
 import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.Device;
+import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.content.ContentSources;
 import org.springframework.stereotype.Controller;
@@ -42,9 +43,14 @@ public class DashboardController {
         if (all.isEmpty()) {
             return "redirect:/setup";
         }
-        Device selected = Optional.ofNullable(deviceId).flatMap(devices::device)
-                .or(devices::defaultDevice)
-                .orElse(all.getFirst());
+        boolean remoteOpen = "open".equals(remote);
+        Optional<Device> named = Optional.ofNullable(deviceId).flatMap(devices::device);
+        if (remoteOpen && deviceId != null && named.isEmpty()) {
+            // Another device's remote would open, and a bookmark's Power would switch the wrong device.
+            throw new DeviceNotFoundException(
+                    "No device with id " + deviceId + "; it may have been forgotten or merged into another one");
+        }
+        Device selected = named.or(devices::defaultDevice).orElse(all.getFirst());
         // Built from the same list the strip iterates, so every chip has a state even if a
         // device is paired or forgotten between the two reads.
         Map<String, DeviceStateView> states = new LinkedHashMap<>();
@@ -72,7 +78,7 @@ public class DashboardController {
                         || capabilities.contains(Capability.MEDIA_RENDERER) || capabilities.contains(Capability.LOCAL_AUDIO_SINK));
         model.addAttribute("rails", rails.snapshots().stream().map(s -> RailView.of(s, contentSources)).toList());
         model.addAttribute("hasSources", !contentSources.all().isEmpty());
-        model.addAttribute("remoteOpen", "open".equals(remote));
+        model.addAttribute("remoteOpen", remoteOpen);
         model.addAttribute("heartbeatMs", events.heartbeatInterval().toMillis());
         return "dashboard";
     }

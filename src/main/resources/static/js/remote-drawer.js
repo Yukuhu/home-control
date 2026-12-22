@@ -23,19 +23,31 @@ export function initRemoteDrawer() {
         drawer.style.setProperty("--remote-vy", `${viewport?.offsetTop ?? 0}px`);
     }
 
-    function showDrawer() {
+    function showDrawer(takeFocus = true) {
         syncRemoteViewport();
         // A native modal keeps the phone remote above the page and background controls inert.
         const docked = shouldDockRemote();
-        if (docked) drawer.show();
-        else drawer.showModal();
+        if (!docked) drawer.showModal();
+        else if (takeFocus) drawer.show();
+        else drawer.open = true; // show() moves the focus into the remote
         showToastsIn(docked ? document.body : drawer);
     }
 
-    function setDrawer(open) {
+    /** The next device's page opens with the remote as this one shows it. */
+    function takeRemoteAlong(open) {
+        for (const chip of document.querySelectorAll("a.chip")) {
+            const page = new URL(chip.href);
+            if (open) page.searchParams.set("remote", "open");
+            else page.searchParams.delete("remote");
+            chip.href = page.href;
+        }
+    }
+
+    function setDrawer(open, takeFocus = true) {
         drawer.hidden = !open;
+        takeRemoteAlong(open);
         if (open && !drawer.open) {
-            showDrawer();
+            showDrawer(takeFocus);
             drawer.scrollTop = 0;
         } else if (!open) {
             drawer.close();
@@ -43,8 +55,8 @@ export function initRemoteDrawer() {
         }
         document.querySelectorAll('[aria-controls="remote-drawer"].drawer-toggle')
             .forEach((b) => b.setAttribute("aria-expanded", String(open)));
-        if (open) drawer.querySelector(".drawer-close")?.focus({ preventScroll: true });
-        else document.querySelector(".drawer-toggle")?.focus({ preventScroll: true });
+        if (open && takeFocus) drawer.querySelector(".drawer-close")?.focus({ preventScroll: true });
+        else if (!open) document.querySelector(".drawer-toggle")?.focus({ preventScroll: true });
     }
     drawer.addEventListener("close", () => {
         // close events are queued; a breakpoint change may already have reopened the dialog.
@@ -76,7 +88,8 @@ export function initRemoteDrawer() {
     window.addEventListener("resize", scheduleRemoteLayout);
     window.visualViewport?.addEventListener("resize", scheduleRemoteLayout);
     window.visualViewport?.addEventListener("scroll", scheduleRemoteLayout);
-    if (!drawer.hidden) setDrawer(true);
+    // A page that opens with the remote beside it leaves the focus alone, so the keyboard drives the device at once.
+    if (!drawer.hidden) setDrawer(true, !shouldDockRemote());
     document.addEventListener("click", (event) => {
         if (event.target.closest(".drawer-toggle")) setDrawer(document.getElementById("remote-drawer").hidden);
         if (event.target.closest(".drawer-close")) setDrawer(false);

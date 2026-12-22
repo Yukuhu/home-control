@@ -18,6 +18,7 @@ import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -41,6 +42,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class DashboardPageTest extends WebSliceTest {
@@ -238,6 +240,18 @@ class DashboardPageTest extends WebSliceTest {
         mockMvc.perform(get("/remote/living"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/?device=living&remote=open"));
+    }
+
+    /** A bookmark outlives its device, and its remote must not become another device's. */
+    @Test
+    void theRemoteOfADeviceThatIsGoneIsNotFoundInsteadOfAnotherDevicesRemote() throws Exception {
+        onlyTheLivingRoomTv();
+
+        String redirected = mockMvc.perform(get("/remote/ghost")).andReturn().getResponse().getRedirectedUrl();
+        mockMvc.perform(get(redirected).accept(MediaType.TEXT_HTML))
+                .andExpect(status().isNotFound())
+                .andExpect(request().attribute(ErrorAdvice.REASON,
+                        "No device with id ghost; it may have been forgotten or merged into another one"));
     }
 
     @Test
