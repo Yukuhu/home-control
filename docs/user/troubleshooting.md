@@ -181,7 +181,7 @@ The reason in the middle is the same as for a failed remote key:
 | `… must be paired again before it can be controlled` | Pair it again from **Setup**. |
 | `… could not be reached to …` | The connection broke while the command was under way. Try again; if it keeps happening, it is the network. |
 | `… did not answer in time when asked to …` | The device is starting up or busy. Try again in a moment. |
-| `… refused to load the media: …`, `… refused to play the stream (…)` | The Cast receiver or the speaker could not play the stream. Often it cannot reach it: receivers and speakers fetch a stream from Jellyfin themselves, so the address [Jellyfin was connected with](sources.md#connecting-jellyfin) must work from them, not only from Home Control. |
+| `… refused to load the media: …`, `… refused to play the stream (…)` | The Cast receiver or the speaker could not play the stream. Often it cannot reach it: receivers and speakers fetch a stream from Jellyfin themselves, at the address **Setup** shows under Jellyfin as `TVs and speakers use …`. If they cannot reach that one, connect Jellyfin again with another [Address for TVs and speakers](sources.md#connecting-jellyfin). |
 | `… is off and no MAC address is known for Wake-on-LAN; …` | Switch the TV on by hand once while Home Control runs, or enter its MAC address on **Setup**. |
 | `… is switched off on this server` | The source's module is off. See [Module switches](configuration.md#module-switches). |
 
