@@ -1,4 +1,3 @@
-# Tracked copy of .superpowers/e2e.Dockerfile (.superpowers/ is gitignored agent scratch space).
 # Gradle + JDK 25 plus Playwright's Chromium, Firefox and WebKit with their OS packages, for scripts/e2e.sh.
 # Browsers live in /ms-playwright so any uid can use them.
 FROM gradle:jdk25

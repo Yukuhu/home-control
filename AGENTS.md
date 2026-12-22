@@ -13,8 +13,8 @@ Rules for everyone who changes this repository, people and coding agents alike. 
 
 ## Stack
 
-- Java 25, Spring Boot 4.2.0, Jackson 3 (packages `tools.jackson.*`). MockMvc's test auto-configuration is in
-  `org.springframework.boot.webmvc.test.autoconfigure`.
+- Java 25, Spring Boot 4.2 (exact versions in `gradle/libs.versions.toml`), Jackson 3 (packages `tools.jackson.*`).
+  MockMvc's test auto-configuration is in `org.springframework.boot.webmvc.test.autoconfigure`.
 - Thymeleaf, htmx, server-sent events and plain ES modules. No Node build and no frontend framework.
 
 ## Product rules
