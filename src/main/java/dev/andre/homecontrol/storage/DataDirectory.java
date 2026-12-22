@@ -116,13 +116,22 @@ public final class DataDirectory {
         }
     }
 
-    /** Whether the mount refuses the write, and not the owner. Only the refusal says so; the file store misses it. */
+    /** Whether the mount refuses the write. The file store misses a nested mount of the same disk, the refusal not. */
     private static boolean readOnly(Path entry) {
         try {
             entry.getFileSystem().provider().checkAccess(entry, AccessMode.WRITE);
             return false;
         } catch (IOException e) {
-            return StorageException.saysReadOnly(e);
+            return StorageException.saysReadOnly(e) || onReadOnlyMount(entry);
+        }
+    }
+
+    /** For an entry of another user the refusal names only the owner, although a write would then fail on the mount. */
+    private static boolean onReadOnlyMount(Path entry) {
+        try {
+            return Files.getFileStore(entry).isReadOnly();
+        } catch (IOException _) {
+            return false;
         }
     }
 
