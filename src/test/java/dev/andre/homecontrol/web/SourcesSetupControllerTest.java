@@ -97,9 +97,8 @@ class SourcesSetupControllerTest extends WebSliceTest {
 
     @Test
     void preferencesThatCannotBeReadAreShownInTheirSectionAndTheRestOfSetupOpens() throws Exception {
-        String problem = "Could not read source preferences in /data/sources.json; "
-                + "fix or delete the \"preferences\" object";
-        given(sourcePreferences.current()).willThrow(new StorageException(problem, null));
+        given(sourcePreferences.current()).willThrow(
+                new StorageException("Could not read source settings in /data/sources.json; fix or delete it", null));
 
         String page = mockMvc.perform(get("/setup"))
                 .andExpect(status().isOk())
@@ -107,8 +106,7 @@ class SourcesSetupControllerTest extends WebSliceTest {
 
         String sources = section(page, "sources");
         assertThat(sources)
-                .contains("Could not read source preferences in /data/sources.json; fix or delete the "
-                        + "&quot;preferences&quot; object")
+                .contains("Could not read source settings in /data/sources.json; fix or delete it")
                 .doesNotContain("<form", "Jellyfin");
         assertThat(page).contains("id=\"devices\"");
     }

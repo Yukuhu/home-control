@@ -1,11 +1,13 @@
 package dev.andre.homecontrol.content;
 
+import dev.andre.homecontrol.core.FailureText;
 import dev.andre.homecontrol.core.content.ContentChangedEvent;
 import dev.andre.homecontrol.core.content.ContentSource;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.core.content.ContentSources;
 import dev.andre.homecontrol.core.content.Rail;
 import dev.andre.homecontrol.core.content.RailDescriptor;
+import dev.andre.homecontrol.storage.StorageException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -28,6 +30,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -463,14 +466,28 @@ public class RailCache implements SmartLifecycle {
             thread.setDaemon(true);
             return thread;
         });
-        scheduler.scheduleWithFixedDelay(() -> {
-            try {
-                tick();
-            } catch (RuntimeException e) {
-                log.warn("Rail refresh tick failed", e);
-            }
-        }, 0, properties.tick().toMillis(), TimeUnit.MILLISECONDS);
+        AtomicReference<String> reported = new AtomicReference<>();
+        scheduler.scheduleWithFixedDelay(() -> tickOrReport(reported), 0, properties.tick().toMillis(),
+                TimeUnit.MILLISECONDS);
         ticker = scheduler;
+    }
+
+    /** A failure is logged when it first happens or changes, not on every tick, until a tick succeeds again. */
+    private void tickOrReport(AtomicReference<String> reported) {
+        try {
+            tick();
+            reported.set(null);
+        } catch (RuntimeException e) {
+            String failure = FailureText.of(e);
+            if (failure.equals(reported.getAndSet(failure))) {
+                return;
+            }
+            if (e instanceof StorageException) {
+                log.warn("The dashboard's rows cannot refresh: {}", failure);
+            } else {
+                log.warn("The dashboard's rows cannot refresh", e);
+            }
+        }
     }
 
     /**

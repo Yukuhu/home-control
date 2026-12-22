@@ -4,7 +4,7 @@
     <p class="hint">Choose which content sources appear at home and arrange them in the order you like.</p>
     <p class="hint" th:if="${sourcesMessage}" th:text="${sourcesMessage}">Jellyfin is shown on the dashboard</p>
     <p class="error" role="alert" th:if="${sourcesError}" th:text="${sourcesError}">No content source nope</p>
-    <p class="error" role="alert" th:if="${view.problem() != null}" th:text="${view.problem()}">Could not read source preferences</p>
+    <p class="error" role="alert" th:if="${view.problem() != null}" th:text="${view.problem()}">Could not read source settings</p>
 
     <th:block th:if="${view.problem() == null}">
         <ul class="source-preferences">
