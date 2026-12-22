@@ -57,6 +57,21 @@ jobs:
             echo "Only documentation changed: nothing is built or tested." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  doc-links:
+    name: Check the documentation's links
+    # Depends on nothing, so that it runs for a pull request that changes only documentation too:
+    # that is where links break.
+    # The script needs nothing but Python's standard library, which every runner has.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check that every link leads to a file and a heading
+        run: python3 scripts/doc-links/check.py
+
   checksums:
     name: Verify dependency checksums
     needs: changes
@@ -77,16 +92,19 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Test checksum verification and publication
+      # Those that verify and publish checksums, and the one that checks the documentation's links.
+      - name: Test the Python scripts
         run: |
           python3 -m venv "$RUNNER_TEMP/checksum-tests"
           "$RUNNER_TEMP/checksum-tests/bin/python" -m pip install --require-hashes --no-deps \
             -r scripts/dependency-checksums/requirements.txt
           "$RUNNER_TEMP/checksum-tests/bin/python" -m coverage run --rcfile=scripts/dependency-checksums/.coveragerc \
             -m unittest discover -s scripts/dependency-checksums -p 'test_*.py' -v
+          "$RUNNER_TEMP/checksum-tests/bin/python" -m coverage run --append --rcfile=scripts/dependency-checksums/.coveragerc \
+            -m unittest discover -s scripts/doc-links -p 'test_*.py' -v
           "$RUNNER_TEMP/checksum-tests/bin/python" -m coverage xml --rcfile=scripts/dependency-checksums/.coveragerc
 
-      - name: Upload checksum tooling coverage for SonarCloud
+      - name: Upload the Python scripts' coverage for SonarCloud
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: checksum-coverage
@@ -761,7 +779,7 @@ jobs:
     # One comment per pull request, replaced on every run. Runs when earlier jobs failed, which
     # is when it matters, but not when the run was cancelled. Fork pull requests get a read-only
     # token, so they are left out.
-    needs: [changes, checksums, checksum-update, jar, test, e2e-chromium, e2e-firefox, e2e-webkit, image, smoke, smoke-bluetooth, sonar, dependency-graph, dependency-submission, dependencies, codeql]
+    needs: [changes, doc-links, checksums, checksum-update, jar, test, e2e-chromium, e2e-firefox, e2e-webkit, image, smoke, smoke-bluetooth, sonar, dependency-graph, dependency-submission, dependencies, codeql]
     if: >-
       !cancelled()
       && github.event_name == 'pull_request'
@@ -1076,6 +1094,7 @@ jobs:
     needs:
       - changes
       - commits
+      - doc-links
       - checksums
       - checksum-update
       - jar

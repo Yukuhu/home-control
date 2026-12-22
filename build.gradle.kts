@@ -229,12 +229,14 @@ tasks.named<Test>("test") {
         "compose.bluetooth.yaml",
         "casaos/docker-compose.yml",
         "casaos/docker-compose.bluetooth.yml",
-        "docs/user/bluetooth-speakers.md",
         "docs/bluetooth-speakers.md",
         "scripts/check-commits.sh",
         "scripts/code-changed.sh",
         "scripts/smoke-test-image.sh",
     ).withPropertyName("deploymentFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+    // SetupLabelsInGuidesTest checks the names the user guides give places on the setup page.
+    inputs.files(fileTree("docs/user") { include("*.md") })
+        .withPropertyName("userGuides").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Browser tests (Playwright for Java) live in their own source set so `build` never resolves
