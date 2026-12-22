@@ -10,7 +10,10 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 
-/** Durable, atomic, owner-only writes: every file under /data is written through here. */
+/**
+ * Durable, atomic, owner-only writes: every file under /data is written through here, except the empty {@code .lock}
+ * ({@link DataDirectoryLock}).
+ */
 public final class AtomicFiles {
 
     private AtomicFiles() {

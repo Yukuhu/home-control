@@ -114,6 +114,15 @@ the TVs again and reconnect the content sources. Each original is also kept once
 `<name>.v<n>.json`, for example `devices.v2.json`, for reference; that copy leaves out the LG
 and Samsung pairing keys, which are kept only encrypted now.
 
+Only one Home Control can use a data directory, because two would overwrite each other's devices,
+pairings and settings. A second one stops at startup with a message that names the host and the
+process that use it, for example when a new host starts while the old one still runs, or when two
+Compose projects mount the same `./data`. Stop the other one, or give each a directory of its own.
+While it runs, the app holds a lock on the empty file `.lock` and notes its host and process id in
+`.lock-owner`. A crash leaves nothing to clean up, and neither file needs a backup. On a network
+share (NFS or SMB) the lock may not reach the other host, and where the share refuses it the app
+says so in its log and starts: make sure yourself that the old one is stopped.
+
 Edit the files under `/data` only while the app is stopped: it reads each one once and would
 overwrite a change made while it runs.
 

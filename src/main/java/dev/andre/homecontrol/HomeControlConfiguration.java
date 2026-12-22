@@ -110,10 +110,12 @@ public class HomeControlConfiguration {
         return new MdnsBrowser(properties.discovery().enabled(), properties.discovery().networkInterface());
     }
 
-    @Bean
+    /** Locked before any store reads a file in it, and released after the last one is closed. */
+    @Bean(destroyMethod = "unlock")
     public DataDirectory dataDirectory(HomeControlProperties properties) {
         DataDirectory directory = new DataDirectory(properties.dataDir());
         directory.verifyUsable();
+        directory.lock();
         return directory;
     }
 
