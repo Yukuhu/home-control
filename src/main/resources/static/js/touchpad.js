@@ -62,6 +62,8 @@ export function initTouchpad(root = document) {
     function setAvailable(value) {
         available = value;
         pad.setAttribute("aria-disabled", String(!value));
+        // The buttons beside it still work, so only a theme that styles them by aria-disabled gets to know (ThemeCss).
+        drawer.querySelector(".remote-controls").dataset.remoteDisabled = String(!value);
         if (!value) cancel();
     }
 

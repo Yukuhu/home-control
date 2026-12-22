@@ -132,6 +132,10 @@ match the replacement card, including compounds such as
 `button.sheet-device[role="radio"][aria-checked="true"]`. Other roles remain distinct.
 The native input supplies the accessible checked state.
 
+While the device is offline, `.touchpad[aria-disabled="true"]` styles the touchpad, which refuses a touch then, and
+`.remote-controls[aria-disabled="true"]` the group of buttons, which still work. The group itself no longer has the
+attribute: the compiler also matches its private styling state, in the same way.
+
 Quote attribute values, especially boolean strings such as `"true"`. CSS escapes and unsupported syntax are rejected
 rather than repaired. Custom properties use `--` followed by a lowercase letter and up to 63 lowercase letters,
 digits or hyphens. Keep local helper names distinct from shared tokens unless you intend to override that token.

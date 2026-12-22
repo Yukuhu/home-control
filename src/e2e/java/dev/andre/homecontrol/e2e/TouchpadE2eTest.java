@@ -170,6 +170,8 @@ class TouchpadE2eTest extends E2eApplicationTest {
             Locator buttons = page.locator("#remote-drawer .remote-controls");
             assertThat(buttons).hasCSS("opacity", "0.8");
             assertThat(buttons).not().hasAttribute("aria-disabled", Pattern.compile(".*"));
+            // For an installed theme that styles them by the attribute they had: ThemeCss compiles it to this one.
+            assertThat(buttons).hasAttribute("data-remote-disabled", "true");
         }
     }
 
