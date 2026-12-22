@@ -11,6 +11,9 @@ import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -24,13 +27,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 
+@ExtendWith(OutputCaptureExtension.class)
 class RailCacheTest {
 
     /** Runs tasks only when told to, so "in flight" is observable. */
@@ -705,5 +714,133 @@ class RailCacheTest {
         assertThat(cache.peek()).as("a and b as they were").startsWith(before.toArray(RailSnapshot[]::new))
                 .extracting(RailSnapshot::key).containsExactly("stub/a", "stub/b", "stub/c");
         assertThat(cache.snapshot("stub", "c").orElseThrow().status()).isEqualTo(RailStatus.READY);
+    }
+
+    /** A source with as many rails as it is given, which come from one server: all of them wait at its gate. */
+    private static final class GatedSource implements ContentSource {
+        final String id;
+        final int rails;
+        final CountDownLatch gate;
+        final AtomicInteger loading = new AtomicInteger();
+        final AtomicInteger mostAtOnce = new AtomicInteger();
+
+        GatedSource(String id, int rails, CountDownLatch gate) {
+            this.id = id;
+            this.rails = rails;
+            this.gate = gate;
+        }
+
+        @Override public String id() { return id; }
+        @Override public String displayName() { return id; }
+        @Override public boolean available() { return true; }
+        @Override public List<RailDescriptor> rails() {
+            return IntStream.rangeClosed(1, rails).mapToObj(i -> new RailDescriptor(id, "r" + i, "Rail " + i)).toList();
+        }
+        @Override public Rail rail(String railId) {
+            mostAtOnce.accumulateAndGet(loading.incrementAndGet(), Math::max);
+            try {
+                gate.await();
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            } finally {
+                loading.decrementAndGet();
+            }
+            return new Rail(new RailDescriptor(id, railId, railId), List.of(), Instant.EPOCH);
+        }
+        @Override public Optional<ContentItem> item(String itemId) { return Optional.empty(); }
+        @Override public Duration defaultRefreshInterval() { return Duration.ofMinutes(10); }
+    }
+
+    private static List<RailStatus> statuses(RailCache cache, String sourceId) {
+        return cache.peek().stream().filter(snapshot -> snapshot.sourceId().equals(sourceId))
+                .map(RailSnapshot::status).distinct().toList();
+    }
+
+    @Test
+    void aSlowSourceLeavesHalfTheLoadsToTheOthers() {
+        GatedSource slow = new GatedSource("workflows", 5, new CountDownLatch(1));
+        GatedSource quick = new GatedSource("jellyfin", 3, new CountDownLatch(0));
+        ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+        RailCache shared = new RailCache(new ContentSources(List.of(slow, quick)), preferences, events::add, clock,
+                properties, threads);
+        try {
+            shared.tick();
+
+            await().until(() -> statuses(shared, "jellyfin").equals(List.of(RailStatus.READY)));
+            await().until(() -> slow.loading.get() == 2);
+            assertThat(statuses(shared, "workflows")).containsExactly(RailStatus.LOADING);
+
+            slow.gate.countDown();
+            await().until(() -> statuses(shared, "workflows").equals(List.of(RailStatus.READY)));
+            assertThat(slow.mostAtOnce).as("of the four loads at once").hasValue(2);
+        } finally {
+            shared.close();
+            threads.close();
+        }
+    }
+
+    @Test
+    void theOnlyLoadAtOnceIsOpenToEverySource() {
+        ContentProperties oneAtOnce = new ContentProperties(
+                new ContentProperties.Rails(false, Duration.ofSeconds(15), Duration.ofMinutes(1), 1, Map.of()),
+                new ContentProperties.Search(Duration.ofSeconds(8)), "de-DE", "DE");
+        RailCache narrow = new RailCache(new ContentSources(List.of(source)), preferences, events::add, clock,
+                oneAtOnce, executor);
+
+        narrow.tick();
+        executor.runAll();
+
+        assertThat(statuses(narrow, "stub")).containsExactly(RailStatus.READY);
+    }
+
+    @Test
+    void theRailsThatAreDueTakeTurnsAcrossTheirSources() {
+        List<String> loaded = new ArrayList<>();
+        CountDownLatch open = new CountDownLatch(0);
+        RailCache shared = new RailCache(new ContentSources(List.of(new GatedSource("workflows", 3, open),
+                new GatedSource("jellyfin", 2, open), new GatedSource("sports", 1, open))), preferences, event -> {
+                    if (event instanceof RailUpdatedEvent(RailSnapshot snapshot)
+                            && snapshot.status() == RailStatus.READY && !snapshot.refreshing()) {
+                        loaded.add(snapshot.key());
+                    }
+                }, clock, properties, executor);
+        List<String> inTurn = List.of("workflows/r1", "jellyfin/r1", "sports/r1", "workflows/r2", "jellyfin/r2",
+                "workflows/r3");
+
+        shared.snapshots();
+        executor.runAll();
+        assertThat(loaded).as("the first page read").isEqualTo(inTurn);
+
+        loaded.clear();
+        clock.advance(Duration.ofMinutes(11));
+        shared.tick();
+        executor.runAll();
+        assertThat(loaded).as("a tick").isEqualTo(inTurn);
+    }
+
+    @Test
+    void aSlowLoadIsLoggedOnceWithItsRailAndNothingItSaid(CapturedOutput output) {
+        preferences.order = List.of("stub/a", "stub/b");
+        source.duringLoad.set(() -> clock.advance(Duration.ofSeconds(47)));
+        cache.refresh("stub", "a");
+        executor.runAll();
+
+        source.failure = new ContentSourceException(ContentSourceException.Kind.UNREACHABLE,
+                "http://nas.lan/feed?token=hush did not answer");
+        source.duringLoad.set(() -> clock.advance(Duration.ofSeconds(60)));
+        cache.refresh("stub", "b");
+        executor.runAll();
+
+        source.failure = null;
+        source.duringLoad.set(() -> clock.advance(Duration.ofSeconds(30)));
+        cache.refresh("stub", "a");
+        executor.runAll();
+
+        assertThat(output.getOut().lines().filter(line -> line.contains("RailCache")))
+                .hasSize(2)
+                .allMatch(line -> line.contains(" INFO "))
+                .noneMatch(line -> line.contains("nas.lan") || line.contains("hush"))
+                .satisfiesExactly(line -> assertThat(line).endsWith("Rail stub/a took 47 s to load"),
+                        line -> assertThat(line).endsWith("Rail stub/b took 60 s to fail"));
     }
 }
