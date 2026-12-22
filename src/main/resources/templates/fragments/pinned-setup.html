@@ -35,17 +35,17 @@
             <form method="post" th:action="@{/setup/sources/pinned/{id}/move(id=${pin.id()})}">
                 <input type="hidden" name="direction" value="up">
                 <button type="submit" th:disabled="${pin.first()}"
-                        th:attr="aria-label=|Move ${pin.title()} up|">Move up</button>
+                        th:aria-label="|Move up: ${pin.title()}|">Move up</button>
             </form>
             <form method="post" th:action="@{/setup/sources/pinned/{id}/move(id=${pin.id()})}">
                 <input type="hidden" name="direction" value="down">
                 <button type="submit" th:disabled="${pin.last()}"
-                        th:attr="aria-label=|Move ${pin.title()} down|">Move down</button>
+                        th:aria-label="|Move down: ${pin.title()}|">Move down</button>
             </form>
 
             <form method="post" th:action="@{/setup/sources/pinned/{id}/remove(id=${pin.id()})}"
                   th:data-confirm="|Remove ${pin.title()} from your pinned links?|">
-                <button type="submit" class="danger">Remove</button>
+                <button type="submit" class="danger" th:aria-label="|Remove: ${pin.title()}|">Remove</button>
             </form>
         </li>
     </ol>
