@@ -16,8 +16,10 @@ import dev.andre.homecontrol.adapters.androidtv.protocol.FakeRemoteServer;
 import dev.andre.homecontrol.adapters.androidtv.protocol.DisconnectCause;
 import dev.andre.homecontrol.adapters.androidtv.protocol.RemoteConnection;
 import dev.andre.homecontrol.adapters.androidtv.protocol.RemoteListener;
+import dev.andre.homecontrol.adapters.androidtv.protocol.TlsSockets;
 import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
 import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
@@ -27,18 +29,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.io.IOException;
+import java.net.ConnectException;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -227,7 +234,8 @@ class AndroidTvSessionTest {
     @Test
     void launchedMediaExpiresWhileTheSessionReconnects() throws Exception {
         AndroidTvTimings quick = new AndroidTvTimings(Duration.ofSeconds(10), Duration.ofMillis(300),
-                Duration.ofMillis(300), AndroidTvTimings.UNPAIRED_LATCH_AFTER, Duration.ofMillis(500), Duration.ZERO);
+                Duration.ofMillis(300), AndroidTvTimings.UNPAIRED_LATCH_AFTER, Duration.ofMinutes(2),
+                Duration.ofHours(1), Duration.ofMillis(500), Duration.ZERO);
         try (AndroidTvSession expiring = sessionWith(quick)) {
             expiring.start();
             await().until(() -> expiring.state().status() == DeviceStatus.CONNECTED);
@@ -322,6 +330,26 @@ class AndroidTvSessionTest {
         }
     }
 
+    /** Another device has the address, not a TV that may change its mind: it is left alone. */
+    @Test
+    void aDeviceWithAnotherCertificateIsNeverTriedAgain() {
+        Device impostor = AndroidTvSettings.device("shield-2", "Impostor", "127.0.0.1", fakeDevice.port(),
+                "0000000000000000000000000000000000000000000000000000000000000000", Instant.now());
+
+        try (AndroidTvSession pinned = new AndroidTvSession(impostor, ClientCertificate.generate("shield-remote"),
+                latchingWithProbes(Duration.ofMillis(50), Duration.ofMillis(50)), state -> {
+        }, null)) {
+            pinned.start();
+            await().until(() -> pinned.state().status() == DeviceStatus.UNPAIRED);
+
+            pinned.reconnectNow();
+
+            // Ten times the probe interval.
+            await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+                    .until(() -> fakeDevice.connections() == 1);
+        }
+    }
+
     @Test
     void anUnpairedDeviceSaysItMustBePairedAgain() {
         Device impostor = AndroidTvSettings.device("shield-2", "Impostor", "127.0.0.1", fakeDevice.port(),
@@ -387,7 +415,7 @@ class AndroidTvSessionTest {
         // Spec section 8 class 1: an unreachable device (asleep, rebooting, moved) is a
         // NETWORK failure, so the session retries with backoff indefinitely. It must never
         // be mistaken for class 2, a certificate rejection, which latches UNPAIRED and
-        // never schedules another attempt.
+        // is then tried only rarely.
         Device unreachable = AndroidTvSettings.device("shield-unreachable", "Unreachable", "127.0.0.1",
                 closedPort(), null, Instant.now());
         AtomicInteger attempts = new AtomicInteger();
@@ -583,6 +611,254 @@ class AndroidTvSessionTest {
             assertThat(fakeDevice.connections()).isEqualTo(5);
             assertThat(publishedConnected).isFalse();
         }
+    }
+
+    /** Latches on the fifth verdict in a row, then tries again after {@code first}, doubling up to {@code max}. */
+    private static AndroidTvTimings latchingWithProbes(Duration first, Duration max) {
+        return LATCH_ON_COUNT.withUnpairedProbes(first, max);
+    }
+
+    /** What the session published from the moment it latched. */
+    private static List<DeviceStatus> sinceLatched(RecordingStateListener states) {
+        return states.all().stream().map(DeviceState::status).dropWhile(status -> status != DeviceStatus.UNPAIRED).toList();
+    }
+
+    /** A TV that refused the key for a while and takes it again needs no restart and no new pairing. */
+    @Test
+    void aLatchedTvThatTakesTheKeyAgainConnectsByItself() throws Exception {
+        fakeDevice.refuseClients(true);
+        RecordingStateListener states = new RecordingStateListener();
+
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(300), Duration.ofMillis(300)),
+                states); LoggedLines lines = new LoggedLines(AndroidTvSession.class)) {
+            latched.start();
+            await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+            await().until(() -> fakeDevice.connections() >= 7); // two refused tries more
+
+            fakeDevice.refuseClients(false);
+
+            await().until(() -> latched.state().status() == DeviceStatus.CONNECTED);
+            assertThat(sinceLatched(states)).containsExactly(DeviceStatus.UNPAIRED, DeviceStatus.CONNECTED);
+            assertThat(lines.at(Level.INFO)).last().asString().isEqualTo("Device shield-1 accepts its pairing again");
+            latched.sendKey(RemoteKey.HOME);
+            assertThat(fakeDevice.nextKeyPress()).isEqualTo(3);
+        }
+    }
+
+    /**
+     * Opens a connection to the fake device, or fails with what {@code failure} supplies, and keeps when each attempt
+     * came.
+     */
+    private final class CountingOpener implements AndroidTvSession.ConnectionOpener {
+
+        private final ClientCertificate credential = ClientCertificate.generate("shield-remote");
+        private final List<Long> attempts = new CopyOnWriteArrayList<>();
+        private volatile Supplier<IOException> failure = CountingOpener::refused;
+
+        static IOException refused() {
+            return new RemoteConnection.UnpairedException("bad certificate", null);
+        }
+
+        @Override
+        public RemoteConnection open(RemoteListener listener) throws IOException {
+            attempts.add(System.nanoTime());
+            Supplier<IOException> failing = failure;
+            if (failing != null) {
+                throw failing.get();
+            }
+            return RemoteConnection.connect("127.0.0.1", fakeDevice.port(), credential, 10_000, listener);
+        }
+
+        void awaitAttempts(int count, Duration atMost) {
+            await().atMost(atMost).until(() -> attempts.size() >= count);
+        }
+
+        long gapMillis(int from) {
+            return Duration.ofNanos(attempts.get(from + 1) - attempts.get(from)).toMillis();
+        }
+    }
+
+    private AndroidTvSession sessionWith(AndroidTvTimings timings, Consumer<DeviceState> states,
+                                         CountingOpener opener) {
+        return new AndroidTvSession(
+                AndroidTvSettings.device("shield-1", "Test Shield", "127.0.0.1", fakeDevice.port(), null, Instant.now()),
+                opener.credential, timings, states, opener);
+    }
+
+    @Test
+    void aLatchedSessionTriesEverMoreRarelyAndStaysUnpairedAndQuiet() {
+        CountingOpener opener = new CountingOpener();
+        RecordingStateListener states = new RecordingStateListener();
+
+        try (LoggedLines lines = new LoggedLines(AndroidTvSession.class);
+             AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(200), Duration.ofMillis(800)),
+                     states, opener)) {
+            latched.start();
+            opener.awaitAttempts(9, Duration.ofSeconds(10));
+
+            assertThat(opener.gapMillis(4)).isGreaterThanOrEqualTo(190);
+            assertThat(opener.gapMillis(5)).isGreaterThanOrEqualTo(390);
+            assertThat(opener.gapMillis(6)).isGreaterThanOrEqualTo(790);
+            assertThat(opener.gapMillis(7)).as("the longest wait").isBetween(790L, 1590L);
+            assertThat(sinceLatched(states)).containsExactly(DeviceStatus.UNPAIRED);
+            assertThat(lines.at(Level.WARN)).singleElement().asString().contains("shield-1");
+            assertThat(lines.at(Level.INFO)).as("the four verdicts before the latch").hasSize(4);
+        }
+    }
+
+    /** A TV that cannot be reached meanwhile has not taken the key: it still needs pairing, and says nothing new. */
+    @Test
+    void aLatchedTvThatCannotBeReachedStaysUnpairedUntilItTakesTheKey() {
+        CountingOpener opener = new CountingOpener();
+        RecordingStateListener states = new RecordingStateListener();
+
+        try (LoggedLines lines = new LoggedLines(AndroidTvSession.class);
+             AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(100), Duration.ofMillis(100)),
+                     states, opener)) {
+            latched.start();
+            await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+            int linesAtLatch = lines.at(Level.INFO).size();
+
+            opener.failure = () -> new ConnectException("Connection refused");
+            opener.awaitAttempts(opener.attempts.size() + 3, Duration.ofSeconds(5));
+            assertThat(sinceLatched(states)).containsExactly(DeviceStatus.UNPAIRED);
+            assertThat(lines.at(Level.INFO)).hasSize(linesAtLatch);
+
+            opener.failure = null;
+            await().until(() -> latched.state().status() == DeviceStatus.CONNECTED);
+            assertThat(sinceLatched(states)).containsExactly(DeviceStatus.UNPAIRED, DeviceStatus.CONNECTED);
+        }
+    }
+
+    /** One that answers and then says nothing, or hangs up politely, has not taken the key either. */
+    @Test
+    void aLatchedTvThatStallsAfterTheTlsHandshakeStaysUnpaired() throws Exception {
+        CountingOpener opener = new CountingOpener();
+        RecordingStateListener states = new RecordingStateListener();
+
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(100), Duration.ofMillis(100)),
+                states, opener)) {
+            latched.start();
+            await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+            FakeRemoteServer.ConnectionGate stalled = fakeDevice.pauseNextRemoteHandshake();
+            opener.failure = null;
+            stalled.awaitEntered();
+            Action.PressKey home = new Action.PressKey(RemoteKey.HOME);
+            assertThatThrownBy(() -> latched.execute(home))
+                    .isInstanceOf(DeviceOfflineException.class)
+                    .hasMessage("Test Shield must be paired again before it can be controlled");
+
+            fakeDevice.hangUp();
+            stalled.release();
+
+            await().until(() -> latched.state().status() == DeviceStatus.CONNECTED);
+            assertThat(fakeDevice.connections()).isEqualTo(2);
+            assertThat(sinceLatched(states)).containsExactly(DeviceStatus.UNPAIRED, DeviceStatus.CONNECTED);
+        }
+    }
+
+    @Test
+    void aLatchedTvThatAnnouncesItselfIsTriedAtOnce() {
+        CountingOpener opener = new CountingOpener();
+
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofHours(1), Duration.ofHours(1)),
+                state -> { }, opener)) {
+            latched.start();
+            await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+
+            opener.failure = null;
+            latched.reconnectNow();
+
+            await().until(() -> latched.state().status() == DeviceStatus.CONNECTED);
+            assertThat(opener.attempts).hasSize(6);
+        }
+    }
+
+    /** A TV that boots announces itself before it takes the key, so the waits after an announcement start over. */
+    @Test
+    void anAnnouncementBringsTheShortWaitsBack() {
+        CountingOpener opener = new CountingOpener();
+
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(200), Duration.ofHours(1)),
+                state -> { }, opener)) {
+            latched.start();
+            opener.awaitAttempts(8, Duration.ofSeconds(10)); // the wait after the eighth is 1.6 s, then 3.2 s
+
+            int before = opener.attempts.size();
+            latched.reconnectNow();
+
+            // At once, then after 200 ms and 400 ms. Without the short waits the third would come after 4.8 s.
+            opener.awaitAttempts(before + 3, Duration.ofSeconds(4));
+            assertThat(latched.state().status()).isEqualTo(DeviceStatus.UNPAIRED);
+        }
+    }
+
+    /** Once it is back it is a TV like any other: an outage is retried soon, and one refusal is no verdict. */
+    @Test
+    void aTvThatTookTheKeyAgainReconnectsAsBefore() throws Exception {
+        CountingOpener opener = new CountingOpener();
+        RecordingStateListener states = new RecordingStateListener();
+
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofHours(1), Duration.ofHours(1)),
+                states, opener)) {
+            latched.start();
+            await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+            opener.failure = null;
+            latched.reconnectNow();
+            await().until(() -> latched.state().status() == DeviceStatus.CONNECTED);
+            states.clear();
+
+            fakeDevice.closeNextConnections(2);
+            fakeDevice.hangUp();
+
+            await().until(() -> fakeDevice.connections() == 4 && latched.state().status() == DeviceStatus.CONNECTED);
+            assertThat(states.all()).extracting(DeviceState::status).doesNotContain(DeviceStatus.UNPAIRED);
+        }
+    }
+
+    /** The TV at the address turns out to be another one while this session is latched. */
+    @Test
+    void aLatchedSessionThatMeetsAnotherCertificateStops() {
+        CountingOpener opener = new CountingOpener();
+
+        try (AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(50), Duration.ofMillis(50)),
+                state -> { }, opener)) {
+            latched.start();
+            await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+            int before = opener.attempts.size();
+            opener.failure = () -> new TlsSockets.CertificateMismatchException("another certificate", null);
+            opener.awaitAttempts(before + 1, Duration.ofSeconds(5));
+
+            await().during(Duration.ofMillis(500)).until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+            int stoppedAt = opener.attempts.size();
+            latched.reconnectNow();
+
+            await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+                    .until(() -> opener.attempts.size() == stoppedAt);
+        }
+    }
+
+    /** The household forgot the device or paired it again: its session is closed, and a new one has the new key. */
+    @Test
+    void aClosedSessionIsNeverTriedAgain() {
+        CountingOpener opener = new CountingOpener();
+        RecordingStateListener states = new RecordingStateListener();
+        AndroidTvSession latched = sessionWith(latchingWithProbes(Duration.ofMillis(100), Duration.ofMillis(100)),
+                states, opener);
+        latched.start();
+        await().until(() -> latched.state().status() == DeviceStatus.UNPAIRED);
+
+        latched.close();
+        opener.failure = null;
+        int atClose = opener.attempts.size();
+        int published = states.all().size();
+        latched.reconnectNow();
+
+        // Five times the wait of a latched session.
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
+            assertThat(opener.attempts).hasSize(atClose);
+            assertThat(states.all()).hasSize(published);
+        });
     }
 
     @Test

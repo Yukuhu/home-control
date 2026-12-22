@@ -9,12 +9,11 @@ import java.util.function.Supplier;
 /**
  * Drives a push-style session's {@code connect()} on its {@link SessionLoop}. The first attempt runs at once.
  * {@code RETRY} tries again after the backoff's next delay; {@code CONNECTED} resets the backoff; {@code PENDING} waits
- * for the session to call {@link #connected()} or {@link #lost()}; {@code STOP}, like {@link #stop()}, ends the
- * attempts for good: a session that must start over, after a new pairing, is replaced by its owner. While connected,
- * while an attempt waits, or once stopped, {@link #reconnectNow()} and {@link #retryIn} do nothing. The session's
- * policies, such as when to stop, stay in its {@code connect()}. The session calls {@link #lost()},
- * {@link #connected()} and {@link #stop()} on its loop: they change the phase and the backoff without a lock, so a
- * call from another thread could race an attempt.
+ * for the session to call {@link #connected()} or {@link #lost()}; {@code STOP} ends the attempts for good: a session
+ * that must start over, after a new pairing, is replaced by its owner. While connected, while an attempt waits, or once
+ * stopped, {@link #reconnectNow()} and {@link #retryIn} do nothing. The session's policies, such as when to stop, stay
+ * in its {@code connect()}. The session calls {@link #lost()}, {@link #lost(Duration)} and {@link #connected()} on its
+ * loop: they change the phase and the backoff without a lock, so a call from another thread could race an attempt.
  */
 public final class Reconnector {
 
@@ -51,18 +50,27 @@ public final class Reconnector {
         loop.schedule(this::attempt, backoff.next());
     }
 
+    /** Like {@link #lost()}, but tries after {@code wait}, and with a fresh backoff from then on. */
+    public void lost(Duration wait) {
+        if (phase == Phase.STOPPED) {
+            return;
+        }
+        phase = Phase.TRYING;
+        retryIn(wait);
+    }
+
     /** A {@code PENDING} attempt became usable. */
     public void connected() {
         if (phase == Phase.WAITING) {
-            phase = Phase.CONNECTED;
-            backoff.reset();
+            nowConnected();
         }
     }
 
-    /** Ends the attempts for good: the session found that connecting again cannot help. */
-    public void stop() {
-        phase = Phase.STOPPED;
-        loop.cancelPending();
+    /** What is left of a wait asked for ends too: {@link #reconnectNow()} can connect before it is over. */
+    private void nowConnected() {
+        phase = Phase.CONNECTED;
+        backoff.reset();
+        waitUntil = System.nanoTime();
     }
 
     /** Tries at once with a fresh backoff, unless connected, waiting or stopped. */
@@ -79,7 +87,10 @@ public final class Reconnector {
         });
     }
 
-    /** Tries after {@code wait} with a fresh backoff, unless connected, waiting or stopped: a TV that was just woken. */
+    /**
+     * Tries after {@code wait} with a fresh backoff, unless connected, waiting or stopped: a TV that was just woken, or
+     * one that refuses this session and is tried only rarely.
+     */
     public void retryIn(Duration wait) {
         if (phase != Phase.TRYING) {
             return;
@@ -87,10 +98,6 @@ public final class Reconnector {
         backoff.reset();
         waitUntil = System.nanoTime() + wait.toNanos();
         loop.schedule(this::attempt, wait);
-    }
-
-    public boolean stopped() {
-        return phase == Phase.STOPPED;
     }
 
     private void attempt() {
@@ -104,14 +111,8 @@ public final class Reconnector {
             log.warn("{}: a connection attempt failed unexpectedly", loop.name(), e);
             outcome = Outcome.RETRY;
         }
-        if (phase == Phase.STOPPED) {
-            return; // the session stopped while it was connecting
-        }
         switch (outcome) {
-            case CONNECTED -> {
-                phase = Phase.CONNECTED;
-                backoff.reset();
-            }
+            case CONNECTED -> nowConnected();
             case PENDING -> phase = Phase.WAITING;
             case RETRY -> {
                 // A wait asked for while this attempt ran (a TV just woken) still stands, and the backoff stays fresh.
