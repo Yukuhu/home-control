@@ -45,6 +45,7 @@ export function initTouchpad(root = document) {
             tab.setAttribute("aria-selected", String(tab.dataset.mode === mode));
             tab.tabIndex = tab.dataset.mode === mode ? 0 : -1;
         }
+        root.getElementById("remote-layout").setAttribute("aria-labelledby", `mode-${mode}`);
         writeMode(mode);
     }
 
@@ -61,7 +62,6 @@ export function initTouchpad(root = document) {
     function setAvailable(value) {
         available = value;
         pad.setAttribute("aria-disabled", String(!value));
-        drawer.querySelector(".remote-controls")?.setAttribute("aria-disabled", String(!value));
         if (!value) cancel();
     }
 

@@ -10,6 +10,8 @@ import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.KeyPress;
 import dev.andre.homecontrol.core.RemoteKey;
 
+import java.util.regex.Pattern;
+
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -164,6 +166,10 @@ class TouchpadE2eTest extends E2eApplicationTest {
 
             assertThat(page.locator("#toast")).containsText("The device is not connected");
             org.assertj.core.api.Assertions.assertThat(fakeDevices.recorded("living")).hasSize(before);
+            // The buttons beside it only step back, as they work: Power may wake the device.
+            Locator buttons = page.locator("#remote-drawer .remote-controls");
+            assertThat(buttons).hasCSS("opacity", "0.8");
+            assertThat(buttons).not().hasAttribute("aria-disabled", Pattern.compile(".*"));
         }
     }
 
