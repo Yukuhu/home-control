@@ -17,7 +17,7 @@ Every setting, as a Spring property or an environment variable.
 | `home-control.cast.*` | see `CastProperties` | Cast receiver heartbeat interval, stale timeout, reconnect backoff, and command/load timeouts |
 | `home-control.ssdp.enabled` | `true` | SSDP discovery for smart TVs |
 | `home-control.webos.enabled` | `true` | LG webOS module (`HOME_CONTROL_WEBOS_ENABLED`) |
-| `home-control.webos.pairing-timeout` | `60s` | How long pairing waits for the prompt |
+| `home-control.webos.pairing-timeout` | `60s` | How long the TV's prompt may wait for an answer: when pairing, and when a TV forgot Home Control and asks again |
 | `home-control.webos.liveness-interval` | `30s` | How often a connected LG TV is checked; no answer means it is gone |
 | `home-control.tizen.enabled` | `true` | Samsung Tizen module (`HOME_CONTROL_TIZEN_ENABLED`) |
 | `home-control.tizen.client-name` | `Home Control` | Name shown in the Samsung Allow prompt |

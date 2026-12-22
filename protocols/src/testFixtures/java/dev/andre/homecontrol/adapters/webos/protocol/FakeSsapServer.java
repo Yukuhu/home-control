@@ -38,6 +38,7 @@ public class FakeSsapServer implements AutoCloseable {
     private final Set<String> ignored = ConcurrentHashMap.newKeySet();
     private final List<FakeWebSocketServer.Connection> mainConnections = new CopyOnWriteArrayList<>();
     private volatile Prompt prompt = Prompt.ACCEPT;
+    private volatile String clientKey = CLIENT_KEY;
     private volatile String foregroundApp = "com.webos.app.home";
     private volatile int volume = 12;
     private volatile boolean muted;
@@ -91,12 +92,27 @@ public class FakeSsapServer implements AutoCloseable {
         return server.connections();
     }
 
+    /** Connections that are open now. */
+    public int openConnections() {
+        return server.openConnections();
+    }
+
     public int registrations() {
         return registrations.get();
     }
 
     public void setPrompt(Prompt answer) {
         prompt = answer;
+    }
+
+    /** The TV was reset: it knows no client any more, and hands {@code key} to the next one the household allows. */
+    public void forgetClients(String key) {
+        clientKey = key;
+    }
+
+    /** The household answers the prompt that {@link Prompt#IGNORE} left on the TV's screen. */
+    public void answerPrompt(Prompt answer) {
+        answerPrompt(mainConnections.getLast(), answer);
     }
 
     public void refuseConnections(boolean refuse) {
@@ -163,12 +179,16 @@ public class FakeSsapServer implements AutoCloseable {
 
     private void register(FakeWebSocketServer.Connection connection, String key) {
         registrations.incrementAndGet();
-        if (CLIENT_KEY.equals(key)) {
+        if (clientKey.equals(key)) {
             connection.send(registered());
             return;
         }
         connection.send("{\"type\":\"response\",\"id\":\"register_0\",\"payload\":{\"pairingType\":\"PROMPT\",\"returnValue\":true}}");
-        switch (prompt) {
+        answerPrompt(connection, prompt);
+    }
+
+    private void answerPrompt(FakeWebSocketServer.Connection connection, Prompt answer) {
+        switch (answer) {
             case ACCEPT -> connection.send(registered());
             case DECLINE -> connection.send(
                     "{\"type\":\"error\",\"id\":\"register_0\",\"error\":\"403 User denied access\",\"payload\":{}}");
@@ -249,8 +269,8 @@ public class FakeSsapServer implements AutoCloseable {
         connection.send(response(id, "{\"returnValue\":true}"));
     }
 
-    private static String registered() {
-        return "{\"type\":\"registered\",\"id\":\"register_0\",\"payload\":{\"client-key\":\"" + CLIENT_KEY + "\"}}";
+    private String registered() {
+        return "{\"type\":\"registered\",\"id\":\"register_0\",\"payload\":{\"client-key\":\"" + clientKey + "\"}}";
     }
 
     private static String response(String id, String payload) {

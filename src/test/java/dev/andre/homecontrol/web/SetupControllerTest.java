@@ -333,6 +333,17 @@ class SetupControllerTest extends WebSliceTest {
         assertThat(page).contains("<a href=\"#devices\">pair it there</a>").doesNotContain("href=\"#bluetooth\"");
     }
 
+    /** Pairing it here as well would put the same question on the TV a second time. */
+    @Test
+    void aTvThatAsksOnItsOwnScreenIsNotToBePairedHere() throws Exception {
+        String page = pairedDevices(DeviceState.unpaired("accept the request on the TV's screen"),
+                needingPairing(DeviceKind.WEBOS, "webos", "10.0.0.5"));
+
+        assertThat(wordsOf(page)).contains("Needs pairing again: accept the request on the TV&#39;s screen. ")
+                .doesNotContain("pair it", "If its address has changed");
+        assertThat(page).doesNotContain("href=\"#devices\"");
+    }
+
     @Test
     void aBluetoothSpeakerThatNeedsPairingAgainIsPairedFromItsOwnSection() throws Exception {
         String page = pairedDevices(needingPairing(DeviceKind.BLUETOOTH, "bluetooth", "AA:BB:CC:DD:EE:FF"));
@@ -348,8 +359,12 @@ class SetupControllerTest extends WebSliceTest {
 
     /** The page's list of devices, where {@code refusing} no longer accepts its pairing. */
     private String pairedDevices(Device refusing, Device... others) throws Exception {
+        return pairedDevices(DeviceState.unpaired(), refusing, others);
+    }
+
+    private String pairedDevices(DeviceState refused, Device refusing, Device... others) throws Exception {
         given(devices.devices()).willReturn(Stream.concat(Stream.of(refusing), Stream.of(others)).toList());
-        given(devices.states()).willReturn(Map.of(refusing.id(), DeviceState.unpaired()));
+        given(devices.states()).willReturn(Map.of(refusing.id(), refused));
         return section(mockMvc.perform(get("/setup")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "paired-devices");
     }

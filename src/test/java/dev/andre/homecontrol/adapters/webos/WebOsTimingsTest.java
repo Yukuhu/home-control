@@ -16,6 +16,6 @@ class WebOsTimingsTest {
 
         assertThat(WebOsTimings.from(properties)).isEqualTo(new WebOsTimings(Duration.ofSeconds(2),
                 Duration.ofSeconds(32),
-                Duration.ofSeconds(5), Duration.ofSeconds(34), Duration.ofSeconds(11)));
+                Duration.ofSeconds(5), Duration.ofSeconds(34), Duration.ofSeconds(61)));
     }
 }

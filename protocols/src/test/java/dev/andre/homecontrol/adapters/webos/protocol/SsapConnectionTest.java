@@ -10,14 +10,17 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -105,13 +108,55 @@ class SsapConnectionTest {
                         e -> assertThat(e.reason()).isEqualTo(SsapPairingException.Reason.TIMED_OUT));
     }
 
+    /** The TV shows its prompt for a key it forgot too; the household's Allow there brings a new key. */
     @Test
-    void aStoredKeyTheTvForgotIsRejected() throws IOException {
+    void aStoredKeyTheTvForgotWaitsForThePromptAndReturnsTheNewKey() throws Exception {
+        server.setPrompt(FakeSsapServer.Prompt.IGNORE);
+        server.forgetClients("a-new-key");
+        SsapConnection opened = open();
+        CountDownLatch asked = new CountDownLatch(1);
+        CompletableFuture<String> key = CompletableFuture.supplyAsync(() -> {
+            try {
+                return opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(5), asked::countDown);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        assertThat(asked.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(key).isNotDone();
+        server.answerPrompt(FakeSsapServer.Prompt.ACCEPT);
+
+        assertThat(key.get(5, TimeUnit.SECONDS)).isEqualTo("a-new-key");
+    }
+
+    @Test
+    void aStoredKeyTheTvForgotIsDeclinedWhenTheHouseholdSaysNo() throws IOException {
+        server.setPrompt(FakeSsapServer.Prompt.DECLINE);
+        SsapConnection opened = open();
+
+        assertThatThrownBy(() -> opened.register("stale", Duration.ofSeconds(2)))
+                .isInstanceOfSatisfying(SsapPairingException.class,
+                        e -> assertThat(e.reason()).isEqualTo(SsapPairingException.Reason.DECLINED));
+    }
+
+    @Test
+    void aStoredKeyTheTvForgotTimesOutWhenNobodyAnswersThePrompt() throws IOException {
+        server.setPrompt(FakeSsapServer.Prompt.IGNORE);
         SsapConnection opened = open();
 
         assertThatThrownBy(() -> opened.register("stale", Duration.ofSeconds(1)))
                 .isInstanceOfSatisfying(SsapPairingException.class,
-                        e -> assertThat(e.reason()).isEqualTo(SsapPairingException.Reason.KEY_REJECTED));
+                        e -> assertThat(e.reason()).isEqualTo(SsapPairingException.Reason.TIMED_OUT));
+    }
+
+    @Test
+    void aStoredKeyTheTvKnowsAsksNobody() throws IOException {
+        AtomicInteger prompts = new AtomicInteger();
+
+        open().register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1), prompts::incrementAndGet);
+
+        assertThat(prompts).hasValue(0);
     }
 
     @Test

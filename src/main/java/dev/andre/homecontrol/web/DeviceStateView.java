@@ -8,6 +8,7 @@ import dev.andre.homecontrol.core.DeviceStatus;
  * A device's state with the words and the scale the pages show it in. The templates and the live updates both use it,
  * so {@code state-view.js} only puts these labels in place. In JSON they stand next to the state's own fields.
  *
+ * @param statusLabel   the status, and what the household can do about it now when the device says so
  * @param appLabel      null when the device reports no app in front
  * @param volumePercent the volume within the device's own range, on the scale of the sliders
  * @param volumeLabel   empty when the device reports no volume
@@ -17,7 +18,7 @@ public record DeviceStateView(@JsonUnwrapped DeviceState state, String statusLab
 
     public static DeviceStateView of(DeviceState state) {
         int percent = volumePercent(state);
-        return new DeviceStateView(state, DeviceLabels.status(state.status()), DeviceLabels.app(state.currentApp()),
+        return new DeviceStateView(state, statusLabel(state), DeviceLabels.app(state.currentApp()),
                 percent, volumeLabel(state, percent));
     }
 
@@ -28,6 +29,11 @@ public record DeviceStateView(@JsonUnwrapped DeviceState state, String statusLab
     /** The device refused the pairing it has, so the page links to where it is paired again. */
     public boolean needsPairing() {
         return state.status() == DeviceStatus.UNPAIRED;
+    }
+
+    private static String statusLabel(DeviceState state) {
+        String label = DeviceLabels.status(state.status());
+        return state.statusHint() == null ? label : label + ": " + state.statusHint();
     }
 
     private static int volumePercent(DeviceState state) {
