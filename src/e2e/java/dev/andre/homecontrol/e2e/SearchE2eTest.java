@@ -3,6 +3,7 @@ package dev.andre.homecontrol.e2e;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,9 +12,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 /**
  * The search box with a fast source ({@link FakeContentSource}) and a slow one ({@link FakeSleepingSource}): each
@@ -25,6 +28,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 class SearchE2eTest extends E2eApplicationTest {
 
     private static final String RESULTS = "#search-results";
+    private static final String ON_DEMAND = RESULTS + " .search-on-demand .search-more";
+    private static final String BUNNY = ".tile[data-item='clip-1']";
     /** On "Searching…" while a request it shows for is running. */
     private static final Pattern RUNNING = Pattern.compile("\\bhtmx-request\\b");
 
@@ -154,7 +159,7 @@ class SearchE2eTest extends E2eApplicationTest {
             page.locator("#search-q").fill("sintel");
             assertThat(status).hasText("1 result from E2E");
 
-            page.locator(RESULTS + " .search-on-demand .search-more").click();
+            page.locator(ON_DEMAND).click();
 
             assertThat(status).hasText("1 result from E2E. Nothing found on Archive");
         }
@@ -202,7 +207,7 @@ class SearchE2eTest extends E2eApplicationTest {
             Locator searching = page.locator(".search-pending");
             assertThat(searching).not().hasClass(RUNNING);
 
-            Locator button = page.locator(RESULTS + " .search-on-demand .search-more");
+            Locator button = page.locator(ON_DEMAND);
             assertThat(button).hasText("Search Archive");
             button.click();
             assertThat(searching).hasClass(RUNNING);
@@ -211,6 +216,186 @@ class SearchE2eTest extends E2eApplicationTest {
 
             assertThat(page.locator("#rails")).isVisible();
             assertThat(searching).not().hasClass(RUNNING);
+        }
+    }
+
+    /** Searches for {@code query} with Archive waiting for its button, and answers that button, which has the focus. */
+    private Locator openOnTheSearchOnDemand(Page page, String query) {
+        archive.onDemand();
+        noteSentKeys(page);
+        page.navigate("/?device=living");
+        page.locator("#search-q").fill(query);
+        assertThat(section(page, "e2e").locator(".tile[data-item]")).hasCount(1);
+        Locator button = page.locator(ON_DEMAND);
+        button.focus();
+        return button;
+    }
+
+    /** The results take the button's place. Whoever pressed it on the keyboard means them with the next key, not the TV. */
+    @BrowserTest
+    void aSearchOnDemandHandsTheFocusToItsFirstResult(String browser) {
+        archive.wake();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.setViewportSize(390, 500);
+            openOnTheSearchOnDemand(page, "bunny")
+                    .evaluate("el => el.scrollIntoView({ block: 'end', behavior: 'instant' })");
+
+            page.keyboard().press("Enter");
+
+            Locator found = section(page, "archive").locator(".tile[data-item='archive-1']");
+            assertThat(found).isFocused();
+            assertThat(found).isInViewport(new LocatorAssertions.IsInViewportOptions().setRatio(0.9));
+            page.keyboard().press("ArrowDown");
+            page.keyboard().press("Enter");
+            assertThat(page.locator("#sheet-title")).hasText("Bunny Archive");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    /** Nobody asked for the keyboard focus with a click: the page stays where it is, and the keys stay the TV's. */
+    @BrowserTest
+    void aSearchOnDemandPressedWithTheMouseScrollsNothingAndLeavesTheKeysToTheTv(String browser) {
+        archive.wake();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.setViewportSize(390, 500);
+            Locator button = openOnTheSearchOnDemand(page, "bunny");
+            button.evaluate("el => { el.blur(); el.scrollIntoView({ block: 'end', behavior: 'instant' }); }");
+            double scrolled = scrollY(page);
+
+            button.click();
+
+            assertThat(section(page, "archive").locator(".tile[data-item='archive-1']")).isVisible();
+            org.assertj.core.api.Assertions.assertThat(scrollY(page)).isCloseTo(scrolled, within(1.0));
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_DOWN");
+        }
+    }
+
+    @BrowserTest
+    void aSearchOnDemandPressedWithTheMouseThatFindsNothingLeavesTheKeysToTheTv(String browser) {
+        archive.wake();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openOnTheSearchOnDemand(page, "sintel").evaluate("el => el.blur()");
+
+            page.locator(ON_DEMAND).click();
+
+            Locator message = section(page, "archive").locator(".rail-empty");
+            assertThat(message).hasText("Nothing found on Archive");
+            page.keyboard().press("ArrowDown");
+            message.click();
+            page.keyboard().press("m");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_DOWN", "VOLUME_MUTE");
+        }
+    }
+
+    private static double scrollY(Page page) {
+        return ((Number) page.evaluate("() => window.scrollY")).doubleValue();
+    }
+
+    @BrowserTest
+    void aSearchOnDemandThatFindsNothingHandsTheFocusToItsMessage(String browser) {
+        archive.wake();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openOnTheSearchOnDemand(page, "sintel");
+
+            page.keyboard().press("Enter");
+
+            Locator message = section(page, "archive").locator(".rail-empty");
+            assertThat(message).hasText("Nothing found on Archive");
+            assertThat(message).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    @BrowserTest
+    void aSearchOnDemandThatFailsHandsTheFocusToTheReason(String browser) {
+        archive.unreachable();
+        archive.wake();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openOnTheSearchOnDemand(page, "bunny");
+
+            page.keyboard().press("Enter");
+
+            Locator reason = page.locator(RESULTS + " > .rail-error");
+            assertThat(reason).hasText("Archive is unreachable");
+            assertThat(reason).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    /** The search may take half a minute; whoever does something else meanwhile is not called back. */
+    @BrowserTest
+    void aSearchOnDemandLeavesSomeoneWhoMovedOnAlone(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openOnTheSearchOnDemand(page, "bunny");
+            page.keyboard().press("Enter");
+            assertThat(page.locator(".search-pending")).hasClass(RUNNING);
+
+            Locator other = section(page, "e2e").locator(BUNNY);
+            other.focus();
+            archive.wake();
+
+            assertThat(section(page, "archive").locator(".tile[data-item='archive-1']")).isVisible();
+            assertThat(other).isFocused();
+        }
+    }
+
+    /** Finds "Big Buck Bunny", and searches for {@code query}, whose results the page gets once the test resumes them. */
+    private Route holdTheNextSearch(Page page, String query) {
+        archive.wake();
+        noteSentKeys(page);
+        page.navigate("/?device=living");
+        page.locator("#search-q").fill("bunny");
+        assertThat(section(page, "e2e").locator(BUNNY)).isVisible();
+        AtomicReference<Route> next = new AtomicReference<>();
+        page.route("**/search/results?q=" + query, next::set);
+        page.locator("#search-q").fill(query);
+        page.waitForCondition(() -> next.get() != null);
+        return next.get();
+    }
+
+    /** Someone quick is among the last query's results already when the next query's replace them. */
+    @BrowserTest
+    void theNextQuerysResultsKeepTheFocusOfTheLastOnes(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Route next = holdTheNextSearch(page, "sintel");
+            section(page, "e2e").locator(BUNNY).focus();
+
+            next.resume();
+
+            assertThat(section(page, "e2e").locator(".tile[data-item='clip-2']")).isVisible();
+            assertThat(page.locator(RESULTS)).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    @BrowserTest
+    void closingThePlaySheetOfAResultThatIsGoneLeavesTheFocusWithTheResults(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Route next = holdTheNextSearch(page, "sintel");
+            section(page, "e2e").locator(BUNNY).focus();
+            page.keyboard().press("Enter");
+            assertThat(page.locator("#sheet-title")).hasText("Big Buck Bunny");
+            next.resume();
+            assertThat(section(page, "e2e").locator(".tile[data-item='clip-2']")).isAttached();
+
+            page.keyboard().press("Escape");
+
+            assertThat(page.locator("#play-sheet")).isHidden();
+            assertThat(page.locator(RESULTS)).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
         }
     }
 

@@ -157,13 +157,15 @@ your installed themes. Your choice is remembered per browser, and other open tab
 along. Default and Cyberpunk are always available. **Setup → Appearance** lets you export,
 install and remove custom themes; see [Themes](themes.md) for sharing and recovery.
 
-Keyboard shortcuts on a desktop browser work when no button or form field is focused: arrow keys and Enter drive the D-pad,
+Keyboard shortcuts on a desktop browser work when nothing on the page is focused: arrow keys and Enter drive the D-pad,
 Backspace is Back, Space is Play/Pause, `h` is Home and `m` toggles mute, aimed at whichever
-device is selected. While the play sheet is open, no key goes to the device, not even while the sheet waits for it to start
-something. The arrows and Backspace also work while one of the remote's keys, such as **OK** or **Vol +**, is
-focused, for example after you clicked it; Enter and Space press that key. A held arrow repeats like a held button of the
-remote, and any other held key counts once. The touchpad takes the arrows, Enter and Space (both OK) while it is focused,
-by the same rule.
+device is selected. **Retry** goes away once it has worked, and **Search YouTube** once it has an answer. If you pressed
+one with the keyboard, what came in its place is focused then, even if that is only a message, so your next key does not
+go to the device; after a click nothing is focused, and the shortcuts work. While the play sheet is open, no key goes to
+the device, not even while the sheet waits for it to start something. The arrows and Backspace also work while one of the
+remote's keys, such as **OK** or **Vol +**, is focused, for example after you clicked it; Enter and Space press that key.
+A held arrow repeats like a held button of the remote, and any other held key counts once. The touchpad takes the arrows,
+Enter and Space (both OK) while it is focused, by the same rule.
 
 ## Opening links on a device
 

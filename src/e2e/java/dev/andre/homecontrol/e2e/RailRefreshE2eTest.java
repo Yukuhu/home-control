@@ -476,6 +476,31 @@ class RailRefreshE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** Whoever opened and closed the sheet with the mouse has no use for the keyboard focus, and drives the TV with it. */
+    @BrowserTest
+    void closingThePlaySheetOfAFilmThatIsGoneWithTheMouseLeavesTheKeysToTheTv(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            openDashboard(page);
+            film(page, "shelf-2").click();
+            assertThat(page.locator("#sheet-title")).hasText("Shelf film 2");
+            fakeContent.stockShelf(5, 9);
+            refreshShelf();
+            assertThat(film(page, "shelf-2")).hasCount(0);
+
+            page.locator("#play-sheet .sheet-close").click();
+
+            assertThat(page.locator("#play-sheet")).isHidden();
+            page.waitForFunction("() => document.activeElement === document.body");
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_DOWN");
+        }
+    }
+
     /** Search results cover the rails; once they are gone, everyone finds each rail where they left it. */
     @BrowserTest
     void railsThatChangeBehindSearchResultsStayWhereTheyWereScrolled(String browser) {
