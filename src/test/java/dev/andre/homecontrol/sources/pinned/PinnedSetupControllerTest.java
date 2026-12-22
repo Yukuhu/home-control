@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.sources.pinned;
 
 import dev.andre.homecontrol.core.playback.ContentKind;
+import dev.andre.homecontrol.core.playback.ServiceLinks;
 import dev.andre.homecontrol.storage.StorageException;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,11 @@ class PinnedSetupControllerTest extends WebSliceTest {
 
     private Pin pin(String id, String title) {
         return new Pin(id, URI.create("https://example.org/" + id), "web", title, "example.org", null,
+                ContentKind.VIDEO, null, Instant.parse("2026-09-16T10:00:00Z"));
+    }
+
+    private static Pin pin(String id, String url, String service) {
+        return new Pin(id, URI.create(url), service, "A title", null, null,
                 ContentKind.VIDEO, null, Instant.parse("2026-09-16T10:00:00Z"));
     }
 
@@ -112,6 +118,23 @@ class PinnedSetupControllerTest extends WebSliceTest {
         given(pins.all()).willReturn(List.of());
         mockMvc.perform(get("/setup"))
                 .andExpect(content().string(containsString("No pinned links yet.")));
+    }
+
+    /** A link to a media server carries its key in the query, or a password in front of the host. */
+    @Test
+    void theSetupPageNamesAWebLinkWithoutItsQueryAndUserInfo() throws Exception {
+        given(pins.all()).willReturn(List.of(
+                pin("p-aaaaaaaaaaaa", "https://andre:hunter2@nas.example/song.mp3?api_key=s3cret", ServiceLinks.WEB),
+                pin("p-bbbbbbbbbbbb", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", ServiceLinks.YOUTUBE)));
+
+        String page = mockMvc.perform(get("/setup"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(section(page, "pinned")).as("a service's link names its title in the query")
+                .contains("<code>https://nas.example/song.mp3?…</code>",
+                        "<code>https://www.youtube.com/watch?v=aqz-KE-bpKQ</code>");
+        assertThat(page).doesNotContain("s3cret", "hunter2");
     }
 
     @Test

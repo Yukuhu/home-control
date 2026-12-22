@@ -331,10 +331,13 @@ the viewing device's IP address, not Home Control's. Set `HOME_CONTROL_TMDB_IMAG
 mirror if that matters to you. No screen shows a personalised Netflix, Prime Video or DAZN feed —
 the trending rail is always labelled as coming from TMDB, and the TMDB credential never reaches
 the browser, a log line, or `sources.json` (it lives only in encrypted `secrets.json`, the same
-as other content sources' secrets). Pinned links are stored, unencrypted (they are not secret),
-in `/data/pinned.json`. If that file is damaged, or was written by a newer Home Control, the
-Pinned rail and **Setup → Pinned links** say so, and pinning is refused until it is fixed or
-deleted; the rest of the dashboard keeps working.
+as other content sources' secrets). Pinned links are stored unencrypted in `/data/pinned.json`. A
+link you copied from a media server can carry a key in its query, after the `?`, or a password in
+front of its host: the devices you play it on get the whole link, but **Setup → Pinned links** shows
+such a link without them, with `?…` for the query. Links of the streaming services above are shown
+whole. If the file is damaged, or was written by a newer Home Control, the Pinned rail and
+**Setup → Pinned links** say so, and pinning is refused until it is fixed or deleted; the rest of the
+dashboard keeps working.
 
 *This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability
 data by JustWatch.*
