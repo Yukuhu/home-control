@@ -2,6 +2,7 @@ import { stateOf } from "./state-view.js";
 import { announceToastsIn, toast } from "./toast.js";
 import { bindChoiceKeys } from "./choice-keys.js";
 import { failureText } from "./failure-text.js";
+import { holdFocus } from "./focus.js";
 
 export const APP_LINK_HINT_MS = 5000;
 
@@ -92,10 +93,14 @@ function syncDeviceStyles() {
     }
 }
 
-// Play, and Start over beside it, which only a play that would go on from somewhere gets (offerStartOver).
+// Play, and Start over beside it, which only a play that would go on from somewhere gets (offerStartOver). The one that
+// was pressed still has the focus as it is disabled; the line above that says how the item plays takes it over (focus.js).
 function allowPlay(allowed) {
-    document.getElementById("sheet-play").disabled = !allowed;
-    document.getElementById("sheet-start-over").disabled = !allowed;
+    const buttons = [document.getElementById("sheet-play"), document.getElementById("sheet-start-over")];
+    if (!allowed && buttons.some((button) => button.matches(":focus-visible"))) {
+        holdFocus(document.getElementById("sheet-route"));
+    }
+    for (const button of buttons) button.disabled = !allowed;
 }
 
 function offerStartOver(offered) {

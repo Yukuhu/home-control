@@ -156,6 +156,72 @@ class PlaySheetE2eTest extends E2eApplicationTest {
         }
     }
 
+    @BrowserTest
+    void keysPressedWhileAPlayStartsNeverReachTheTv(String browser) {
+        assertKeysStayInTheSheetAfter("#sheet-play", browser);
+    }
+
+    @BrowserTest
+    void keysPressedWhileAPlayStartsOverNeverReachTheTv(String browser) {
+        assertKeysStayInTheSheetAfter("#sheet-start-over", browser);
+    }
+
+    /**
+     * A TV that has to start an app first takes its time, and the pressed button takes no second press meanwhile. What
+     * an impatient household presses then is not for the TV behind the sheet, and must not close the sheet either.
+     */
+    private void assertKeysStayInTheSheetAfter(String button, String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.route("**/route-preview?*", route -> resumingPreview(route));
+            List<Route> attempts = new CopyOnWriteArrayList<>();
+            page.route("**/play-attempt", attempts::add);
+            page.navigate("/?device=living");
+            Locator tile = page.locator("button.tile[data-item='clip-1']");
+            tile.focus();
+            page.keyboard().press("Enter");
+            assertThat(page.locator(button)).isEnabled();
+            page.locator(button).focus();
+
+            page.keyboard().press("Enter");
+            page.waitForCondition(() -> !attempts.isEmpty());
+            pressTvKeys(page);
+
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+            org.assertj.core.api.Assertions.assertThat(attempts).hasSize(1);
+            assertThat(page.locator("#play-sheet")).hasAttribute("open", "");
+            assertThat(page.locator("#sheet-route")).isFocused();
+            attempts.getFirst().abort();
+            assertThat(page.locator("#play-sheet")).isHidden();
+            assertThat(tile).isFocused();
+        }
+    }
+
+    /** A click leaves no keyboard focus on the line above the button. The sheet still keeps the keys, wherever they land. */
+    @BrowserTest
+    void keysPressedAfterAClickInTheOpenSheetNeverReachTheTv(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            List<Route> attempts = new CopyOnWriteArrayList<>();
+            page.route("**/play-attempt", attempts::add);
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").click();
+
+            page.locator("#sheet-play").click();
+            page.waitForCondition(() -> !attempts.isEmpty());
+            assertThat(page.locator("#sheet-route")).not().isFocused();
+            pressTvKeys(page);
+            page.locator("#sheet-title").click();
+            pressTvKeys(page);
+
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+            org.assertj.core.api.Assertions.assertThat(attempts).hasSize(1);
+            assertThat(page.locator("#play-sheet")).hasAttribute("open", "");
+        }
+    }
+
     /** Clip 1 has progress, but the YouTube app starts it wherever it likes: there is nothing to choose. */
     @BrowserTest
     void aPlayThatDoesNotResumeOffersNoStartOver(String browser) {
