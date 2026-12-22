@@ -27,11 +27,22 @@ services:
     # The Android TV keystore password is generated and kept encrypted in ./data/secrets.json. An install that
     # set HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD here before keeps working: keep that setting, or drop it and
     # a keystore made with the old default change-me is re-protected under a generated password.
+    # Without TZ, the log is in UTC, and so are kick-off times until you choose a time zone in setup.
     # The app listens on 8080 by default. Spring Boot reads SERVER_PORT, so uncommenting it is all that is
     # needed under host networking. The start log names the network mDNS discovery listens on; uncomment
     # HOME_CONTROL_DISCOVERY_INTERFACE, with an interface name or this host's address on the TVs' network,
     # only when the log names another one:
     # environment:
+    #   TZ: Europe/Berlin
     #   SERVER_PORT: 9090
     #   HOME_CONTROL_DISCOVERY_INTERFACE: eth0
     restart: unless-stopped
+    # Docker keeps the log for as long as the container exists, without a limit of its own: keep the newest 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # The app gives requests in flight, such as a pairing that waits for the TV, 30 s to finish, and then closes its
+    # connections. Docker would kill it after 10 s.
+    stop_grace_period: 45s

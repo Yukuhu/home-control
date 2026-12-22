@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 class BluetoothDeploymentTest {
 
@@ -53,9 +54,10 @@ class BluetoothDeploymentTest {
                 .containsEntry("restart", "unless-stopped");
 
         Map<String, Object> environment = map(service, "environment");
-        assertThat(environment)
-                .containsEntry("HOME_CONTROL_BLUETOOTH_ENABLED", "true")
-                .containsEntry("PULSE_SERVER", "unix:/run/pulse/native");
+        assertThat(environment).containsOnly(
+                entry("HOME_CONTROL_BLUETOOTH_ENABLED", "true"),
+                entry("PULSE_SERVER", "unix:/run/pulse/native"),
+                entry("TZ", "$TZ"));
 
         List<Map<String, Object>> volumes = maps(service, "volumes");
         assertThat(volumes).hasSize(4);
