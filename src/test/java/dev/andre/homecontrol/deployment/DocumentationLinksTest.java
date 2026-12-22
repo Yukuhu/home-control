@@ -24,8 +24,8 @@ class DocumentationLinksTest {
     void theLinksAreCheckedOnEveryRun() throws IOException {
         Map<?, ?> job = map(jobs().get(JOB));
 
-        assertThat(job.containsKey("if")).as("a condition that could leave the job out").isFalse();
-        assertThat(job.containsKey("needs")).as("a job whose failure could leave this one out").isFalse();
+        assertThat(job.get("if")).as("a condition that could leave the job out").isNull();
+        assertThat(job.get("needs")).as("a job whose failure could leave this one out").isNull();
         assertThat(steps(job)).anySatisfy(step -> assertThat(step.get("run")).asString()
                 .contains("python3 scripts/doc-links/check.py"));
     }

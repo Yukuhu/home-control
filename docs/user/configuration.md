@@ -153,15 +153,15 @@ and a copy made in between can hold a TV without its pairing key.
 
 ```bash
 docker compose stop
+install -m 600 /dev/null ~/home-control-data.tar.gz
 sudo tar --numeric-owner -cpzf ~/home-control-data.tar.gz data
-sudo chmod 600 ~/home-control-data.tar.gz
 docker compose start
 ```
 
-Unlike a plain `cp`, `tar` keeps each file's owner and permissions. Keep the archive private: `secret.key` is in it,
-so whoever has the archive can decrypt every stored password and key, unless you set `HOME_CONTROL_SECRET` (see
-[Secrets](security.md#secrets)). Do not leave it beside `compose.yaml`, where `docker compose up --build` copies it
-into the build.
+Unlike a plain `cp`, `tar` keeps each file's owner and permissions. `install` makes the empty archive first, as a file
+of yours that nobody else can read. Keep it private: `secret.key` is in it, so whoever has the archive can decrypt
+every stored password and key, unless you set `HOME_CONTROL_SECRET` (see [Secrets](security.md#secrets)). Do not leave
+it beside `compose.yaml`, where `docker compose up --build` copies it into the build.
 
 **Restore**, in the same place, with the directory that is there now moved out of the way:
 
@@ -169,15 +169,16 @@ into the build.
 docker compose stop
 sudo mv data ~/home-control-data.old
 sudo tar --numeric-owner -xpzf ~/home-control-data.tar.gz
-docker compose start
+docker compose up -d
 ```
 
-The files of an older version are upgraded at that start. Files of a newer one are refused with a message that says
-so: start at least the version that wrote them.
+`up -d` also starts the app where it has no container yet, as on a new machine. The files of an older version are
+upgraded at that start. Files of a newer one are refused with a message that says so: start at least the version that
+wrote them.
 
-**On CasaOS** the container is called `shield-remote`: use `docker stop shield-remote` and
-`docker start shield-remote`, and run the lines between them in the directory above the data directory. This prints
-the data directory, there and for any other container:
+**On CasaOS** the container is called `shield-remote`: use `docker stop shield-remote` for the first line and
+`docker start shield-remote` for the last, and run the lines between them in the directory above the data directory.
+This prints the data directory, there and for any other container:
 
 ```bash
 docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' shield-remote
@@ -185,13 +186,18 @@ docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{e
 
 **Move to another machine:**
 
-1. Stop the old one, make the archive, and do not start it again: `docker compose down` removes its container, as
-   removing the app does on CasaOS. The lock on the data directory does not see a second copy, and two Home Controls
-   would each keep changes the other does not know.
-2. Install Home Control on the new machine and restore the archive before the first start.
-3. Check the owner. The files belong to user 1000 with Compose and to root on CasaOS, and neither can use the other's.
-   From CasaOS to Compose, hand them over with `sudo chown -R 1000:1000 data`; from Compose to CasaOS, with
-   `sudo chown -R 0:0 data`. A start that cannot use the directory says so and names the `chown`.
+1. Make the archive on the old machine, but leave out the last line, so that the old one stays stopped. Then
+   `docker compose down` removes its container, as removing the app does on CasaOS. The lock on the data directory does
+   not see a second copy, and two Home Controls would each keep changes the other does not know.
+2. Copy the archive to your home directory on the new machine, for example with
+   `scp ~/home-control-data.tar.gz you@new-machine:`.
+3. Restore it there. With Compose, do that in the directory that holds the new machine's `compose.yaml`, before the
+   first start; if there is no `data` directory yet, leave out the `mv`. On CasaOS install the app first: that creates
+   the container and starts it, and the restore moves the directory it made out of the way.
+4. Check the owner before the restore's last line starts the app. The files belong to user 1000 with Compose and to
+   root on CasaOS, and neither can use the other's. From CasaOS to Compose, hand them over with
+   `sudo chown -R 1000:1000 data`; from Compose to CasaOS, with `sudo chown -R 0:0 data`. A start that cannot use the
+   directory says so and names the `chown`.
 
 What the directory holds:
 
@@ -211,7 +217,8 @@ You can leave out the rest:
 - `youtube-quota.json`: the count of today's YouTube calls starts at zero.
 - `.lock` and `.lock-owner`: each start makes them anew.
 - `login-reset.done`: it only notes that `HOME_CONTROL_RESET_LOGIN=true` has done its work. Leave it out only if that
-  setting is unset, or the next start removes the login password again.
+  setting is unset, or the next start removes the login password, the content sources' credentials and your workflows
+  again.
 - `<name>.v<n>.json`, `<name>.rejected-<time>.json` and `youtube-quota.json.corrupt-<time>`: copies for you to look at,
   which the app never reads.
 - Hidden files that end in `.tmp`: left behind when the power failed during a write.
