@@ -49,11 +49,11 @@ query, user name and password too, and the log names a failed play by its route,
 URL; see [Logs and log levels](configuration.md#logs-and-log-levels).
 
 **Forgotten login password:** start the app with `HOME_CONTROL_RESET_LOGIN=true`. The first
-start with it removes the login password and the content sources' credentials, and logs that it
-did; the TV pairings stay. The reset runs only once, so a setting left in place does no harm, but
-remove it again: only a start without it allows another reset later. Then set a new password in
-**Setup → Account** and reconnect your content sources. Do not delete `secrets.json` for this:
-it also holds the TV pairings.
+start with it removes the login password, the content sources' credentials and your workflows, which
+can hold passwords and tokens too, and logs that it did; the TV pairings stay. The reset runs only
+once, so a setting left in place does no harm, but remove it again: only a start without it allows
+another reset later. Then set a new password in **Setup → Account**, reconnect your content sources
+and create your workflows again. Do not delete `secrets.json` for this: it also holds the TV pairings.
 
 Behind an HTTPS reverse proxy, set `HOME_CONTROL_SECURE_COOKIE=true` so the login cookie is
 marked `Secure`. If the proxy rewrites the `Host` header, also set

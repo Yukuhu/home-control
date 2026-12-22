@@ -30,10 +30,11 @@ class LoginResetTest {
     }
 
     @Test
-    void theResetSettingRemovesTheLoginAndTheSourcesCredentialsAtStartup() {
+    void theResetSettingRemovesTheLoginTheSourcesCredentialsAndTheWorkflowsAtStartup() {
         SecretStore before = start(false);
         before.putDeviceSecret("device.webos.0123456789abcdef.client-key", "k");
-        before.putFirstSecrets(Map.of("jellyfin.token", "t"), new LoginCredential("h", "v1"));
+        before.putFirstSecrets(Map.of("jellyfin.token", "t", "workflow.w-0123456789ab", "w"),
+                new LoginCredential("h", "v1"));
 
         SecretStore after = start(true);
 

@@ -34,7 +34,7 @@ Every setting, as a Spring property or an environment variable.
 | `home-control.deep-link-test.youtube-url` | Big Buck Bunny on YouTube | Video the test button opens |
 | `home-control.deep-link-test.timeout` | `10s` | How long the test button watches for the app to change (the setup page says so) |
 | `HOME_CONTROL_SECRET` | unset | Passphrase that encrypts `secrets.json`; without it a random `secret.key` is created next to it on first use |
-| `HOME_CONTROL_RESET_LOGIN` | `false` | `true` removes a forgotten login password, and the content sources' credentials, at the first start with it; the TV pairings stay. It runs once; unset it again so a later reset can run |
+| `HOME_CONTROL_RESET_LOGIN` | `false` | `true` removes a forgotten login password, the content sources' credentials and your workflows at the first start with it; the TV pairings stay. It runs once; unset it again so a later reset can run |
 | `HOME_CONTROL_TRUSTED_ORIGINS` | empty | Comma-separated origins allowed to send changes, e.g. `https://home.example.org` behind a reverse proxy; their host names are also allowed |
 | `HOME_CONTROL_ALLOWED_HOSTS` | empty | Comma-separated extra host names the app answers to: exact names, or `*.example.org` for its subdomains |
 | `HOME_CONTROL_SECURE_COOKIE` | `false` | Mark the login cookie `Secure` when the app is only reached over HTTPS |
