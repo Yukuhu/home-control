@@ -337,7 +337,8 @@ front of its host: the devices you play it on get the whole link, but **Setup �
 such a link without them, with `?…` for the query. Links of the streaming services above are shown
 whole. If the file is damaged, or was written by a newer Home Control, the Pinned rail and
 **Setup → Pinned links** say so, and pinning is refused until it is fixed or deleted; the rest of the
-dashboard keeps working.
+dashboard keeps working. A single pin in it that cannot be used is skipped, and
+[kept in a copy](configuration.md) before the next change to your pins drops it.
 
 *This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability
 data by JustWatch.*
@@ -503,7 +504,9 @@ address it checked, is described under
 artwork from TheSportsDB loads directly from `r2.thesportsdb.com` in the browser (not proxied),
 so that host sees the browser's IP address for artwork requests. Sports settings (calendar
 labels/hosts, chosen competitions, the "where you watch it" mapping, but never a calendar URL or
-API key) live in `/data/sports.json`.
+API key) live in `/data/sports.json`. A calendar, competition, time zone or streaming service in it
+that cannot be used is skipped, and [kept in a copy](configuration.md) before the next change to
+the sports settings drops it.
 
 ## Searching
 

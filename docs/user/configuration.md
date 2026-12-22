@@ -117,10 +117,20 @@ and Samsung pairing keys, which are kept only encrypted now.
 Edit the files under `/data` only while the app is stopped: it reads each one once and would
 overwrite a change made while it runs.
 
+An entry in `pinned.json` or `sports.json` that the app cannot use, such as a pin with a mistyped
+link, a calendar without a host or an entry whose id is already taken, is skipped and named in the
+log; the rest still works. A time zone or a streaming service in `sports.json` that this version
+does not know is left out the same way. The file stays as it is until the next change saved in the
+app, which saves without the entry. Before that change the app keeps the file once beside it as
+`<name>.rejected-<time>.json`, for example `pinned.rejected-1793527200.json` (the time is in
+seconds since 1970), and the log says so. To get the entry back, stop the app and copy it from
+there, corrected, into the file. The app never reads that copy; delete it when you are done.
+
 A dashboard preference in `sources.json` that this version does not accept, such as a streaming
 service it does not offer or a refresh interval outside 1 to 1440 minutes, is left out when the
 file is read and named once in the log; the household's other choices still apply. It stays in
-the file until the next change saved under **Setup → Dashboard**, which saves without it.
+the file until the next change saved under **Setup → Dashboard**, which saves without it and
+keeps the file as it was beside it, as `sources.rejected-<time>.json`.
 
 ## Module switches
 

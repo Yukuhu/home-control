@@ -2,6 +2,7 @@
 
 **Date:** 2026-09-29
 **Amended:** 2026-12-19 — pairing keys are looked after whatever module is on.
+**Amended:** 2026-12-22 — a file with skipped entries is kept before a write drops them.
 **Status:** Accepted
 **Context:** Phase 2B (storage) of the architecture roadmap.
 **Spec:** `docs/superpowers/specs/2026-09-29-phase-2b-storage-design.md`.
@@ -25,7 +26,10 @@ and `secret.key` were forced to disk before the rename. The other problems:
 - **One versioned layer.** Every JSON store holds a `storage.VersionedJsonFile`. It:
   - reads the file once and serves it from memory;
   - migrates it forward on that first read, keeping the original once as `<name>.v<n>.json`;
-  - refuses a file a newer Home Control wrote.
+  - refuses a file a newer Home Control wrote;
+  - keeps the file once as `<name>.rejected-<epoch second>.json` before the first write that would drop an entry its
+    store skipped. The store says so with `keepBeforeNextWrite()`; the pins, the sports settings and the source
+    preferences do. `logins.json` does not: an unreadable login has nothing in it to repair.
 - **New versions.**
   - `devices.json` 3: `{"version": 3, "devices": [...]}`. Versions 1 and 2 were bare arrays.
   - `sources.json` 2: each section is its source's settings record as JSON. A version 1 section waits under

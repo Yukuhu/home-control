@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.MissingNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.net.URI;
@@ -50,7 +51,7 @@ public class JsonFileSportsStore {
 
     public JsonFileSportsStore(Path path) {
         this.file = new VersionedJsonFile<>(path, "sports settings", VERSION, SportsSettings::empty,
-                JsonFileSportsStore::readSettings, JsonFileSportsStore::writeSettings);
+                this::readSettings, JsonFileSportsStore::writeSettings);
     }
 
     public synchronized SportsSettings load() {
@@ -61,22 +62,33 @@ public class JsonFileSportsStore {
         file.write(settings);
     }
 
-    private static SportsSettings readSettings(JsonNode root) {
+    /** What cannot be used is skipped with a warning; the file is kept once before a save would delete it. */
+    private SportsSettings readSettings(JsonNode root) {
         if (!root.isObject()) {
             throw new IllegalArgumentException("document must be a JSON object");
         }
         String timeZone = timeZone(root.path(TIME_ZONE));
-        List<SportsSettings.CalendarEntry> calendars = calendars(root.path("calendars"));
+        List<SportsSettings.CalendarEntry> calendars = calendars(list(root.path("calendars"), "calendars"));
 
         JsonNode tsdb = root.path("theSportsDb");
         SportsSettings.KeyKind keyKind = "personal".equals(tsdb.path("key").asString(""))
                 ? SportsSettings.KeyKind.PERSONAL : SportsSettings.KeyKind.FREE;
-        List<SportsSettings.CompetitionEntry> competitions = competitions(tsdb.path("competitions"));
+        List<SportsSettings.CompetitionEntry> competitions = competitions(list(tsdb.path("competitions"), "competitions"));
 
         return new SportsSettings(timeZone, calendars, keyKind, competitions);
     }
 
-    private static String timeZone(JsonNode node) {
+    /** The entries under {@code name}: none when it is absent, and none of anything that is not a list of them. */
+    private JsonNode list(JsonNode node, String name) {
+        if (node.isArray() || node.isMissingNode() || node.isNull()) {
+            return node;
+        }
+        log.warn("Skipping the sports {}: they are not a JSON array", name);
+        file.keepBeforeNextWrite();
+        return MissingNode.getInstance();
+    }
+
+    private String timeZone(JsonNode node) {
         if (!node.isString()) {
             return null;
         }
@@ -86,41 +98,52 @@ public class JsonFileSportsStore {
         }
         if (!value.isBlank()) {
             log.warn("Dropping unreadable sports time zone {}", value);
+            file.keepBeforeNextWrite();
         }
         return null;
     }
 
     /** Valid entries in file order; a repeated id keeps its first entry. */
-    private static List<SportsSettings.CalendarEntry> calendars(JsonNode entries) {
+    private List<SportsSettings.CalendarEntry> calendars(JsonNode entries) {
         List<SportsSettings.CalendarEntry> calendars = new ArrayList<>();
         Set<String> seenCalendarIds = new HashSet<>();
         int index = 0;
         for (JsonNode entry : entries) {
             SportsSettings.CalendarEntry parsed = parseCalendar(entry, index);
-            index++;
             if (parsed != null && seenCalendarIds.add(parsed.id())) {
                 calendars.add(parsed);
+            } else if (parsed != null) {
+                log.warn("Skipping sports calendar at index {}: its id is taken by an earlier one", index);
             }
+            index++;
+        }
+        if (calendars.size() < index) {
+            file.keepBeforeNextWrite();
         }
         return calendars;
     }
 
     /** Valid entries in file order; a repeated league id keeps its first entry. */
-    private static List<SportsSettings.CompetitionEntry> competitions(JsonNode entries) {
+    private List<SportsSettings.CompetitionEntry> competitions(JsonNode entries) {
         List<SportsSettings.CompetitionEntry> competitions = new ArrayList<>();
         Set<String> seenLeagueIds = new HashSet<>();
         int index = 0;
         for (JsonNode entry : entries) {
             SportsSettings.CompetitionEntry parsed = parseCompetition(entry, index);
-            index++;
             if (parsed != null && seenLeagueIds.add(parsed.leagueId())) {
                 competitions.add(parsed);
+            } else if (parsed != null) {
+                log.warn("Skipping sports competition at index {}: its league is named by an earlier one", index);
             }
+            index++;
+        }
+        if (competitions.size() < index) {
+            file.keepBeforeNextWrite();
         }
         return competitions;
     }
 
-    private static SportsSettings.CalendarEntry parseCalendar(JsonNode entry, int index) {
+    private SportsSettings.CalendarEntry parseCalendar(JsonNode entry, int index) {
         String id = entry.path("id").asString("");
         String label = entry.path("label").asString("").strip();
         if (label.length() > MAX_LABEL) {
@@ -131,12 +154,12 @@ public class JsonFileSportsStore {
             log.warn("Skipping sports calendar at index {}: invalid fields", index);
             return null;
         }
-        String provider = provider(entry.path(PROVIDER));
+        String provider = provider(entry.path(PROVIDER), "calendar", index);
         Instant addedAt = addedAt(entry.path(ADDED_AT));
         return new SportsSettings.CalendarEntry(id, label, host, provider, addedAt);
     }
 
-    private static SportsSettings.CompetitionEntry parseCompetition(JsonNode entry, int index) {
+    private SportsSettings.CompetitionEntry parseCompetition(JsonNode entry, int index) {
         String leagueId = entry.path("leagueId").asString("");
         if (!LEAGUE_ID.matcher(leagueId).matches()) {
             log.warn("Skipping sports competition at index {}: invalid leagueId", index);
@@ -149,7 +172,7 @@ public class JsonFileSportsStore {
         String sport = shortField(entry.path(SPORT));
         String country = shortField(entry.path(COUNTRY));
         URI badge = absoluteHttps(entry.path(BADGE));
-        String provider = provider(entry.path(PROVIDER));
+        String provider = provider(entry.path(PROVIDER), "competition", index);
         Instant addedAt = addedAt(entry.path(ADDED_AT));
         return new SportsSettings.CompetitionEntry(leagueId, name, sport, country, badge, provider, addedAt);
     }
@@ -177,12 +200,21 @@ public class JsonFileSportsStore {
         }
     }
 
-    private static String provider(JsonNode node) {
+    /** The entry stays without a service this version does not know, such as one of a newer release. */
+    private String provider(JsonNode node, String entry, int index) {
         if (!node.isString()) {
             return null;
         }
         String value = node.asString();
-        return StreamingProviders.KNOWN.containsKey(value) ? value : null;
+        if (StreamingProviders.KNOWN.containsKey(value)) {
+            return value;
+        }
+        if (!value.isBlank()) {
+            log.warn("Dropping the streaming service {} of the sports {} at index {}: this version does not know it",
+                    value, entry, index);
+            file.keepBeforeNextWrite();
+        }
+        return null;
     }
 
     private static Instant addedAt(JsonNode node) {

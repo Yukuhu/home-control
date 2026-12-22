@@ -2,9 +2,12 @@ package dev.andre.homecontrol.sources.sports.settings;
 
 import dev.andre.homecontrol.storage.StorageException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,10 +15,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@ExtendWith(OutputCaptureExtension.class)
 class JsonFileSportsStoreTest {
 
     @TempDir
@@ -137,5 +142,66 @@ class JsonFileSportsStoreTest {
         Files.writeString(file(), "{\"version\":1,\"timeZone\":\"Mars/Base\",\"calendars\":[],\"theSportsDb\":{\"key\":\"free\",\"competitions\":[]}}");
 
         assertThat(new JsonFileSportsStore(file()).load().timeZone()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"version\":1,\"calendars\":[{\"id\":\"c-3f9a1c2b7d4e\",\"label\":\"No host\"}]}",
+            "{\"version\":1,\"calendars\":[{\"id\":\"c-3f9a1c2b7d4e\",\"label\":\"First\",\"host\":\"a.example.org\"},"
+                    + "{\"id\":\"c-3f9a1c2b7d4e\",\"label\":\"Copied id\",\"host\":\"b.example.org\"}]}",
+            "{\"version\":1,\"theSportsDb\":{\"competitions\":[{\"leagueId\":\"Bundesliga\",\"name\":\"No number\"}]}}",
+            "{\"version\":1,\"theSportsDb\":{\"competitions\":[{\"leagueId\":\"4331\",\"name\":\"First\"},"
+                    + "{\"leagueId\":\"4331\",\"name\":\"Copied id\"}]}}",
+            "{\"version\":1,\"timeZone\":\"Europe/Berln\"}",
+            "{\"version\":1,\"calendars\":[{\"id\":\"c-3f9a1c2b7d4e\",\"label\":\"Unknown service\","
+                    + "\"host\":\"a.example.org\",\"provider\":\"hulu\"}]}",
+            "{\"version\":1,\"theSportsDb\":{\"competitions\":[{\"leagueId\":\"4331\",\"provider\":\"hulu\"}]}}",
+            "{\"version\":1,\"calendars\":\"none\"}",
+            "{\"version\":1,\"theSportsDb\":{\"competitions\":4331}}"})
+    void aFileWithSomethingSkippedIsKeptOnceBeforeTheNextSave(String original) throws IOException {
+        Files.writeString(file(), original);
+        JsonFileSportsStore store = new JsonFileSportsStore(file());
+
+        store.save(store.load());
+        store.save(SportsSettings.empty());
+
+        assertThat(rejectedCopies()).singleElement().satisfies(copy -> assertThat(copy).hasContent(original));
+    }
+
+    /** A service that only a newer release knows: the household's choice is gone from the page, so the log says why. */
+    @Test
+    void anUnknownStreamingServiceIsNamedInTheLogAndLeavesTheCalendar(CapturedOutput output) throws IOException {
+        Files.writeString(file(), """
+                {"version":1,"calendars":[{"id":"c-3f9a1c2b7d4e","label":"League","host":"a.example.org","provider":"hulu"}]}""");
+
+        SportsSettings settings = new JsonFileSportsStore(file()).load();
+
+        assertThat(settings.calendars()).singleElement().satisfies(calendar -> {
+            assertThat(calendar.label()).isEqualTo("League");
+            assertThat(calendar.provider()).isNull();
+        });
+        assertThat(output.getAll()).contains("Dropping the streaming service hulu of the sports calendar at index 0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"version\":1,\"timeZone\":null,\"calendars\":[{\"id\":\"c-3f9a1c2b7d4e\",\"label\":\"Kept\","
+                    + "\"host\":\"a.example.org\",\"provider\":\"dazn\"}],\"theSportsDb\":{\"competitions\":null}}",
+            "{\"version\":1,\"calendars\":[{\"id\":\"c-3f9a1c2b7d4e\",\"label\":\"No service\","
+                    + "\"host\":\"a.example.org\",\"provider\":\"\"}]}",
+            "{\"version\":1,\"timeZone\":\" \"}"})
+    void aFileWithNothingSkippedIsNotKept(String original) throws IOException {
+        Files.writeString(file(), original);
+        JsonFileSportsStore store = new JsonFileSportsStore(file());
+
+        store.save(store.load());
+
+        assertThat(rejectedCopies()).isEmpty();
+    }
+
+    private List<Path> rejectedCopies() throws IOException {
+        try (var files = Files.list(dir)) {
+            return files.filter(file -> file.getFileName().toString().startsWith("sports.rejected-")).toList();
+        }
     }
 }

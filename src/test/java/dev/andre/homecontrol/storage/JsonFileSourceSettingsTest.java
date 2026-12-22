@@ -290,6 +290,32 @@ class JsonFileSourceSettingsTest {
         assertThat(new JsonFileSourceSettings(file).preferences()).contains(read.withSourceEnabled("tmdb", true));
     }
 
+    /** What the preferences leave out goes with the next change to them, not with a source's: only then is a copy due. */
+    @Test
+    void theFileIsKeptOnceBeforeASaveDropsWhatThePreferencesLeftOut() throws IOException {
+        Path file = dir.resolve("sources.json");
+        Files.writeString(file, """
+                {"version":2,"sources":{},"preferences":{"locale":"en-GB","region":"GB","providers":["netflix","hulu"]}}""");
+        JsonFileSourceSettings settings = new JsonFileSourceSettings(file);
+        SourcePreferences read = settings.preferences().orElseThrow();
+
+        settings.put("jellyfin", new Probe("http://nas:8096", Map.of()));
+        assertThat(rejectedCopies()).as("the preferences are still in the file").isEmpty();
+
+        settings.putPreferences(read);
+        settings.putPreferences(read.withSourceEnabled("tmdb", false));
+
+        assertThat(rejectedCopies()).singleElement()
+                .satisfies(copy -> assertThat(Files.readString(copy)).contains("hulu", "http://nas:8096"));
+        assertThat(Files.readString(file)).doesNotContain("hulu");
+    }
+
+    private List<Path> rejectedCopies() throws IOException {
+        try (var files = Files.list(dir)) {
+            return files.filter(file -> file.getFileName().toString().startsWith("sources.rejected-")).toList();
+        }
+    }
+
     @Test
     void preferencesWithoutIntervalsReadAsNone() throws IOException {
         Path file = dir.resolve("sources.json");

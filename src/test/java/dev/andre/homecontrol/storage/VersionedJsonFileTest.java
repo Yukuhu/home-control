@@ -4,12 +4,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,6 +27,11 @@ class VersionedJsonFileTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     record Note(String text) {
+    }
+
+    @FunctionalInterface
+    interface ThrowingRunnable {
+        void run() throws IOException;
     }
 
     @TempDir
@@ -78,6 +90,188 @@ class VersionedJsonFileTest {
         Files.writeString(path(), "{\"version\":1,\"note\":\"later\"}");
         assertThat(notes().read()).isEqualTo(new Note("later"));
         assertThat(dir.resolve("notes.v1.json")).hasContent("{\"version\":1,\"note\":\"bread\"}");
+    }
+
+    private VersionedJsonFile<List<String>> words() {
+        return words(() -> { });
+    }
+
+    /**
+     * A list of words whose reader takes only those in lower case, and says so when it skipped one.
+     * {@code beforeSaving} runs once the document to save is known, and so after the copy.
+     */
+    private VersionedJsonFile<List<String>> words(ThrowingRunnable beforeSaving) {
+        AtomicReference<VersionedJsonFile<List<String>>> file = new AtomicReference<>();
+        file.set(new VersionedJsonFile<List<String>>(dir.resolve("words.json"), "the words", 2, List::of,
+                root -> {
+                    List<String> read = root.path("words").valueStream().map(JsonNode::asString)
+                            .filter(word -> word.equals(word.toLowerCase(Locale.ROOT))).toList();
+                    if (read.size() < root.path("words").size()) {
+                        file.get().keepBeforeNextWrite();
+                    }
+                    return read;
+                },
+                words -> {
+                    try {
+                        beforeSaving.run();
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    ObjectNode root = MAPPER.createObjectNode();
+                    words.forEach(root.putArray("words")::add);
+                    return root;
+                })
+                .migrate(1, v1 -> ((ObjectNode) v1.deepCopy()).put("version", 2))
+                .redactBackup(root -> {
+                    ((ObjectNode) root).remove("secret");
+                    return root;
+                }));
+        return file.get();
+    }
+
+    private List<Path> rejected() throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.filter(file -> file.getFileName().toString().matches("words\\.rejected-\\d+\\.json")).toList();
+        }
+    }
+
+    @Test
+    void aFileWhoseReaderSkippedSomethingIsKeptOnceBeforeTheNextWrite() throws Exception {
+        String original = "{\"version\":2,\"words\":[\"milk\",\"BREAD\"]}";
+        Files.writeString(dir.resolve("words.json"), original);
+        VersionedJsonFile<List<String>> words = words();
+
+        assertThat(words.read()).containsExactly("milk");
+        assertThat(rejected()).as("reading alone changes nothing").isEmpty();
+        assertThat(dir.resolve("words.json")).hasContent(original);
+
+        words.write(List.of("milk", "eggs"));
+        words.write(List.of("milk"));
+
+        assertThat(rejected()).singleElement().satisfies(copy -> {
+            assertThat(copy).hasContent(original);
+            if (Files.getFileStore(copy).supportsFileAttributeView("posix")) {
+                assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(copy))).isEqualTo("rw-------");
+            }
+        });
+        assertThat(words().read()).containsExactly("milk");
+    }
+
+    @Test
+    void aFileReadWholeIsNotKept() throws Exception {
+        Files.writeString(dir.resolve("words.json"), "{\"version\":2,\"words\":[\"milk\"]}");
+
+        words().update(words -> List.of("eggs"));
+
+        assertThat(rejected()).isEmpty();
+    }
+
+    @Test
+    void aSecondDamagedFileGetsACopyOfItsOwn() throws Exception {
+        for (String word : List.of("BREAD", "EGGS")) {
+            Files.writeString(dir.resolve("words.json"), "{\"version\":2,\"words\":[\"" + word + "\"]}");
+            words().update(words -> List.of());
+        }
+
+        assertThat(rejected()).extracting(Files::readString)
+                .containsExactlyInAnyOrder("{\"version\":2,\"words\":[\"BREAD\"]}", "{\"version\":2,\"words\":[\"EGGS\"]}");
+    }
+
+    @Test
+    void anOlderFileWhoseReaderSkippedSomethingIsKeptWithoutWhatItsBackupLeavesOut() throws Exception {
+        Files.writeString(dir.resolve("words.json"), "{\"version\":1,\"secret\":\"s3cret\",\"words\":[\"BREAD\"]}");
+
+        assertThat(words().read()).isEmpty();
+
+        assertThat(rejected()).singleElement()
+                .satisfies(copy -> assertThat(Files.readString(copy)).contains("BREAD").doesNotContain("s3cret"));
+    }
+
+    @Test
+    void aFileThatIsGoneBeforeTheNextWriteLeavesNothingToKeep() throws Exception {
+        Files.writeString(dir.resolve("words.json"), "{\"version\":2,\"words\":[\"BREAD\"]}");
+        VersionedJsonFile<List<String>> words = words();
+        words.read();
+        Files.delete(dir.resolve("words.json"));
+
+        words.write(List.of("milk"));
+
+        assertThat(rejected()).isEmpty();
+        assertThat(words().read()).containsExactly("milk");
+    }
+
+    @Test
+    void aFileThatCannotBeKeptIsNotWrittenOver() throws Exception {
+        Path file = dir.resolve("words.json");
+        Files.writeString(file, "{\"version\":2,\"words\":[\"milk\",\"BREAD\"]}");
+        VersionedJsonFile<List<String>> words = words();
+        words.read();
+        // A directory in its place cannot be read, whoever runs the test.
+        Files.delete(file);
+        Files.createDirectory(file);
+
+        List<String> next = List.of("eggs");
+        assertThatThrownBy(() -> words.write(next))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("Could not keep " + file + " as " + dir.resolve("words.rejected-"));
+
+        assertThat(words.read()).containsExactly("milk");
+        assertThat(file).isDirectory();
+    }
+
+    /**
+     * The disk fills up between the copy and the save. The store asks for the copy again before each attempt, as the
+     * source settings do, and each attempt would then fill the disk with one more copy of the same file.
+     */
+    @Test
+    void aSaveTriedAgainAfterItFailedMakesNoFurtherCopy() throws Exception {
+        Path file = dir.resolve("words.json");
+        Path aside = dir.resolve("aside.json");
+        String original = "{\"version\":2,\"words\":[\"milk\",\"BREAD\"]}";
+        Files.writeString(file, original);
+        AtomicBoolean refuse = new AtomicBoolean(true);
+        VersionedJsonFile<List<String>> words = words(() -> {
+            if (refuse.get()) {
+                // A directory in its place cannot be replaced by a file, whoever runs the test.
+                Files.move(file, aside);
+                Files.createDirectories(file.resolve("not-empty"));
+            }
+        });
+        words.read();
+        List<String> next = List.of("eggs");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            words.keepBeforeNextWrite();
+            assertThatThrownBy(() -> words.write(next)).isInstanceOf(StorageException.class)
+                    .hasMessageStartingWith("Could not write the words to " + file);
+            Files.delete(file.resolve("not-empty"));
+            Files.delete(file);
+            Files.move(aside, file);
+        }
+
+        refuse.set(false);
+        words.keepBeforeNextWrite();
+        words.write(next);
+
+        assertThat(rejected()).singleElement().satisfies(copy -> assertThat(copy).hasContent(original));
+        assertThat(words().read()).containsExactly("eggs");
+    }
+
+    /** Edited by hand while the app runs, against the advice. A save must not replace it, nor blame the mount. */
+    @Test
+    void aFileBrokenSinceItWasReadIsNamedUnreadableAndNotWrittenOver() throws Exception {
+        Path file = dir.resolve("words.json");
+        Files.writeString(file, "{\"version\":2,\"words\":[\"milk\",\"BREAD\"]}");
+        VersionedJsonFile<List<String>> words = words();
+        words.read();
+        String broken = "{\"version\":2,\"words\":[\"milk\",\"bread\",]}";
+        Files.writeString(file, broken);
+
+        List<String> next = List.of("eggs");
+        assertThatThrownBy(() -> words.write(next)).isInstanceOf(StorageException.class)
+                .hasMessage("Could not read the words in " + file + "; fix or delete it");
+
+        assertThat(file).hasContent(broken);
+        assertThat(rejected()).isEmpty();
     }
 
     @Test
