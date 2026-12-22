@@ -15,6 +15,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -119,12 +120,24 @@ public final class FakeWebSocketServer implements AutoCloseable {
     private final ServerSocket server;
     private final Handler handler;
     private final boolean tls;
+    /** Where requests that ask for no WebSocket go, or 0 to refuse them. */
+    private final int httpPort;
     private final List<Connection> open = new CopyOnWriteArrayList<>();
     private final AtomicInteger handshakes = new AtomicInteger();
     private volatile boolean refusing;
 
     public static FakeWebSocketServer plain(Handler handler) throws IOException {
-        return new FakeWebSocketServer(ServerSocketFactory.getDefault(), handler, false, InetAddress.getLoopbackAddress());
+        return new FakeWebSocketServer(ServerSocketFactory.getDefault(), handler, false,
+                InetAddress.getLoopbackAddress(), 0);
+    }
+
+    /**
+     * As {@link #plain(Handler)}, for a device whose WebSocket shares a port with its HTTP API: every other request is
+     * answered by the HTTP server on {@code httpPort}.
+     */
+    public static FakeWebSocketServer plainInFrontOf(int httpPort, Handler handler) throws IOException {
+        return new FakeWebSocketServer(ServerSocketFactory.getDefault(), handler, false,
+                InetAddress.getLoopbackAddress(), httpPort);
     }
 
     public static FakeWebSocketServer tls(Handler handler) throws IOException {
@@ -138,7 +151,8 @@ public final class FakeWebSocketServer implements AutoCloseable {
 
     /** As {@link #tls(Handler)}, presenting the certificate of that context. */
     public static FakeWebSocketServer tls(Handler handler, SSLContext context) throws IOException {
-        return new FakeWebSocketServer(context.getServerSocketFactory(), handler, true, InetAddress.getLoopbackAddress());
+        return new FakeWebSocketServer(context.getServerSocketFactory(), handler, true,
+                InetAddress.getLoopbackAddress(), 0);
     }
 
     /**
@@ -147,14 +161,15 @@ public final class FakeWebSocketServer implements AutoCloseable {
      */
     public static FakeWebSocketServer tls(Handler handler, String commonName, String address) throws IOException {
         return new FakeWebSocketServer(TestTls.serverContext(commonName).getServerSocketFactory(), handler, true,
-                InetAddress.getByName(address));
+                InetAddress.getByName(address), 0);
     }
 
-    private FakeWebSocketServer(ServerSocketFactory factory, Handler handler, boolean tls, InetAddress address)
-            throws IOException {
+    private FakeWebSocketServer(ServerSocketFactory factory, Handler handler, boolean tls, InetAddress address,
+                                int httpPort) throws IOException {
         this.server = factory.createServerSocket(0, 50, address);
         this.handler = handler;
         this.tls = tls;
+        this.httpPort = httpPort;
         Thread.ofVirtual().name("fake-websocket-accept").start(this::acceptLoop);
     }
 
@@ -232,11 +247,17 @@ public final class FakeWebSocketServer implements AutoCloseable {
             OutputStream out = socket.getOutputStream();
             String requestLine = readLine(in);
             String key = null;
+            List<String> headers = new ArrayList<>();
             for (String line = readLine(in); !line.isEmpty(); line = readLine(in)) {
+                headers.add(line);
                 int colon = line.indexOf(':');
                 if (colon > 0 && line.substring(0, colon).trim().equalsIgnoreCase("Sec-WebSocket-Key")) {
                     key = line.substring(colon + 1).trim();
                 }
+            }
+            if (key == null && httpPort != 0) {
+                forward(requestLine, headers, in, out);
+                return;
             }
             if (key == null || requestLine.split(" ").length < 2) {
                 out.write("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
@@ -303,6 +324,35 @@ public final class FakeWebSocketServer implements AutoCloseable {
         } finally {
             if (connection != null) {
                 open.remove(connection);
+            }
+        }
+    }
+
+    /** One request and its answer, passed on as they are but for {@code Connection}: this side serves one per socket. */
+    private void forward(String requestLine, List<String> headers, InputStream in, OutputStream out) throws IOException {
+        try (Socket api = new Socket(server.getInetAddress(), httpPort)) {
+            StringBuilder head = new StringBuilder(requestLine).append("\r\n");
+            int length = 0;
+            for (String header : headers) {
+                String name = header.substring(0, Math.max(0, header.indexOf(':'))).trim();
+                if (name.equalsIgnoreCase("Content-Length")) {
+                    length = Integer.parseInt(header.substring(header.indexOf(':') + 1).trim());
+                }
+                if (!name.equalsIgnoreCase("Connection")) {
+                    head.append(header).append("\r\n");
+                }
+            }
+            head.append("Connection: close\r\n\r\n");
+            OutputStream request = api.getOutputStream();
+            request.write(head.toString().getBytes(StandardCharsets.US_ASCII));
+            request.write(in.readNBytes(length));
+            request.flush();
+            InputStream answer = new BufferedInputStream(api.getInputStream());
+            String status = readLine(answer);
+            if (!status.isEmpty()) {
+                out.write((status + "\r\nConnection: close\r\n").getBytes(StandardCharsets.US_ASCII));
+                answer.transferTo(out);
+                out.flush();
             }
         }
     }

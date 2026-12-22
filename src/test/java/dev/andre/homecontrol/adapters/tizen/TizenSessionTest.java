@@ -172,6 +172,48 @@ class TizenSessionTest {
     }
 
     @Test
+    void aSetPairedWithoutTokensIsReachedInClear() throws Exception {
+        useASetWithoutTokenSupport();
+        start(Map.of("paired", "true", "channel", "ws"));
+        connected();
+
+        session.execute(new Action.PressKey(RemoteKey.HOME));
+
+        assertThat(tv.nextKey()).isEqualTo("KEY_HOME");
+        assertThat(stored("keyRef")).isNull();
+    }
+
+    /** Whoever listens on the network could use a token that crosses it in clear, so nothing makes the session do so. */
+    @Test
+    void aTvWithATokenIsNeverReachedInClear() throws Exception {
+        useASetWithoutTokenSupport();
+        start(Map.of("paired", "true", "channel", "ws", "token", FakeTizenServer.TOKEN));
+        await().atMost(Duration.ofSeconds(5)).until(() -> tv.deviceInfoAnswers() >= 4);
+
+        assertThat(session.state().status()).isEqualTo(DeviceStatus.DISCONNECTED);
+        assertThat(tv.connections()).isZero();
+    }
+
+    /** Entries from before the channel was stored, with a token or without one. */
+    @Test
+    void aTvWhoseEntryNamesNoChannelIsReachedOverTls() throws Exception {
+        start(Map.of("paired", "true"));
+        connected();
+        assertThat(tv.connections()).isOne();
+        session.close();
+
+        useASetWithoutTokenSupport();
+        start(Map.of("paired", "true"));
+        await().atMost(Duration.ofSeconds(5)).until(() -> tv.deviceInfoAnswers() >= 4);
+        assertThat(tv.connections()).isZero();
+    }
+
+    private void useASetWithoutTokenSupport() throws IOException {
+        tv.close();
+        tv = FakeTizenServer.withoutTokenSupport();
+    }
+
+    @Test
     void aKeyTheTvLacksIsNamedForPeople() {
         start(PAIRED);
         connected();

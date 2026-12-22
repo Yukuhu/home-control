@@ -14,7 +14,8 @@ import org.springframework.validation.annotation.Validated;
 
 /**
  * {@code home-control.tizen.*}. {@code clientName} is what the TV shows in its Allow prompt and its
- * list of connected devices. A bad value fails startup instead of surfacing later as a busy poll loop.
+ * list of connected devices. {@code port} is the remote-control channel over TLS; a set without token support takes it
+ * on {@code restPort}. A bad value fails startup instead of surfacing later as a busy poll loop.
  */
 @ConfigurationProperties("home-control.tizen")
 @Validated

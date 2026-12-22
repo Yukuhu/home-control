@@ -37,7 +37,7 @@ class TizenRemoteConnectionTest {
     }
 
     private TizenRemoteConnection open(String token) throws IOException {
-        connection = TizenRemoteConnection.open(http, "127.0.0.1", fake.options(), token, reasons::add);
+        connection = TizenRemoteConnection.open(http, "127.0.0.1", fake.options(), TizenChannel.WSS, token, reasons::add);
         return connection;
     }
 
@@ -58,6 +58,53 @@ class TizenRemoteConnectionTest {
         assertThat(opened.awaitAuthorization(Duration.ofSeconds(2))).isEqualTo(TizenRemoteConnection.Authorization.CONNECTED);
         assertThat(opened.token()).contains(FakeTizenServer.TOKEN);
         assertThat(fake.queries().getLast()).doesNotContain("token=");
+    }
+
+    @Test
+    void aSetWithoutTokensTakesTheChannelOnTheRestPortInClear() throws Exception {
+        try (FakeTizenServer old = FakeTizenServer.withoutTokenSupport()) {
+            connection = TizenRemoteConnection.open(http, "127.0.0.1", old.options(), TizenChannel.WS, null, reasons::add);
+
+            assertThat(connection.awaitAuthorization(Duration.ofSeconds(2)))
+                    .isEqualTo(TizenRemoteConnection.Authorization.CONNECTED);
+            connection.key("KEY_HOME");
+            assertThat(old.nextKey()).isEqualTo("KEY_HOME");
+        }
+    }
+
+    @Test
+    void aTokenThatCameInClearIsNotTaken() throws Exception {
+        try (FakeTizenServer old = FakeTizenServer.withoutTokenSupport()) {
+            old.setIssueTokens(true);
+            connection = TizenRemoteConnection.open(http, "127.0.0.1", old.options(), TizenChannel.WS, null, reasons::add);
+
+            assertThat(connection.awaitAuthorization(Duration.ofSeconds(2)))
+                    .isEqualTo(TizenRemoteConnection.Authorization.CONNECTED);
+            assertThat(connection.token()).isEmpty();
+        }
+    }
+
+    @Test
+    void aTokenIsNeverSentInClear() throws Exception {
+        try (FakeTizenServer old = FakeTizenServer.withoutTokenSupport()) {
+            TizenOptions options = old.options();
+
+            assertThatThrownBy(() -> TizenRemoteConnection.open(http, "127.0.0.1", options, TizenChannel.WS,
+                    FakeTizenServer.TOKEN, reasons::add)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageNotContaining(FakeTizenServer.TOKEN);
+            assertThat(old.connections()).isZero();
+        }
+    }
+
+    @Test
+    void aSetThatAnswersNotOverTlsIsNotTriedInClear() throws Exception {
+        try (FakeTizenServer old = FakeTizenServer.withoutTokenSupport()) {
+            TizenOptions options = old.options();
+
+            assertThatThrownBy(() -> TizenRemoteConnection.open(http, "127.0.0.1", options, TizenChannel.WSS, null,
+                    reasons::add)).isInstanceOf(IOException.class).hasMessageContaining("wss://127.0.0.1");
+            assertThat(old.connections()).isZero();
+        }
     }
 
     @Test

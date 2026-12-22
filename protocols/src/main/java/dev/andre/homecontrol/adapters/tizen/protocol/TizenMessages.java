@@ -28,16 +28,16 @@ public final class TizenMessages {
     }
 
     /** The TV shows {@code name} in its Allow prompt and device list; the token proves an earlier Allow. */
-    static URI remoteUri(String host, int port, String clientName, String token) throws MalformedURLException {
+    static URI remoteUri(TizenChannel channel, String host, int port, String clientName, String token)
+            throws MalformedURLException {
         String name = Base64.getEncoder().encodeToString(clientName.getBytes(StandardCharsets.UTF_8));
         StringBuilder pathAndQuery = new StringBuilder("/api/v2/channels/samsung.remote.control?name=")
                 .append(URLEncoder.encode(name, StandardCharsets.UTF_8));
         if (token != null && !token.isBlank()) {
             pathAndQuery.append("&token=").append(URLEncoder.encode(token, StandardCharsets.UTF_8));
         }
-        return DeviceUris.of("wss", host, port, pathAndQuery.toString());
+        return DeviceUris.of(channel.scheme(), host, port, pathAndQuery.toString());
     }
-
 
     /** A short press. */
     static String key(String code) {

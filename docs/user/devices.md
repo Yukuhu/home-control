@@ -226,6 +226,13 @@ What works on each brand:
 | Prime Video link | opens the app | opens the app, if installed |
 | Other web links | open in the TV browser | refused |
 
+**Older Samsung TVs.** A Samsung TV from 2018 or later gives Home Control a token when you choose **Allow**, and
+takes the remote's keys over TLS on port 8002. TVs from 2016 and 2017 may know no tokens, and then take the keys only
+unencrypted, on port 8001. Home Control asks the TV which of the two it is when you pair it, and remembers the answer.
+A TV with a token is never controlled unencrypted, not even when it does not answer on port 8002. No real TV from 2016
+or 2017 has been tried with this yet, only a simulated one, so it may not work with yours. If such a TV stops
+connecting after an update of its own software, pair it again from **Setup**: Home Control asks it anew.
+
 **Switching a TV on.** Power sends a Wake-on-LAN packet. The TV must allow it: on LG enable
 "Turn on via Wi-Fi" or "Mobile TV On"; on Samsung enable "Power On with Mobile" (network
 standby). The TV's MAC address is learned automatically while the TV is on; if it is not, type

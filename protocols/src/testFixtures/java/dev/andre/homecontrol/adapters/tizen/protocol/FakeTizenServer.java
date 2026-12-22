@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * An in-process Samsung TV: the TLS remote-control WebSocket, the REST API and DIAL (REST and DIAL
  * share one HTTP port here; point both {@code restPort} and {@code dialPort} at {@link #httpPort()}).
+ * {@link #withoutTokenSupport()} is an older set, whose remote-control WebSocket is on the REST API's port, in clear.
  */
 public class FakeTizenServer implements AutoCloseable {
 
@@ -42,6 +43,9 @@ public class FakeTizenServer implements AutoCloseable {
 
     private final FakeWebSocketServer remote;
     private final HttpServer http;
+    private final boolean tokenSupport;
+    /** Where the remote-control channel over TLS is, or would be. */
+    private final int tlsPort;
     private final BlockingQueue<String> keys = new LinkedBlockingQueue<>();
     private final BlockingQueue<String> commands = new LinkedBlockingQueue<>();
     private final BlockingQueue<String> launches = new LinkedBlockingQueue<>();
@@ -56,7 +60,7 @@ public class FakeTizenServer implements AutoCloseable {
     private volatile boolean dialAvailable = true;
     /** An HTTP status the TV answers DIAL launches with instead of starting the app; 0 starts it. */
     private volatile int dialRefusal;
-    private volatile boolean issueTokens = true;
+    private volatile boolean issueTokens;
     private volatile int deviceInfoPadding;
     private volatile boolean stalling;
     /** The TV is gone without closing anything: no REST, and the open channel takes messages but never answers. */
@@ -69,7 +73,21 @@ public class FakeTizenServer implements AutoCloseable {
 
     /** A TV at {@code address}, a loopback address such as 127.0.0.2: another address is another device. */
     public FakeTizenServer(String address) throws IOException {
-        remote = FakeWebSocketServer.tls(new FakeWebSocketServer.Handler() {
+        this(address, true);
+    }
+
+    /**
+     * A set that knows no tokens, as its device info says: nothing listens on {@link #port()}, and
+     * {@link #httpPort()} takes the remote-control channel over ws besides the REST API. It reports no power state.
+     */
+    public static FakeTizenServer withoutTokenSupport() throws IOException {
+        return new FakeTizenServer("127.0.0.1", false);
+    }
+
+    private FakeTizenServer(String address, boolean tokenSupport) throws IOException {
+        this.tokenSupport = tokenSupport;
+        this.issueTokens = tokenSupport;
+        FakeWebSocketServer.Handler handler = new FakeWebSocketServer.Handler() {
             @Override
             public void onOpen(FakeWebSocketServer.Connection connection) {
                 open(connection);
@@ -79,19 +97,26 @@ public class FakeTizenServer implements AutoCloseable {
             public void onText(FakeWebSocketServer.Connection connection, String text) {
                 message(connection, text);
             }
-        }, "fake-tv.invalid", address);
+        };
         http = HttpServer.create(new InetSocketAddress(InetAddress.getByName(address), 0), 0);
         http.createContext("/api/v2/", this::rest);
         http.createContext("/ws/apps/", this::dial);
         http.start();
+        if (tokenSupport) {
+            remote = FakeWebSocketServer.tls(handler, "fake-tv.invalid", address);
+            tlsPort = remote.port();
+        } else {
+            remote = FakeWebSocketServer.plainInFrontOf(http.getAddress().getPort(), handler);
+            tlsPort = FakeWebSocketServer.closedPort();
+        }
     }
 
     public int port() {
-        return remote.port();
+        return tlsPort;
     }
 
     public int httpPort() {
-        return http.getAddress().getPort();
+        return tokenSupport ? http.getAddress().getPort() : remote.port();
     }
 
     public int connections() {
@@ -265,9 +290,7 @@ public class FakeTizenServer implements AutoCloseable {
         }
         String path = exchange.getRequestURI().getPath();
         if (path.equals("/api/v2/")) {
-            respond(exchange, 200, fixture("device-info.json")
-                    .replace("\"PowerState\":\"on\"", "\"PowerState\":\"" + powerState + "\"")
-                    + " ".repeat(deviceInfoPadding));
+            respond(exchange, 200, deviceInfo() + " ".repeat(deviceInfoPadding));
             deviceInfoAnswers.incrementAndGet();
         } else if (path.startsWith("/api/v2/applications/")) {
             String appId = path.substring("/api/v2/applications/".length());
@@ -281,6 +304,15 @@ public class FakeTizenServer implements AutoCloseable {
         } else {
             respond(exchange, 404, "");
         }
+    }
+
+    /** An older set leaves the power state and the token support out, instead of saying no. */
+    private String deviceInfo() {
+        String info = fixture("device-info.json");
+        return tokenSupport
+                ? info.replace("\"PowerState\":\"on\"", "\"PowerState\":\"" + powerState + "\"")
+                : info.replace("\"PowerState\":\"on\",", "").replace("\"TokenAuthSupport\":\"true\",", "")
+                        .replace("\\\"TokenAuthSupport\\\":\\\"true\\\",", "");
     }
 
     private void dial(HttpExchange exchange) throws IOException {
