@@ -14,10 +14,13 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.security.SecureRandom;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +97,7 @@ public class FakeRemoteServer implements AutoCloseable {
     private volatile SSLSocket socket;
     private volatile MessageStream stream;
     private volatile ConnectionGate activeGate;
+    private volatile boolean refusingClients;
 
     public FakeRemoteServer() throws Exception {
         this(ClientCertificate.generate("fake-shield"), null);
@@ -107,7 +111,7 @@ public class FakeRemoteServer implements AutoCloseable {
     public FakeRemoteServer(ClientCertificate identity, String address) throws Exception {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(TlsSockets.keyManagers(identity),
-                new TrustManager[]{TlsSockets.PAIRING_TRUST}, new SecureRandom());
+                new TrustManager[]{new ClientTrust()}, new SecureRandom());
         serverSocket = (SSLServerSocket) context.getServerSocketFactory()
                 .createServerSocket(0, 50, address == null ? null : InetAddress.getByName(address));
         serverSocket.setWantClientAuth(true);
@@ -172,6 +176,35 @@ public class FakeRemoteServer implements AutoCloseable {
             ConnectionGate gate = new ConnectionGate(false);
             gate.release();
             script.add(gate);
+        }
+    }
+
+    /**
+     * While true, refuses every client's certificate, as a device does that was reset or that removed the pairing.
+     * The client's side of the handshake completes, and the TLS alert reaches its first read.
+     */
+    public void refuseClients(boolean refuse) {
+        refusingClients = refuse;
+    }
+
+    private final class ClientTrust implements X509TrustManager {
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            if (refusingClients) {
+                throw new CertificateException("This client is not paired");
+            }
+            TlsSockets.PAIRING_TRUST.checkClientTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            TlsSockets.PAIRING_TRUST.checkServerTrusted(chain, authType);
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return TlsSockets.PAIRING_TRUST.getAcceptedIssuers();
         }
     }
 

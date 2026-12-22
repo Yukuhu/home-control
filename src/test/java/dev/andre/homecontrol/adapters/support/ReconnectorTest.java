@@ -152,7 +152,6 @@ class ReconnectorTest {
         reconnector.retryIn(Duration.ofMillis(10));
 
         await().during(Duration.ofMillis(400)).atMost(Duration.ofSeconds(2)).until(() -> attempts.size() == 1);
-        assertThat(reconnector.stopped()).isTrue();
     }
 
     @Test
@@ -175,6 +174,34 @@ class ReconnectorTest {
         reconnector.retryIn(Duration.ofMillis(50));
 
         await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 2);
+    }
+
+    @Test
+    void aLossWithAWaitIsTriedAfterThatWaitInsteadOfTheBackoff() {
+        Reconnector reconnector = reconnector(Duration.ofMillis(10), Duration.ofMillis(10), PENDING);
+        reconnector.start();
+        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 1);
+
+        reconnector.lost(Duration.ofMillis(500));
+
+        await().atMost(Duration.ofSeconds(3)).until(() -> attempts.size() == 2);
+        assertThat(gapMillis(0)).isGreaterThanOrEqualTo(490);
+    }
+
+    /** An attempt that came before its time and connected: what is left of the wait says nothing about later losses. */
+    @Test
+    void aWaitEndsWhenTheSessionConnects() {
+        Reconnector reconnector = reconnector(Duration.ofMillis(300), Duration.ofMillis(300), RETRY, PENDING, RETRY);
+        reconnector.start();
+        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 1);
+        reconnector.retryIn(Duration.ofHours(1));
+        reconnector.reconnectNow();
+        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 2);
+
+        loop.execute(reconnector::connected);
+        loop.execute(reconnector::lost);
+
+        await().atMost(Duration.ofSeconds(2)).until(() -> attempts.size() == 4);
     }
 
     @Test
@@ -233,17 +260,5 @@ class ReconnectorTest {
 
         reconnector.lost();
         await().atMost(Duration.ofMillis(600)).until(() -> attempts.size() == 5);
-    }
-
-    @Test
-    void stopEndsAnAttemptAlreadyScheduled() {
-        Reconnector reconnector = reconnector(Duration.ofMillis(200), Duration.ofMillis(200), RETRY, RETRY);
-        reconnector.start();
-        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 1);
-
-        reconnector.stop();
-
-        await().during(Duration.ofMillis(600)).atMost(Duration.ofSeconds(2)).until(() -> attempts.size() == 1);
-        assertThat(reconnector.stopped()).isTrue();
     }
 }

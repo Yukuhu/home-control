@@ -22,4 +22,14 @@ class AndroidTvTimingsTest {
 
         assertThat(AndroidTvTimings.from(properties).unpairedLatchAfter()).isEqualTo(Duration.ofMinutes(1));
     }
+
+    @Test
+    void aTvThatRefusesTheKeyIsTriedAgainAfterMinutesAndAtLeastEveryHour() {
+        AndroidTvProperties properties = new AndroidTvProperties(true, "shield", Duration.ofSeconds(10), Duration.ofSeconds(1), Duration.ofSeconds(4));
+
+        AndroidTvTimings timings = AndroidTvTimings.from(properties);
+
+        assertThat(timings.unpairedProbeInitialDelay()).isEqualTo(Duration.ofMinutes(2));
+        assertThat(timings.unpairedProbeMaxDelay()).isEqualTo(Duration.ofHours(1));
+    }
 }

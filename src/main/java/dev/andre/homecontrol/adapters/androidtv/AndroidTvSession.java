@@ -35,10 +35,11 @@ import java.util.function.Consumer;
 
 /**
  * One device's live connection: connects, keeps the last known {@link DeviceState}, and reconnects with a growing
- * backoff, except when the device has rejected the pairing, where retrying is pointless (spec §8). TLS alone does not
- * make the session usable: the {@link Reconnector}'s attempt stays pending until the device finishes the Remote v2
- * configure/active exchange. Everything that changes the session runs on its loop, and a callback of a connection that
- * is no longer the current one is dropped there.
+ * backoff. A device that rejected the pairing is latched UNPAIRED and then tried only rarely, or when it announces
+ * itself, and stays UNPAIRED until it takes the key; one that presents another certificate is another device, and is
+ * not tried again (spec §8). TLS alone does not make the session usable: the {@link Reconnector}'s attempt stays
+ * pending until the device finishes the Remote v2 configure/active exchange. Everything that changes the session runs
+ * on its loop, and a callback of a connection that is no longer the current one is dropped there.
  */
 public class AndroidTvSession implements DeviceHandle {
 
@@ -54,9 +55,9 @@ public class AndroidTvSession implements DeviceHandle {
      * fifth verdict lands 15 s after the first (1+2+4+8), while a Shield booting after a power
      * cut can accept TLS connections and tear them down again for longer; the minute is
      * reached at the seventh, about 63 s after the first. Latching early is the damaging
-     * mistake, because UNPAIRED never schedules another attempt — while a real re-pair only
-     * has to be noticed eventually, and a fingerprint MISMATCH, which is not ambiguous at all,
-     * still latches on the first occurrence.
+     * mistake, because it asks the household to pair again and the next attempt is minutes
+     * away — while a real de-pairing only has to be noticed eventually, and a fingerprint
+     * MISMATCH, which is not ambiguous at all, still latches on the first occurrence.
      */
     private static final int UNPAIRED_CONFIRMATION_THRESHOLD = 5;
 
@@ -70,6 +71,8 @@ public class AndroidTvSession implements DeviceHandle {
     private final ConnectionSlot<RemoteConnection> connection;
     private final Runnable onClosed;
     private final Duration unpairedLatchAfter;
+    /** The waits between the attempts of a latched session. */
+    private final Backoff probes;
     /** Why the device cannot be reached, said once at INFO after it was connected. */
     private final UnreachableLog unreachable;
 
@@ -114,6 +117,7 @@ public class AndroidTvSession implements DeviceHandle {
         this.connection = new ConnectionSlot<>("shield-session-" + device.id());
         this.onClosed = onClosed;
         this.unpairedLatchAfter = timings.unpairedLatchAfter();
+        this.probes = new Backoff(timings.unpairedProbeInitialDelay(), timings.unpairedProbeMaxDelay());
         this.unreachable = new UnreachableLog(log, device);
     }
 
@@ -138,14 +142,23 @@ public class AndroidTvSession implements DeviceHandle {
     /**
      * The device announced itself, so it may be back: try now instead of waiting out the backoff. Not while ambiguous
      * UNPAIRED verdicts count towards the latch: a booting device announces itself before it takes the certificate,
-     * and each early attempt would count one more.
+     * and each early attempt would count one more. Once latched there is nothing left to count; for the same booting
+     * device the waits then start over, so that it is tried again soon if it still refuses now.
      */
     public void reconnectNow() {
         loop.execute(() -> {
-            if (consecutiveUnpaired == 0) {
+            if (latched()) {
+                probes.reset();
+                reconnector.reconnectNow();
+            } else if (consecutiveUnpaired == 0) {
                 reconnector.reconnectNow();
             }
         });
+    }
+
+    /** The device refused the pairing and has not taken it since: the status stays UNPAIRED through every attempt. */
+    private boolean latched() {
+        return publisher.current().status() == DeviceStatus.UNPAIRED;
     }
 
     public DeviceState state() {
@@ -214,7 +227,9 @@ public class AndroidTvSession implements DeviceHandle {
 
     /** Runs on the loop, through the {@link Reconnector}. */
     private Reconnector.Outcome connect() {
-        publisher.update(state -> state.withStatus(DeviceStatus.CONNECTING));
+        if (!latched()) {
+            publisher.update(state -> state.withStatus(DeviceStatus.CONNECTING));
+        }
         Attempt attempt = new Attempt();
         try {
             RemoteConnection opened = opener.open(attempt);
@@ -230,18 +245,36 @@ public class AndroidTvSession implements DeviceHandle {
             publisher.update(state -> state.withStatus(DeviceStatus.UNPAIRED));
             return Reconnector.Outcome.STOP;
         } catch (RemoteConnection.UnpairedException _) {
-            return ambiguousUnpaired() ? Reconnector.Outcome.RETRY : Reconnector.Outcome.STOP;
+            ambiguousUnpaired();
         } catch (IOException e) {
-            unreachable.failed(e);
-            forgetAmbiguousVerdicts();
-            publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
-            return Reconnector.Outcome.RETRY;
+            if (!latched()) {
+                unreachable.failed(e);
+                forgetAmbiguousVerdicts();
+                publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
+            }
         }
+        if (latched()) {
+            reconnector.retryIn(nextProbe());
+        }
+        return Reconnector.Outcome.RETRY;
+    }
+
+    /** How long a latched session leaves the device alone. The log says so at DEBUG alone: nothing has changed. */
+    private Duration nextProbe() {
+        Duration wait = probes.next();
+        long seconds = wait.toSeconds();
+        log.debug("Device {} still needs pairing again; trying its key again in {} s", device.id(), seconds);
+        return wait;
     }
 
     private void handleReady() {
-        if (publisher.current().status() != DeviceStatus.CONNECTING) {
+        DeviceStatus status = publisher.current().status();
+        if (status != DeviceStatus.CONNECTING && status != DeviceStatus.UNPAIRED) {
             return;
+        }
+        if (status == DeviceStatus.UNPAIRED) {
+            log.info("Device {} accepts its pairing again", device.id());
+            probes.reset();
         }
         forgetAmbiguousVerdicts();
         reconnector.connected();
@@ -251,14 +284,17 @@ public class AndroidTvSession implements DeviceHandle {
 
     /**
      * Counts an ambiguous UNPAIRED verdict — from either {@link RemoteConnection.UnpairedException}
-     * or {@link DisconnectCause#UNPAIRED} — and says whether to retry like an ordinary drop: until it
+     * or {@link DisconnectCause#UNPAIRED} — and publishes DISCONNECTED, like an ordinary drop, until it
      * has happened {@value #UNPAIRED_CONFIRMATION_THRESHOLD} times in a row and the run has lasted
      * {@link AndroidTvTimings#unpairedLatchAfter()} on the monotonic clock, spanning a plausible
-     * device reboot. Then the session latches UNPAIRED.
+     * device reboot. Then the session latches UNPAIRED, where one more verdict is no news.
      * A certificate fingerprint MISMATCH is not ambiguous and does not go through here —
      * it latches immediately, on the first occurrence (see {@link TlsSockets.CertificateMismatchException}).
      */
-    private boolean ambiguousUnpaired() {
+    private void ambiguousUnpaired() {
+        if (latched()) {
+            return;
+        }
         long now = System.nanoTime();
         if (consecutiveUnpaired == 0) {
             firstUnpairedAt = now;
@@ -270,12 +306,12 @@ public class AndroidTvSession implements DeviceHandle {
             log.info("Device {} looked unpaired ({} in a row over {} s); retrying before giving up",
                     device.id(), consecutiveUnpaired, seconds);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
-            return true;
+            return;
         }
         log.warn("Could not establish the remote session for {} after {} authentication-like failures over {} s;"
-                + " try pairing again", device.id(), consecutiveUnpaired, seconds);
+                + " it needs pairing again, unless it accepts its key at one of the rare tries from now on",
+                device.id(), consecutiveUnpaired, seconds);
         publisher.update(state -> state.withStatus(DeviceStatus.UNPAIRED));
-        return false;
     }
 
     /**
@@ -349,17 +385,17 @@ public class AndroidTvSession implements DeviceHandle {
                 return; // a connection that is no longer the current one
             }
             if (cause == DisconnectCause.UNPAIRED) {
-                if (ambiguousUnpaired()) {
-                    reconnector.lost();
-                } else {
-                    reconnector.stop();
-                }
-                return;
+                ambiguousUnpaired();
+            } else if (!latched()) {
+                log.info("Lost the connection to {} ({}); reconnecting", device.id(), cause);
+                forgetAmbiguousVerdicts();
+                publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
             }
-            log.info("Lost the connection to {} ({}); reconnecting", device.id(), cause);
-            forgetAmbiguousVerdicts();
-            publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED));
-            reconnector.lost();
+            if (latched()) {
+                reconnector.lost(nextProbe());
+            } else {
+                reconnector.lost();
+            }
         }
 
         @Override
