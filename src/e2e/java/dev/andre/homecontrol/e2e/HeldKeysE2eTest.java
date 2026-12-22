@@ -220,6 +220,22 @@ class HeldKeysE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** The first press moves the focus into the sheet, and each repeat would press what has it then: ✕, the item, ✕. */
+    @BrowserTest
+    void enterHeldOnAnItemOpensItsPlaySheetOnce(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").focus();
+
+            autoRepeat(page, "Enter", 6);
+            page.keyboard().up("Enter");
+
+            assertThat(page.locator("#play-sheet")).isVisible();
+            assertThat(page.locator("#sheet-play")).isEnabled();
+        }
+    }
+
     @BrowserTest
     void aButtonHeldWithTheMouseRepeatsUntilItIsReleased(String browser) {
         try (BrowserSession session = open(browser)) {
