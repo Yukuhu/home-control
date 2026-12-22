@@ -75,6 +75,11 @@ public final class FakeMacServer implements AutoCloseable {
 
     /** A Mac with its own TLS identity: another common name is another certificate, so another fingerprint. */
     public FakeMacServer(String commonName) throws IOException {
+        this(commonName, "127.0.0.1");
+    }
+
+    /** A Mac at {@code address}, a loopback address such as 127.0.0.2: another address is another device. */
+    public FakeMacServer(String commonName, String address) throws IOException {
         fingerprint = PinnedTls.fingerprintOf(TestTls.certificate(commonName));
         server = FakeWebSocketServer.tls(new FakeWebSocketServer.Handler() {
             @Override
@@ -88,7 +93,7 @@ public final class FakeMacServer implements AutoCloseable {
             public void onText(FakeWebSocketServer.Connection connection, String text) {
                 received(connection, text);
             }
-        }, commonName);
+        }, commonName, address);
     }
 
     public int port() {

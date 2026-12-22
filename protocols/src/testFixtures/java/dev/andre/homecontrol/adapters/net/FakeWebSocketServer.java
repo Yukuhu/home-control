@@ -124,7 +124,7 @@ public final class FakeWebSocketServer implements AutoCloseable {
     private volatile boolean refusing;
 
     public static FakeWebSocketServer plain(Handler handler) throws IOException {
-        return new FakeWebSocketServer(ServerSocketFactory.getDefault(), handler, false);
+        return new FakeWebSocketServer(ServerSocketFactory.getDefault(), handler, false, InetAddress.getLoopbackAddress());
     }
 
     public static FakeWebSocketServer tls(Handler handler) throws IOException {
@@ -138,11 +138,21 @@ public final class FakeWebSocketServer implements AutoCloseable {
 
     /** As {@link #tls(Handler)}, presenting the certificate of that context. */
     public static FakeWebSocketServer tls(Handler handler, SSLContext context) throws IOException {
-        return new FakeWebSocketServer(context.getServerSocketFactory(), handler, true);
+        return new FakeWebSocketServer(context.getServerSocketFactory(), handler, true, InetAddress.getLoopbackAddress());
     }
 
-    private FakeWebSocketServer(ServerSocketFactory factory, Handler handler, boolean tls) throws IOException {
-        this.server = factory.createServerSocket(0, 50, InetAddress.getLoopbackAddress());
+    /**
+     * As {@link #tls(Handler, String)}, listening at {@code address} alone (a loopback address such as 127.0.0.2): two
+     * fakes at the same address are one device to Home Control.
+     */
+    public static FakeWebSocketServer tls(Handler handler, String commonName, String address) throws IOException {
+        return new FakeWebSocketServer(TestTls.serverContext(commonName).getServerSocketFactory(), handler, true,
+                InetAddress.getByName(address));
+    }
+
+    private FakeWebSocketServer(ServerSocketFactory factory, Handler handler, boolean tls, InetAddress address)
+            throws IOException {
+        this.server = factory.createServerSocket(0, 50, address);
         this.handler = handler;
         this.tls = tls;
         Thread.ofVirtual().name("fake-websocket-accept").start(this::acceptLoop);
@@ -153,7 +163,7 @@ public final class FakeWebSocketServer implements AutoCloseable {
     }
 
     public String url(String path) {
-        return (tls ? "wss" : "ws") + "://127.0.0.1:" + port() + path;
+        return (tls ? "wss" : "ws") + "://" + server.getInetAddress().getHostAddress() + ":" + port() + path;
     }
 
     /** Completed WebSocket handshakes so far. */

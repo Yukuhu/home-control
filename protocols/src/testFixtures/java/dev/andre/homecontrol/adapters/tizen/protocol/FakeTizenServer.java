@@ -64,6 +64,11 @@ public class FakeTizenServer implements AutoCloseable {
     private final CountDownLatch closing = new CountDownLatch(1);
 
     public FakeTizenServer() throws IOException {
+        this("127.0.0.1");
+    }
+
+    /** A TV at {@code address}, a loopback address such as 127.0.0.2: another address is another device. */
+    public FakeTizenServer(String address) throws IOException {
         remote = FakeWebSocketServer.tls(new FakeWebSocketServer.Handler() {
             @Override
             public void onOpen(FakeWebSocketServer.Connection connection) {
@@ -74,8 +79,8 @@ public class FakeTizenServer implements AutoCloseable {
             public void onText(FakeWebSocketServer.Connection connection, String text) {
                 message(connection, text);
             }
-        });
-        http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        }, "fake-tv.invalid", address);
+        http = HttpServer.create(new InetSocketAddress(InetAddress.getByName(address), 0), 0);
         http.createContext("/api/v2/", this::rest);
         http.createContext("/ws/apps/", this::dial);
         http.start();
@@ -287,7 +292,8 @@ public class FakeTizenServer implements AutoCloseable {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
         dialBodies.add(contentType + "|" + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         showOnly(YOUTUBE);
-        exchange.getResponseHeaders().add("LOCATION", "http://127.0.0.1:" + httpPort() + "/ws/apps/YouTube/run");
+        String host = http.getAddress().getAddress().getHostAddress();
+        exchange.getResponseHeaders().add("LOCATION", "http://" + host + ":" + httpPort() + "/ws/apps/YouTube/run");
         respond(exchange, 201, "");
     }
 
