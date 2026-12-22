@@ -94,6 +94,27 @@ class CertificateStoreTest {
                 .hasMessageContaining("password");
     }
 
+    /** Such as a container too small for HOME_CONTROL_SECRET: the keystore's permissions are the wrong place to look. */
+    @Test
+    void aPasswordThatCannotBeResolvedFailsWithItsOwnReason() {
+        Path file = dir.resolve("keystore.p12");
+        ClientCertificate credential = TestCredentials.clientCertificate();
+        StorageException reason = new StorageException("HOME_CONTROL_SECRET needs more memory");
+        CertificateStore store = new CertificateStore(file, () -> {
+            throw reason;
+        });
+
+        assertThatThrownBy(() -> store.save("living", credential)).isSameAs(reason);
+        assertThat(file).doesNotExist();
+
+        // Put back from a backup while the app runs, so no start has asked for the password yet.
+        new CertificateStore(file, "secret".toCharArray()).save("living", credential);
+        assertThatThrownBy(store::verifyReadable).isSameAs(reason);
+        assertThatThrownBy(() -> store.load("living")).isSameAs(reason);
+        assertThatThrownBy(() -> store.delete("living")).isSameAs(reason);
+        assertThatThrownBy(() -> store.retainOnly(Set.of())).isSameAs(reason);
+    }
+
     @Test
     void aKeystoreThatCannotBeWrittenIsAStorageFailure() throws Exception {
         Path notADirectory = Files.writeString(dir.resolve("not-a-directory"), "a file");

@@ -41,6 +41,20 @@ useless without it. Once you start the app with `HOME_CONTROL_SECRET` set, chang
 that value stops the app from starting until the original value is restored — there is no
 partial recovery.
 
+**Choose a value nobody can guess.** Someone with a copy of `secrets.json` can try values for as long as they like,
+so let the machine make it up, and keep a copy where you keep your other passwords:
+
+```bash
+openssl rand -base64 32
+```
+
+Each guess costs 64 MiB of memory and three passes over it. A `secrets.json` from a version that asked for less is
+re-encrypted once, at the first start of this one with the [384 MB of memory](configuration.md#java-options) that
+needs. That cannot save a short value: the log warns at each start about one with fewer than 16 characters. It warns
+about an empty one too, because the app then uses `secret.key`. A value in use cannot be exchanged for another. To move
+to a better one, stop the app, delete `secrets.json` and `keystore.p12` from `/data`, and start it with the new value.
+Then set the login password, pair the TVs again, reconnect your content sources and create your workflows again.
+
 A stream URL that Home Control hands a device can carry your Jellyfin key. When a speaker, a Cast receiver, an LG
 TV or the Bluetooth player quotes a URL in an error, Home Control removes the URL's query, whatever its scheme, and
 any user name and password, and hides any `api_key`, `ApiKey` or `token` value left in the text, percent-encoded or
@@ -113,7 +127,7 @@ Home Control writes one line to its log for each of these events, with the addre
 
 To see only these lines, search the log for the name of their logger, on the machine that runs the container:
 
-```
+```bash
 docker compose logs shield-remote | grep homecontrol.security.audit
 ```
 

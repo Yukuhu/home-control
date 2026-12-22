@@ -5,6 +5,7 @@ import dev.andre.homecontrol.crypto.Argon2id;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,9 +25,20 @@ public final class SecretKeySource {
     public static final String SOURCE_KEY_FILE = "secret.key";
     static final int KEY_BYTES = 32;
     static final int SALT_BYTES = 16;
-    static final int KDF_MEMORY_KIB = 19456;
-    static final int KDF_ITERATIONS = 2;
+    /** The least a passphrase should have; see {@link SecretStore}. */
+    static final int SHORTEST_PASSPHRASE = 16;
+    /**
+     * More than the login hash costs: a login guesses at the app's pace, while whoever has a copy of the file guesses
+     * at their own. It is paid once per start.
+     */
+    static final int KDF_MEMORY_KIB = 65536;
+    static final int KDF_ITERATIONS = 3;
     static final int KDF_PARALLELISM = 1;
+    /**
+     * What the container needs for that beside the app. Measured in the image: the process grew to about 300 MiB when
+     * the first password was stored, a limit of 288 MiB just held it, and in 256 MiB the kernel killed it.
+     */
+    static final int CONTAINER_MIB = 384;
 
     /** What {@code secrets.json} records about its key. Salt and costs are set for the passphrase source only. */
     public record KeyHeader(String source, byte[] salt, int memoryKiB, int iterations, int parallelism) {
@@ -43,6 +55,11 @@ public final class SecretKeySource {
             return Objects.hash(source, Arrays.hashCode(salt), memoryKiB, iterations, parallelism);
         }
 
+        /** Whether guessing the passphrase costs less than under a header made today. */
+        boolean weak() {
+            return SOURCE_PASSPHRASE.equals(source) && (memoryKiB < KDF_MEMORY_KIB || iterations < KDF_ITERATIONS);
+        }
+
         /** Only the salt's length: a printed header need not carry its bytes. */
         @Override
         public String toString() {
@@ -54,20 +71,44 @@ public final class SecretKeySource {
     record Keyed(KeyHeader header, SecretKey key) {
     }
 
+    /** What the process may use: Java's heap, and everything together, which is the container's limit where it has one. */
+    record Memory(long heapMiB, long totalMiB) {
+
+        private static final long MIB = 1024L * 1024;
+
+        // com.sun.management is a supported API, exported by jdk.management; java.lang.management has no memory size.
+        @SuppressWarnings("java:S1191")
+        static Memory available() {
+            long total = ManagementFactory.getPlatformMXBean(com.sun.management.OperatingSystemMXBean.class)
+                    .getTotalMemorySize();
+            return new Memory(Runtime.getRuntime().maxMemory() / MIB, total / MIB);
+        }
+    }
+
     private final String passphrase;
     private final Path keyFile;
     private final SecureRandom random;
+    private final Memory memory;
     private KeyHeader derivedFor;
     private SecretKey derivedKey;
 
     public SecretKeySource(String passphrase, Path keyFile, SecureRandom random) {
+        this(passphrase, keyFile, random, Memory.available());
+    }
+
+    SecretKeySource(String passphrase, Path keyFile, SecureRandom random, Memory memory) {
         this.passphrase = passphrase;
         this.keyFile = keyFile;
         this.random = random;
+        this.memory = memory;
     }
 
     public boolean usesPassphrase() {
         return passphrase != null && !passphrase.isBlank();
+    }
+
+    boolean hasShortPassphrase() {
+        return usesPassphrase() && passphrase.length() < SHORTEST_PASSPHRASE;
     }
 
     synchronized SecretKey keyFor(KeyHeader header) {
@@ -92,6 +133,7 @@ public final class SecretKeySource {
         };
     }
 
+    /** The key for the next file: under {@code current}'s header where the passphrase made it, otherwise under a new one. */
     synchronized Keyed forWriting(KeyHeader current) {
         if (usesPassphrase()) {
             KeyHeader header = current != null && SOURCE_PASSPHRASE.equals(current.source())
@@ -114,6 +156,7 @@ public final class SecretKeySource {
                 && derivedFor.parallelism() == header.parallelism()) {
             return derivedKey;
         }
+        requireMemoryFor(header);
         byte[] secret = passphrase.getBytes(StandardCharsets.UTF_8);
         byte[] key = Argon2id.derive(secret, header.salt(),
                 header.memoryKiB(), header.iterations(), header.parallelism(), KEY_BYTES);
@@ -122,6 +165,25 @@ public final class SecretKeySource {
         derivedKey = new SecretKeySpec(key, "AES");
         Arrays.fill(key, (byte) 0);
         return derivedKey;
+    }
+
+    /**
+     * Argon2 holds all its memory at once, and Java keeps much of it afterwards. In a container without that room the
+     * kernel kills the app, and in a heap without it the JVM exits (Dockerfile); the restart policy then starts it only
+     * to end the same way. So it is refused first, with the way out. A header from before today's costs opens in less,
+     * as it always did.
+     */
+    private void requireMemoryFor(KeyHeader header) {
+        if (memory.totalMiB() < CONTAINER_MIB && !header.weak()) {
+            throw StorageException.refused("HOME_CONTROL_SECRET needs a container with at least " + CONTAINER_MIB
+                    + " MiB of memory, and this one has " + memory.totalMiB() + " MiB: raise its memory limit");
+        }
+        long neededMiB = header.memoryKiB() * 7L / (4 * 1024);
+        if (memory.heapMiB() < neededMiB) {
+            throw StorageException.refused("HOME_CONTROL_SECRET needs a Java heap of at least " + neededMiB
+                    + " MiB, and this one has " + memory.heapMiB() + " MiB: set JDK_JAVA_OPTIONS=-Xmx"
+                    + header.memoryKiB() / 512 + "m or more");
+        }
     }
 
     private SecretKey readKeyFile() {

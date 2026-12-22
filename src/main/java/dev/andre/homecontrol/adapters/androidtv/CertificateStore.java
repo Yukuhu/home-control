@@ -54,7 +54,10 @@ public class CertificateStore {
         this.passwordSource = password;
     }
 
-    /** Callers hold this store's monitor. */
+    /**
+     * Callers hold this store's monitor. Asked for before a {@code try} that calls every failure the keystore's: a
+     * password that cannot be resolved fails with its own message, such as too little memory for secrets.json.
+     */
     private char[] password() {
         if (password == null) {
             password = passwordSource.get();
@@ -66,7 +69,7 @@ public class CertificateStore {
         if (Files.notExists(file)) {
             return;
         }
-        password(); // a password that cannot be resolved fails with its own message
+        password();
         try {
             openOrEmpty();
         } catch (Exception e) {
@@ -96,6 +99,10 @@ public class CertificateStore {
     }
 
     public synchronized Optional<ClientCertificate> load(String alias) {
+        if (Files.notExists(file)) {
+            return Optional.empty();
+        }
+        password();
         try {
             KeyStore keyStore = openOrEmpty();
             if (!keyStore.containsAlias(alias)) {
@@ -111,6 +118,7 @@ public class CertificateStore {
     }
 
     public synchronized void save(String alias, ClientCertificate credential) {
+        password();
         try {
             KeyStore keyStore = openOrEmpty();
             keyStore.setKeyEntry(alias, credential.keyPair().getPrivate(), password(),
@@ -122,6 +130,10 @@ public class CertificateStore {
     }
 
     public synchronized void delete(String alias) {
+        if (Files.notExists(file)) {
+            return;
+        }
+        password();
         try {
             KeyStore keyStore = openOrEmpty();
             if (!keyStore.containsAlias(alias)) {
@@ -143,6 +155,7 @@ public class CertificateStore {
         if (Files.notExists(file)) {
             return List.of();
         }
+        password();
         Set<String> keep = kept.stream().map(alias -> alias.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         try {
             KeyStore keyStore = openOrEmpty();

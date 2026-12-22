@@ -4,6 +4,8 @@ import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.config.PublicAssetPaths;
 import dev.andre.homecontrol.storage.SecretKeySource;
 import dev.andre.homecontrol.storage.SecretStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -21,6 +23,8 @@ import java.time.Clock;
 @Configuration
 public class SecurityConfiguration {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
+
     @Bean
     public SecureRandom secureRandom() {
         return new SecureRandom();
@@ -28,9 +32,16 @@ public class SecurityConfiguration {
 
     /** Takes the data directory from its bean, which checks it before the first file in it is read. */
     @Bean
-    public SecretStore secretStore(DataDirectory data, SecurityProperties security, SecureRandom random) {
+    public SecretStore secretStore(DataDirectory data, SecurityProperties security, SecureRandom random,
+                                   Environment environment) {
         SecretKeySource keys = new SecretKeySource(security.secret(), data.resolve(DataDirectory.SECRET_KEY), random);
         SecretStore store = new SecretStore(data.resolve(DataDirectory.SECRETS), keys, random);
+        // application.yaml gives an unset variable the same empty value, so only the variable itself tells them apart.
+        if (!keys.usesPassphrase() && environment.containsProperty(SecretKeySource.SOURCE_PASSPHRASE)) {
+            log.warn("{} is set but empty, so the secrets are encrypted with {}, which lies next to them: a copy of the"
+                    + " data directory opens them. With a value, the next start encrypts them with that instead",
+                    SecretKeySource.SOURCE_PASSPHRASE, DataDirectory.SECRET_KEY);
+        }
         LoginReset.apply(security.resetLogin(), store, data);
         return store;
     }

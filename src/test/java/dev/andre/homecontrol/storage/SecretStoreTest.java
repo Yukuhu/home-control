@@ -1,5 +1,7 @@
 package dev.andre.homecontrol.storage;
 
+import ch.qos.logback.classic.Level;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SecretStoreTest {
+
+    private static final String PASSPHRASE = "correct horse battery staple";
 
     @TempDir
     Path dir;
@@ -73,7 +77,7 @@ class SecretStoreTest {
     void readsThePassphraseFixture() throws Exception {
         copyFixture("secrets-passphrase-v1.json", "secrets.json");
 
-        assertThat(store("correct horse battery staple").secret("jellyfin.token"))
+        assertThat(store(PASSPHRASE).secret("jellyfin.token"))
                 .contains("0123456789abcdef0123456789abcdef");
     }
 
@@ -260,11 +264,100 @@ class SecretStoreTest {
     }
 
     @Test
+    void aFileWithAnOlderWeakerKeyDerivationIsReEncryptedOnceAtStartup() throws Exception {
+        copyFixture("secrets-passphrase-v1.json", "secrets.json");
+
+        try (LoggedLines lines = new LoggedLines(SecretStore.class)) {
+            SecretStore upgraded = store(PASSPHRASE);
+
+            assertThat(lines.all()).containsExactly("Re-encrypted " + dir.resolve("secrets.json")
+                    + " with a stronger key derivation: each guess at HOME_CONTROL_SECRET now costs 64 MiB and 3 passes");
+            assertThat(upgraded.secret("jellyfin.token")).contains("0123456789abcdef0123456789abcdef");
+        }
+        String rewritten = Files.readString(dir.resolve("secrets.json"));
+        var key = JsonMapper.builder().build().readTree(rewritten).path("key");
+        assertThat(key.path("memoryKiB").asInt()).isEqualTo(65536);
+        assertThat(key.path("iterations").asInt()).isEqualTo(3);
+        assertThat(key.path("salt").asString("")).as("a salt of its own").isNotEqualTo("AAECAwQFBgcICQoLDA0ODw==");
+
+        SecretStore reopened = store(PASSPHRASE);
+        assertThat(reopened.secret("jellyfin.token")).contains("0123456789abcdef0123456789abcdef");
+        assertThat(reopened.login()).get().extracting(LoginCredential::version).isEqualTo("fixture-1");
+        assertThat(Files.readString(dir.resolve("secrets.json"))).as("only once").isEqualTo(rewritten);
+    }
+
+    /** The upgrade is a bonus: a full disk must not keep an app from starting that starts today. */
+    @Test
+    void aReEncryptionThatFailsLeavesTheOldFileUsable() throws Exception {
+        // The longest name a file can have leaves no room for the temporary file's, so every write fails, also root's.
+        String longest = "s".repeat(250) + ".json";
+        copyFixture("secrets-passphrase-v1.json", longest);
+        Path file = dir.resolve(longest);
+        String before = Files.readString(file);
+
+        try (LoggedLines lines = new LoggedLines(SecretStore.class)) {
+            var store = new SecretStore(file, new SecretKeySource(PASSPHRASE, dir.resolve("secret.key"),
+                    new SecureRandom()), new SecureRandom());
+
+            assertThat(store.secret("jellyfin.token")).contains("0123456789abcdef0123456789abcdef");
+            assertThat(lines.at(Level.WARN)).singleElement().asString()
+                    .startsWith("Kept " + file + " with its older, weaker key derivation; the next start tries again. "
+                            + "Could not write " + file);
+        }
+        assertThat(Files.readString(file)).isEqualTo(before);
+    }
+
+    /** An install that starts today in a small container, or with a small heap, starts after the update too. */
+    @ParameterizedTest
+    @CsvSource({"121, 256, a container with at least 384 MiB of memory", "64, 1024, a Java heap of at least 112 MiB"})
+    void tooLittleMemoryKeepsTheOldFileWhichCanStillBeWritten(long heapMiB, long totalMiB, String reason)
+            throws Exception {
+        copyFixture("secrets-passphrase-v1.json", "secrets.json");
+        Path file = dir.resolve("secrets.json");
+        var keys = new SecretKeySource(PASSPHRASE, dir.resolve("secret.key"), new SecureRandom(),
+                new SecretKeySource.Memory(heapMiB, totalMiB));
+
+        try (LoggedLines lines = new LoggedLines(SecretStore.class)) {
+            new SecretStore(file, keys, new SecureRandom()).putSecrets(Map.of("tmdb.key", "k"));
+
+            assertThat(lines.all()).singleElement().asString()
+                    .startsWith("Kept " + file + " with its older, weaker key derivation; the next start tries again. "
+                            + "HOME_CONTROL_SECRET needs " + reason);
+        }
+        assertThat(Files.readString(file)).contains("19456");
+        assertThat(store(PASSPHRASE).names()).containsExactlyInAnyOrder("jellyfin.token", "tmdb.key");
+    }
+
+    @Test
+    void aShortPassphraseIsAWarningThatGivesNothingOfItAway() {
+        try (LoggedLines lines = new LoggedLines(SecretStore.class)) {
+            store("tiny-secret-15c");
+
+            // Without the file's path, whose temporary directory has a random number for a name.
+            assertThat(lines.at(Level.WARN)).singleElement()
+                    .extracting(line -> line.replace(dir.toString(), "")).asString()
+                    .startsWith("HOME_CONTROL_SECRET is shorter than 16 characters")
+                    .doesNotContain("tiny", "15");
+        }
+    }
+
+    @Test
+    void aPassphraseOfSixteenCharactersOrNoneIsNoWarning() {
+        try (LoggedLines lines = new LoggedLines(SecretStore.class)) {
+            store("sixteen-chars-16");
+            store(null);
+            store(" ");
+
+            assertThat(lines.all()).isEmpty();
+        }
+    }
+
+    @Test
     void tamperedKdfCostsAreRefusedBeforeDeriving() throws Exception {
         String json = Files.readString(fixture("secrets-passphrase-v1.json")).replace("\"memoryKiB\" : 19456", "\"memoryKiB\" : 99999999");
         Files.writeString(dir.resolve("secrets.json"), json);
 
-        assertThatThrownBy(() -> store("correct horse battery staple")).isInstanceOf(StorageException.class);
+        assertThatThrownBy(() -> store(PASSPHRASE)).isInstanceOf(StorageException.class);
     }
 
     @Test
@@ -360,7 +453,7 @@ class SecretStoreTest {
         assertThat(json).contains(original);
         Files.writeString(dir.resolve("secrets.json"), json.replace(original, replacement));
 
-        assertThatThrownBy(() -> store("correct horse battery staple")).isInstanceOf(StorageException.class)
+        assertThatThrownBy(() -> store(PASSPHRASE)).isInstanceOf(StorageException.class)
                 .hasMessage(dir.resolve("secrets.json") + " has invalid key derivation parameters");
     }
 

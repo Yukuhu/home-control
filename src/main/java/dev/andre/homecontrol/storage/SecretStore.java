@@ -69,10 +69,28 @@ public class SecretStore implements DeviceSecrets {
         this.file = file;
         this.keys = keys;
         this.random = random;
+        if (keys.hasShortPassphrase()) {
+            log.warn("HOME_CONTROL_SECRET is shorter than {} characters: whoever gets hold of a copy of {} could guess it."
+                    + " The security guide says how to choose one that cannot be guessed. Do not just change it: what is"
+                    + " stored opens only with the value it was saved with", SecretKeySource.SHORTEST_PASSPHRASE, file);
+        }
         load();
         if (header != null && keys.usesPassphrase() && SecretKeySource.SOURCE_KEY_FILE.equals(header.source())) {
             write(credential, secrets);
             log.info("Re-encrypted {} with HOME_CONTROL_SECRET; secret.key is no longer needed", file);
+        } else if (header != null && header.weak()) {
+            strengthen();
+        }
+    }
+
+    /** Only a bonus on a start that has read everything it needs, so a write that fails does not end that start. */
+    private void strengthen() {
+        try {
+            write(credential, secrets, keys.forWriting(null));
+            log.info("Re-encrypted {} with a stronger key derivation: each guess at HOME_CONTROL_SECRET now costs {} MiB"
+                    + " and {} passes", file, header.memoryKiB() / 1024, header.iterations());
+        } catch (StorageException e) {
+            log.warn("Kept {} with its older, weaker key derivation; the next start tries again. {}", file, e.getMessage());
         }
     }
 
@@ -300,6 +318,10 @@ public class SecretStore implements DeviceSecrets {
     }
 
     private void write(LoginCredential nextLogin, Map<String, String> nextSecrets) {
+        write(nextLogin, nextSecrets, keys.forWriting(header));
+    }
+
+    private void write(LoginCredential nextLogin, Map<String, String> nextSecrets, SecretKeySource.Keyed keyed) {
         ObjectNode document = MAPPER.createObjectNode();
         if (nextLogin == null) {
             document.putNull(LOGIN);
@@ -312,11 +334,9 @@ public class SecretStore implements DeviceSecrets {
         new TreeMap<>(nextSecrets).forEach(secretsNode::put);
         byte[] plaintext = MAPPER.writeValueAsBytes(document);
 
-        SecretKeySource.Keyed keyed;
         byte[] nonce = new byte[NONCE_BYTES];
         byte[] ciphertext;
         try {
-            keyed = keys.forWriting(header);
             random.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, keyed.key(), new GCMParameterSpec(TAG_BITS, nonce));
