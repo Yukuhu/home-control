@@ -92,7 +92,11 @@ public class JellyfinSessions {
                 (path, query) -> client.post(connection(), path, query, null, within));
     }
 
-    /** Validates the ids first, so nothing is sent for one that is not Jellyfin's; {@code post} sends the rest. */
+    /**
+     * Validates the ids first, so nothing is sent for one that is not Jellyfin's; {@code post} sends the rest. The
+     * position is named also when it is the beginning: Jellyfin for Android TV goes on where the household stopped when
+     * it is told none.
+     */
     private static void sendPlayNow(String sessionId, String itemId, long startPositionTicks,
                                     BiConsumer<String, Map<String, String>> post) {
         String session = JellyfinClient.id(sessionId);
@@ -100,9 +104,7 @@ public class JellyfinSessions {
         Map<String, String> query = new LinkedHashMap<>();
         query.put("playCommand", "PlayNow");
         query.put("itemIds", item);
-        if (startPositionTicks > 0) {
-            query.put("startPositionTicks", String.valueOf(startPositionTicks));
-        }
+        query.put("startPositionTicks", String.valueOf(startPositionTicks));
         try {
             post.accept("/Sessions/" + session + "/Playing", query);
         } catch (JellyfinException e) {

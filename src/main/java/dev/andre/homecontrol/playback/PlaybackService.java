@@ -19,6 +19,7 @@ import dev.andre.homecontrol.core.playback.PlayableResolver;
 import dev.andre.homecontrol.core.playback.PlaybackPlanner;
 import dev.andre.homecontrol.core.playback.Route;
 import dev.andre.homecontrol.core.playback.RouteExecutor;
+import dev.andre.homecontrol.core.playback.SourceRef;
 import dev.andre.homecontrol.core.playback.UnroutableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,31 +73,46 @@ public class PlaybackService {
     /** The route the item would take now, without playing it. May do I/O through resolvers. */
     public Route plan(ContentItem item, String deviceId) {
         Device device = device(deviceId);
-        return plan(resolve(item, device)).first();
+        return plan(resolve(item, device, false)).first();
     }
 
     public Route play(ContentItem item, String deviceId) {
         Device device = device(deviceId);
-        Route route = plan(resolve(item, device)).first();
+        Route route = plan(resolve(item, device, false)).first();
         execute(route, device);
         return route;
     }
 
-    /** The route the item would take now plus every alternative, without playing anything. May do I/O through resolvers. */
+    /** {@link #preview(ContentItem, String, boolean)} of the usual play, which goes on where the household stopped. */
     public PlaybackPreview preview(ContentItem item, String deviceId) {
+        return preview(item, deviceId, false);
+    }
+
+    /**
+     * The route the item would take now plus every alternative, without playing anything. May do I/O through resolvers.
+     * {@code fromStart} asks for a play from the item's start, wherever the household stopped it; an item whose source
+     * keeps no such place plays as usual.
+     */
+    public PlaybackPreview preview(ContentItem item, String deviceId, boolean fromStart) {
         Device device = device(deviceId);
-        Resolved resolved = resolve(item, device);
+        Resolved resolved = resolve(item, device, fromStart);
         Plan plan = plan(resolved);
         return new PlaybackPreview(device, plan.routes(), plan.reason(), resolved.plays());
+    }
+
+    /** {@link #attempt(ContentItem, String, Set, boolean)} from where the household stopped. */
+    public PlayAttempt attempt(ContentItem item, String deviceId, Set<String> skip) {
+        return attempt(item, deviceId, skip, false);
     }
 
     /**
      * Plays the first route the item and device agree on that is not in {@code skip} (route keys,
      * spec §5.4), and reports what is left to try. Commands are ephemeral: a failure is final,
-     * not retried automatically.
+     * not retried automatically. {@code fromStart} as for {@link #preview(ContentItem, String, boolean)}: whoever tries
+     * the next route says it again.
      */
-    public PlayAttempt attempt(ContentItem item, String deviceId, Set<String> skip) {
-        PlaybackPreview preview = preview(item, deviceId);
+    public PlayAttempt attempt(ContentItem item, String deviceId, Set<String> skip, boolean fromStart) {
+        PlaybackPreview preview = preview(item, deviceId, fromStart);
         Device device = preview.device();
         List<Route> routes = preview.routes().stream().filter(route -> !skip.contains(route.key())).toList();
         if (routes.isEmpty()) {
@@ -126,13 +142,14 @@ public class PlaybackService {
     private record Resolved(ContentItem item, Set<Capability> capabilities, List<String> notes, String plays) {
     }
 
-    private Resolved resolve(ContentItem item, Device device) {
+    private Resolved resolve(ContentItem item, Device device, boolean fromStart) {
         Set<Capability> capabilities = EnumSet.noneOf(Capability.class);
         capabilities.addAll(devices.capabilities(device.id()));
         List<PlayableRef> playables = new ArrayList<>();
         List<String> notes = new ArrayList<>();
         ContentItem plays = null;
-        for (PlayableRef ref : item.playables()) {
+        for (PlayableRef offered : item.playables()) {
+            PlayableRef ref = fromStart && offered instanceof SourceRef source ? source.fromStart() : offered;
             Optional<PlayableResolver> resolver = resolvers.stream().filter(r -> r.resolves(ref)).findFirst();
             if (resolver.isEmpty()) {
                 playables.add(ref);

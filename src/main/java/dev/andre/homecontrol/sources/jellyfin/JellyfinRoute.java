@@ -13,6 +13,16 @@ public sealed interface JellyfinRoute extends DelegatedRoute {
         return "Jellyfin";
     }
 
+    /** Where the item starts to play, in Jellyfin's ticks; 0 is its beginning, where VLC always starts. */
+    default long startPositionTicks() {
+        return 0;
+    }
+
+    @Override
+    default boolean resumes() {
+        return startPositionTicks() > 0;
+    }
+
     /** Deferred VLC launch; credentials are resolved only when Play is pressed. */
     record Vlc(String itemId) implements JellyfinRoute {
         @Override

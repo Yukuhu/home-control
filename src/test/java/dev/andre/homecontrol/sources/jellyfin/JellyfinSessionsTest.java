@@ -207,7 +207,9 @@ class JellyfinSessionsTest {
 
         sessions.playNow("1d2c3b4a59687f6e5d4c3b2a19081726", ITEM_ID, 0);
         FakeJellyfinServer.Recorded second = fake.last("POST", "/Sessions/1d2c3b4a59687f6e5d4c3b2a19081726/Playing");
-        assertThat(second.query()).isEqualTo(Map.of("playCommand", "PlayNow", "itemIds", ITEM_ID));
+        // Jellyfin for Android TV goes on where the household stopped when it is told no position.
+        assertThat(second.query()).isEqualTo(Map.of(
+                "playCommand", "PlayNow", "itemIds", ITEM_ID, "startPositionTicks", "0"));
     }
 
     @Test
@@ -310,7 +312,8 @@ class JellyfinSessionsTest {
         assertThat(fake.requests("POST", playing)).hasSize(4);
         assertThat(fake.requests("POST", playing).get(1).query()).isEqualTo(Map.of(
                 "playCommand", "PlayNow", "itemIds", ITEM_ID, "startPositionTicks", "6120000000"));
-        assertThat(fake.last("POST", playing).query()).isEqualTo(Map.of("playCommand", "PlayNow", "itemIds", ITEM_ID));
+        assertThat(fake.last("POST", playing).query()).isEqualTo(Map.of(
+                "playCommand", "PlayNow", "itemIds", ITEM_ID, "startPositionTicks", "0"));
 
         fake.respondJson("POST", playing, 404, "{}");
         Duration within = Duration.ofSeconds(5);

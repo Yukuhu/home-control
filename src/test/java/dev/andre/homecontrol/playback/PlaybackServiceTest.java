@@ -488,6 +488,55 @@ class PlaybackServiceTest {
                         failed -> assertThat(failed.cause()).hasMessage("Jellyfin refused"));
     }
 
+    /** The household's choice holds for the way the play takes, and for the next one when that failed. */
+    @Test
+    void anAttemptFromTheStartDropsTheResumePointOnEveryRoute() {
+        given(devices.device("shield")).willReturn(Optional.of(shield));
+        given(devices.capabilities("shield")).willReturn(EnumSet.of(Capability.CAST_RECEIVER));
+        given(executor.keys()).willReturn(Set.of("jellyfin-app"));
+        PlayableResolver both = new PlayableResolver() {
+            @Override
+            public boolean resolves(PlayableRef ref) {
+                return ref instanceof JellyfinPlayable.Item;
+            }
+
+            @Override
+            public Resolution resolve(PlayableRef ref, ContentItem item, Device device, Set<Capability> capabilities) {
+                long ticks = ((JellyfinPlayable.Item) ref).resumeTicks();
+                return new Resolution(List.of(new JellyfinPlayable.App("item-1", ticks), new PlayableRef.CastMessage(
+                        new Action.CastMessage("F007D354", "urn:x-cast:x", Map.of("ticks", ticks)), "a receiver", ticks > 0)),
+                        Set.of(Capability.JELLYFIN_CLIENT), List.of());
+            }
+        };
+        PlaybackService service = new PlaybackService(devices, commands, Planners.production(), List.of(both),
+                List.of(executor));
+
+        assertThat(service.preview(JELLYFIN_ITEM, "shield", false)).returns(true, PlaybackPreview::resumes);
+        assertThat(service.preview(JELLYFIN_ITEM, "shield", true)).returns(false, PlaybackPreview::resumes);
+        service.attempt(JELLYFIN_ITEM, "shield", Set.of(), true);
+        service.attempt(JELLYFIN_ITEM, "shield", Set.of("jellyfin-app"), true);
+        service.attempt(JELLYFIN_ITEM, "shield", Set.of(), false);
+
+        verify(executor).execute(new JellyfinRoute.App("item-1", 0), shield);
+        verify(commands).execute("shield", new Action.CastMessage("F007D354", "urn:x-cast:x", Map.of("ticks", 0L)));
+        verify(executor).execute(new JellyfinRoute.App("item-1", 600L), shield);
+    }
+
+    /** A source that keeps no resume point plays as it always does. */
+    @Test
+    void anItemWithoutAResumePointIgnoresTheChoiceToStartOver() {
+        given(devices.device("shield")).willReturn(Optional.of(shield));
+        given(devices.capabilities("shield")).willReturn(EnumSet.of(Capability.APP_LINK));
+        ContentItem film = new ContentItem("x", "tmdb", ContentKind.MOVIE, "Title", null, null,
+                List.of(new PlayableRef.AppLink(URI.create("https://www.netflix.com/title/1"), "netflix")), 0.4);
+
+        PlaybackPreview usual = defaultService.preview(film, "shield", false);
+
+        assertThat(usual.resumes()).isFalse();
+        assertThat(defaultService.preview(film, "shield", true)).isEqualTo(usual);
+        assertThat(new PlaybackPreview(shield, List.of(), "no route").resumes()).isFalse();
+    }
+
     @Test
     void executesACastMessageRoute() {
         PlaybackPlanner castMessagePlanner = new PlaybackPlanner(List.of(RouteStrategies.castMessage()));

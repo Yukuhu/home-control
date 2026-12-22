@@ -68,24 +68,28 @@ public class ContentPlayController {
 
     @GetMapping(path = "/devices/{id}/route-preview", params = {"source", "item"}, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RoutePreviewView> preview(@PathVariable String id, @RequestParam String source,
-                                                    @RequestParam String item) {
+                                                    @RequestParam String item,
+                                                    @RequestParam(required = false) String from) {
+        boolean fromStart = fromStart(from);
         ContentItem content = requireItem(id, source, item);
         PinOfferView pin = pinnedLinks.getIfAvailable() == null ? null
                 : PinOffers.offer(content).map(PinOfferView::of).orElse(null);
-        return ResponseEntity.ok(RoutePreviewView.of(playback.preview(content, id), pin, content.kind()));
+        return ResponseEntity.ok(RoutePreviewView.of(playback.preview(content, id, fromStart), pin, content.kind()));
     }
 
     @PostMapping(path = "/devices/{id}/play-attempt", params = {"source", "item"}, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<PlayResultView> attempt(@PathVariable String id, @RequestParam String source,
                                                   @RequestParam String item,
-                                                  @RequestParam(name = "skip", required = false) List<String> skip) {
+                                                  @RequestParam(name = "skip", required = false) List<String> skip,
+                                                  @RequestParam(required = false) String from) {
         List<String> skips = skip == null ? List.of() : skip.stream().filter(s -> !s.isBlank()).toList();
         if (skips.size() > MAX_SKIP || skips.stream().anyMatch(s -> s.length() > MAX_SKIP_LENGTH)) {
             throw new IllegalArgumentException("Too many or too long route keys to skip");
         }
+        boolean fromStart = fromStart(from);
         ContentItem content = requireItem(id, source, item);
         ContentKind kind = content.kind();
-        return switch (playback.attempt(content, id, Set.copyOf(skips))) {
+        return switch (playback.attempt(content, id, Set.copyOf(skips), fromStart)) {
             case PlayAttempt.Played(var device, var route, var remaining) -> ResponseEntity.ok(new PlayResultView(true, id, device.name(),
                     RouteView.of(route, kind), RouteView.of(first(remaining), kind),
                     route.describe(kind)));
@@ -96,6 +100,17 @@ public class ContentPlayController {
                     new PlayResultView(false, id, unroutableDevice.name(), null, null,
                             unroutableDevice.name() + ": " + unroutableReason));
         };
+    }
+
+    /** {@code from=start} plays from the item's start; without {@code from} it goes on where the household stopped. */
+    private static boolean fromStart(String from) {
+        if (from == null) {
+            return false;
+        }
+        if (!"start".equals(from)) {
+            throw new IllegalArgumentException("A play can only be told to go from the start");
+        }
+        return true;
     }
 
     private static Route first(List<Route> routes) {

@@ -25,7 +25,7 @@ public final class RouteStrategies {
     /** A receiver app driven by custom messages (Jellyfin's), before LOADs and bare streams. */
     public static RouteStrategy castMessage() {
         return RefStrategy.of(Rung.CAST_MESSAGE, Capability.CAST_RECEIVER, PlayableRef.CastMessage.class,
-                (message, item) -> new Route.CastMessage(message.message(), message.receiverLabel()));
+                (message, item) -> new Route.CastMessage(message.message(), message.receiverLabel(), message.resumes()));
     }
 
     /** A ready-made LOAD for a receiver app (Jellyfin's, the Default Media Receiver, …). */

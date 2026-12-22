@@ -229,7 +229,9 @@ kbd { font: var(--font-size-caption) var(--font-mono); padding: .15rem .25rem; b
 .sheet-device:has(input:checked) { border-color: var(--accent); background: var(--sheet-device-selected-bg); }
 .sheet-route { padding: 1rem; margin: 1.2rem 0; border-radius: var(--radius-control); background: var(--sheet-route-bg); font-size: var(--font-size-secondary); color: var(--sheet-route-fg); }
 .sheet-route.unroutable { color: var(--danger); }
-#sheet-play { width: 100%; min-height: 48px; }
+.sheet-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.sheet-actions button { min-height: 48px; flex: 1 0 auto; }
+#sheet-play { flex: 4 1 11rem; }
 .sheet-pin { display: grid; gap: .75rem; border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; }
 #toast { position: fixed; z-index: 30; left: 50%; bottom: calc(1rem + var(--safe-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); display: flex; align-items: center; gap: .8rem; padding: .9rem 1.1rem; border: 1px solid var(--toast-border); border-radius: var(--radius-art); background: var(--toast-bg); box-shadow: var(--toast-shadow); font-size: var(--font-size-secondary); }
 #toast.ok { background: var(--toast-ok-bg); border-color: var(--toast-ok-border); }

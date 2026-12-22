@@ -56,7 +56,7 @@ class ContentPlayWithoutPinsTest {
         given(devices.device("living")).willReturn(Optional.of(living));
         given(sources.find("tmdb")).willReturn(Optional.of(tmdb));
         given(tmdb.item(ITEM_ID)).willReturn(Optional.of(appHomeItem));
-        given(playback.preview(appHomeItem, "living")).willReturn(new PlaybackPreview(living,
+        given(playback.preview(appHomeItem, "living", false)).willReturn(new PlaybackPreview(living,
                 List.of(new Route.OpenAppLink(netflixHome.uri(), netflixHome.service())), null));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "tmdb").param("item", ITEM_ID))

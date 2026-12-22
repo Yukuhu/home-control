@@ -51,6 +51,7 @@ public final class JellyfinCastMessages {
     public static PlayableRef.CastMessage playable(JellyfinSettings settings, String accessToken, JsonNode item,
                                                    long startPositionTicks, String receiverName) {
         return new PlayableRef.CastMessage(new Action.CastMessage(settings.castReceiverId(), NAMESPACE,
-                playNow(settings, accessToken, item, startPositionTicks, receiverName)), RECEIVER_LABEL);
+                playNow(settings, accessToken, item, startPositionTicks, receiverName)), RECEIVER_LABEL,
+                startPositionTicks > 0);
     }
 }

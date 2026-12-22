@@ -12,6 +12,7 @@ import dev.andre.homecontrol.core.playback.ContentKind;
 import dev.andre.homecontrol.core.playback.Route;
 import dev.andre.homecontrol.playback.PlayAttempt;
 import dev.andre.homecontrol.playback.PlaybackPreview;
+import dev.andre.homecontrol.sources.jellyfin.JellyfinRoute;
 import dev.andre.homecontrol.sources.workflows.WorkflowCastRef;
 import dev.andre.homecontrol.sources.workflows.WorkflowCastRoute;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -60,7 +62,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
         known();
         Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
         Route.Cast cast = new Route.Cast("CC1AD845", Map.of());
-        given(playback.preview(theItem, "living")).willReturn(new PlaybackPreview(living, List.of(appLink, cast), null));
+        given(playback.preview(theItem, "living", false)).willReturn(new PlaybackPreview(living, List.of(appLink, cast), null));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID))
                 .andExpect(status().isOk())
@@ -72,20 +74,69 @@ class ContentPlayPreviewTest extends WebSliceTest {
                 .andExpect(jsonPath("$.alternatives[0].key").value("cast:CC1AD845"))
                 .andExpect(jsonPath("$.plays").doesNotExist())
                 .andExpect(jsonPath("$.reason").doesNotExist());
-        verify(playback, never()).attempt(any(), any(), any());
+        verify(playback, never()).attempt(any(), any(), any(), anyBoolean());
     }
 
     @Test
     void thePreviewNamesTheEpisodeATvSeriesPlays() throws Exception {
         known();
         Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
-        given(playback.preview(theItem, "living"))
+        given(playback.preview(theItem, "living", false))
                 .willReturn(new PlaybackPreview(living, List.of(appLink), null, "S2:E5 · The Long Night"));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plays").value("S2:E5 · The Long Night"))
                 .andExpect(jsonPath("$.route.description").value("Open in the YouTube app"));
+    }
+
+    /** The sheet offers to start over exactly when Play would go on from somewhere. */
+    @Test
+    void thePreviewSaysWhetherThePlayResumes() throws Exception {
+        known();
+        given(playback.preview(theItem, "living", false)).willReturn(
+                new PlaybackPreview(living, List.of(new JellyfinRoute.App(ITEM_ID, 600)), null));
+        given(playback.preview(theItem, "living", true)).willReturn(
+                new PlaybackPreview(living, List.of(new JellyfinRoute.App(ITEM_ID, 0)), null));
+
+        mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumes").value(true))
+                .andExpect(jsonPath("$.route.key").value("jellyfin-app"));
+        mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID)
+                        .param("from", "start"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumes").value(false))
+                .andExpect(jsonPath("$.route.key").value("jellyfin-app"));
+    }
+
+    @Test
+    void anAttemptFromTheStartKeepsThatChoiceWhenARouteIsSkipped() throws Exception {
+        known();
+        given(playback.attempt(theItem, "living", Set.of("jellyfin-app"), true)).willReturn(
+                new PlayAttempt.Played(living, new Route.CastMessage(
+                        new Action.CastMessage("F007D354", "urn:x-cast:com.connectsdk", Map.of()),
+                        "the Jellyfin receiver"), List.of()));
+
+        mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID)
+                        .param("skip", "jellyfin-app").param("from", "start"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Cast with the Jellyfin receiver"));
+    }
+
+    /** A play whose start is not understood fails, instead of starting somewhere the household did not ask for. */
+    @Test
+    void anythingElseThanTheStartIsRefused() throws Exception {
+        known();
+
+        mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID)
+                        .param("from", "middle"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("A play can only be told to go from the start"));
+        mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID)
+                        .param("from", "middle"))
+                .andExpect(status().isBadRequest());
+        verify(playback, never()).attempt(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -96,7 +147,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
         given(devices.device("living")).willReturn(Optional.of(living));
         given(sources.find("workflows")).willReturn(Optional.of(workflow));
         given(workflow.item(item.id())).willReturn(Optional.of(item));
-        given(playback.preview(item, "living")).willReturn(new PlaybackPreview(living,
+        given(playback.preview(item, "living", false)).willReturn(new PlaybackPreview(living,
                 List.of(new WorkflowCastRoute("w-0123456789ab", 1, "single")), null));
         mockMvc.perform(get("/devices/living/route-preview").param("source", "workflows").param("item", item.id()))
                 .andExpect(status().isOk())
@@ -105,13 +156,13 @@ class ContentPlayPreviewTest extends WebSliceTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("http"))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("token"))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("w-0123456789ab"))));
-        verify(playback, never()).attempt(any(), any(), any());
+        verify(playback, never()).attempt(any(), any(), any(), anyBoolean());
     }
 
     @Test
     void anUnroutablePreviewIsStill200() throws Exception {
         known();
-        given(playback.preview(theItem, "living")).willReturn(new PlaybackPreview(living, List.of(), "x"));
+        given(playback.preview(theItem, "living", false)).willReturn(new PlaybackPreview(living, List.of(), "x"));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID))
                 .andExpect(status().isOk())
@@ -147,7 +198,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
     void aSuccessfulAttemptIs200() throws Exception {
         known();
         Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
-        given(playback.attempt(theItem, "living", Set.of())).willReturn(new PlayAttempt.Played(living, appLink, List.of()));
+        given(playback.attempt(theItem, "living", Set.of(), false)).willReturn(new PlayAttempt.Played(living, appLink, List.of()));
 
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID))
                 .andExpect(status().isOk())
@@ -161,7 +212,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
         known();
         Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
         Route.Cast cast = new Route.Cast("CC1AD845", Map.of());
-        given(playback.attempt(theItem, "living", Set.of())).willReturn(
+        given(playback.attempt(theItem, "living", Set.of(), false)).willReturn(
                 new PlayAttempt.Failed(living, appLink, List.of(cast), new ActionFailedException("Living Room refused")));
 
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID))
@@ -175,13 +226,13 @@ class ContentPlayPreviewTest extends WebSliceTest {
     void failureStatusFollowsTheCause() throws Exception {
         known();
         Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
-        given(playback.attempt(theItem, "living", Set.of()))
+        given(playback.attempt(theItem, "living", Set.of(), false))
                 .willReturn(new PlayAttempt.Failed(living, appLink, List.of(), new DeviceOfflineException("offline")));
 
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID))
                 .andExpect(status().isConflict());
 
-        given(playback.attempt(theItem, "living", Set.of()))
+        given(playback.attempt(theItem, "living", Set.of(), false))
                 .willReturn(new PlayAttempt.Failed(living, appLink, List.of(), new UnsupportedActionException("unsupported")));
 
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID))
@@ -192,13 +243,13 @@ class ContentPlayPreviewTest extends WebSliceTest {
     void skipIsPassedThroughAndValidated() throws Exception {
         known();
         Route.OpenAppLink appLink = new Route.OpenAppLink(java.net.URI.create("https://www.youtube.com/watch?v=abc"), "youtube");
-        given(playback.attempt(theItem, "living", Set.of("app-link", "cast:CC1AD845")))
+        given(playback.attempt(theItem, "living", Set.of("app-link", "cast:CC1AD845"), false))
                 .willReturn(new PlayAttempt.Played(living, appLink, List.of()));
 
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID)
                         .param("skip", "app-link", "cast:CC1AD845"))
                 .andExpect(status().isOk());
-        verify(playback).attempt(theItem, "living", Set.of("app-link", "cast:CC1AD845"));
+        verify(playback).attempt(theItem, "living", Set.of("app-link", "cast:CC1AD845"), false);
 
         String[] nine = {"a", "b", "c", "d", "e", "f", "g", "h", "i"};
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID)
@@ -214,7 +265,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
     @Test
     void unroutableAttemptIs422WithAMessage() throws Exception {
         known();
-        given(playback.attempt(theItem, "living", Set.of("app-link")))
+        given(playback.attempt(theItem, "living", Set.of("app-link"), false))
                 .willReturn(new PlayAttempt.Unroutable(living, "no other way to play this"));
 
         mockMvc.perform(post("/devices/living/play-attempt").param("source", "jellyfin").param("item", ITEM_ID)
@@ -229,7 +280,7 @@ class ContentPlayPreviewTest extends WebSliceTest {
         Route.CastMessage message = new Route.CastMessage(
                 new Action.CastMessage("F007D354", "urn:x-cast:com.connectsdk", Map.of("accessToken", "tok-123")),
                 "the Jellyfin receiver");
-        given(playback.preview(theItem, "living")).willReturn(new PlaybackPreview(living, List.of(message), null));
+        given(playback.preview(theItem, "living", false)).willReturn(new PlaybackPreview(living, List.of(message), null));
 
         String body = mockMvc.perform(get("/devices/living/route-preview").param("source", "jellyfin").param("item", ITEM_ID))
                 .andExpect(status().isOk())

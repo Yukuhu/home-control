@@ -17,4 +17,9 @@ public record PlaybackPreview(Device device, List<Route> routes, String reason, 
     public PlaybackPreview(Device device, List<Route> routes, String reason) {
         this(device, routes, reason, null);
     }
+
+    /** Whether the play goes on from where the household stopped, so that one from the start plays something else. */
+    public boolean resumes() {
+        return !routes.isEmpty() && routes.getFirst().resumes();
+    }
 }

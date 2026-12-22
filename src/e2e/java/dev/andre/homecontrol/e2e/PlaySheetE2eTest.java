@@ -1,10 +1,13 @@
 package dev.andre.homecontrol.e2e;
 
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import dev.andre.homecontrol.core.Action;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -110,6 +113,88 @@ class PlaySheetE2eTest extends E2eApplicationTest {
             assertThat(page.locator("#sheet-play")).hasText("Play on Living Room");
             assertThat(page.locator("#sheet-play")).isEnabled();
         }
+    }
+
+    /** The choice holds for the other way to play that a failure offers, too. */
+    @BrowserTest
+    void aHalfWatchedItemStartsOverAndARetryKeepsThatChoice(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.route("**/route-preview?*", route -> resumingPreview(route));
+            List<String> attempts = attempts(page);
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").click();
+            assertThat(page.locator("#sheet-play")).isEnabled();
+
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Start over")).click();
+            assertThat(page.locator("#toast .toast-text")).containsText("Next: Cast with the Jellyfin receiver");
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Try Cast with the Jellyfin receiver")).click();
+
+            await().until(() -> attempts.size() == 2);
+            org.assertj.core.api.Assertions.assertThat(attempts).containsExactly(
+                    "source=e2e&item=clip-1&from=start",
+                    "source=e2e&item=clip-1&skip=jellyfin-app&from=start");
+        }
+    }
+
+    /** Play comes first and goes on where the household stopped, as ever. */
+    @BrowserTest
+    void playStaysTheFirstButtonAndSaysNothingAboutTheStart(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.route("**/route-preview?*", route -> resumingPreview(route));
+            List<String> attempts = attempts(page);
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").click();
+
+            Locator buttons = page.locator("#play-sheet .sheet-actions button:visible");
+            assertThat(buttons).hasText(new String[] {"Play on Living Room", "Start over"});
+            page.locator("#sheet-play").click();
+
+            await().until(() -> attempts.size() == 1);
+            org.assertj.core.api.Assertions.assertThat(attempts).containsExactly("source=e2e&item=clip-1");
+        }
+    }
+
+    /** Clip 1 has progress, but the YouTube app starts it wherever it likes: there is nothing to choose. */
+    @BrowserTest
+    void aPlayThatDoesNotResumeOffersNoStartOver(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.navigate("/?device=living");
+            Locator startOver = page.locator("#sheet-start-over");
+            page.locator("button.tile[data-item='clip-1']").click();
+            assertThat(page.locator("#sheet-play")).isEnabled();
+            assertThat(startOver).isHidden();
+
+            page.route("**/devices/bedroom/route-preview?*", route -> resumingPreview(route));
+            page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Bedroom")).check();
+            assertThat(startOver).isVisible();
+            assertThat(startOver).isEnabled();
+            page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Speaker")).check();
+            assertThat(page.locator("#sheet-route")).containsText("Cannot play on Speaker");
+            assertThat(startOver).isHidden();
+        }
+    }
+
+    private static void resumingPreview(Route route) {
+        route.fulfill(new Route.FulfillOptions().setContentType("application/json").setBody("""
+                {"deviceId":"living","deviceName":"Living Room","playable":true,"alternatives":[],"resumes":true,
+                 "route":{"key":"jellyfin-app","description":"Play in Jellyfin","optimistic":false}}"""));
+    }
+
+    /** What each play asks for; every one fails, and the Jellyfin receiver would be next. */
+    private static List<String> attempts(Page page) {
+        List<String> attempts = new CopyOnWriteArrayList<>();
+        page.route("**/play-attempt", route -> {
+            attempts.add(route.request().postData());
+            route.fulfill(new Route.FulfillOptions().setStatus(502).setContentType("application/json").setBody("""
+                    {"played":false,"deviceId":"living","deviceName":"Living Room","message":"it did not wake up",
+                     "route":{"key":"jellyfin-app","description":"Play in Jellyfin","optimistic":false},
+                     "next":{"key":"cast-message:F007D354","description":"Cast with the Jellyfin receiver",
+                             "optimistic":false}}"""));
+        });
+        return attempts;
     }
 
     @BrowserTest

@@ -237,6 +237,12 @@ Playing a Jellyfin item on a device tries, in order:
 4. Otherwise there is no route: `/devices/<id>/route` and `/devices/<id>/play` answer 422 with
    the reason.
 
+**Start over**, beside **Play**, appears when Play would go on from where you stopped the film or
+episode. It plays the item from its beginning, in the same way as Play would, and keeps to that when
+you try another way after a failure. VLC and a direct stream always play from the beginning, so the
+play sheet offers no choice there, and neither does it for other sources, whose apps decide
+themselves where to go on.
+
 A TV series found by [searching](#searching) plays one of its episodes in the same ways: the one
 Jellyfin lists as next up for that series, from where you stopped it (VLC always plays from the
 beginning). That can be a special (season 0): Jellyfin puts one that it knows to air before, during
@@ -244,7 +250,8 @@ or after a season in its place there, unless you switch off **Display specials w
 aired in** in Jellyfin. Once Jellyfin has no next episode, because you watched the last one, it is
 the first one you have not watched, and with all of them watched the first episode; a special only
 when nothing else is left. The play sheet names the episode before anything plays, for example
-`Play S2:E5 · The Long Night on Shield`.
+`Play S2:E5 · The Long Night on Shield`. **Start over** plays that episode from its beginning, not
+the series.
 
 Install Jellyfin for Android TV and sign in on the Shield once. If the app asks you to choose a
 user each time, configure its automatic login on the TV. Startup waits up to

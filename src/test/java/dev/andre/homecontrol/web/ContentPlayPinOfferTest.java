@@ -54,7 +54,7 @@ class ContentPlayPinOfferTest extends WebSliceTest {
         ContentItem item = new ContentItem(ITEM_ID, "tmdb", ContentKind.VIDEO, "Stranger Things", null, null,
                 List.of(netflixHome));
         known(item);
-        given(playback.preview(item, "living")).willReturn(new PlaybackPreview(living,
+        given(playback.preview(item, "living", false)).willReturn(new PlaybackPreview(living,
                 List.of(new Route.OpenAppLink(netflixHome.uri(), netflixHome.service())), null));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "tmdb").param("item", ITEM_ID))
@@ -69,7 +69,7 @@ class ContentPlayPinOfferTest extends WebSliceTest {
     void offersAPinWithoutServiceForAnUnplayableItem() throws Exception {
         ContentItem item = new ContentItem(ITEM_ID, "tmdb", ContentKind.VIDEO, "Matrix", null, null, List.of());
         known(item);
-        given(playback.preview(item, "living")).willReturn(new PlaybackPreview(living, List.of(), "no route"));
+        given(playback.preview(item, "living", false)).willReturn(new PlaybackPreview(living, List.of(), "no route"));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "tmdb").param("item", ITEM_ID))
                 .andExpect(status().isOk())
@@ -83,7 +83,7 @@ class ContentPlayPinOfferTest extends WebSliceTest {
         PlayableRef.AppLink netflixTitle = ServiceLinks.appLink(ServiceLinks.netflixTitle("80057281"));
         ContentItem item = new ContentItem(ITEM_ID, "tmdb", ContentKind.VIDEO, "Matrix", null, null, List.of(netflixTitle));
         known(item);
-        given(playback.preview(item, "living")).willReturn(new PlaybackPreview(living,
+        given(playback.preview(item, "living", false)).willReturn(new PlaybackPreview(living,
                 List.of(new Route.OpenAppLink(netflixTitle.uri(), netflixTitle.service())), null));
 
         mockMvc.perform(get("/devices/living/route-preview").param("source", "tmdb").param("item", ITEM_ID))

@@ -20,6 +20,14 @@ public sealed interface Route permits DeviceRoute, DelegatedRoute, Route.Unrouta
         return false;
     }
 
+    /**
+     * True when this play goes on from where the household stopped the item. One from the start
+     * ({@link SourceRef#fromStart()}) then plays something else; for every other route it is the same play.
+     */
+    default boolean resumes() {
+        return false;
+    }
+
     String describe();
 
     /**
@@ -97,8 +105,15 @@ public sealed interface Route permits DeviceRoute, DelegatedRoute, Route.Unrouta
         }
     }
 
-    /** Run a Cast receiver app and send it a custom message (spec §5.3 rung 3). */
-    record CastMessage(Action.CastMessage message, String receiverLabel) implements DeviceRoute {
+    /**
+     * Run a Cast receiver app and send it a custom message (spec §5.3 rung 3). Only the source that wrote the message
+     * can tell whether it {@code resumes}.
+     */
+    record CastMessage(Action.CastMessage message, String receiverLabel, boolean resumes) implements DeviceRoute {
+        public CastMessage(Action.CastMessage message, String receiverLabel) {
+            this(message, receiverLabel, false);
+        }
+
         @Override
         public String key() {
             return "cast-message:" + message.receiverAppId();

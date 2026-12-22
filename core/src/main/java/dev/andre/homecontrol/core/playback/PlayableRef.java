@@ -45,8 +45,15 @@ public sealed interface PlayableRef permits PlayableRef.AppLink, PlayableRef.Str
         }
     }
 
-    /** A custom-namespace message for a Cast receiver app. Built at play time only: it may carry a token. */
-    record CastMessage(Action.CastMessage message, String receiverLabel) implements PlayableRef {
+    /**
+     * A custom-namespace message for a Cast receiver app. Built at play time only: it may carry a token.
+     * {@code resumes} says that the message has the receiver go on from where the household stopped.
+     */
+    record CastMessage(Action.CastMessage message, String receiverLabel, boolean resumes) implements PlayableRef {
+        public CastMessage(Action.CastMessage message, String receiverLabel) {
+            this(message, receiverLabel, false);
+        }
+
         @Override
         public String kindLabel() {
             return "cast";

@@ -18,6 +18,8 @@ import dev.andre.homecontrol.core.playback.RouteStrategies;
 import dev.andre.homecontrol.playback.PlaybackService;
 import dev.andre.homecontrol.playback.PlayAttempt;
 import dev.andre.homecontrol.playback.PlaybackServiceDevicePlayback;
+import dev.andre.homecontrol.testsupport.Planners;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -553,6 +555,41 @@ class JellyfinPlayableResolverTest {
         assertThat(episode.plays()).as("an item plays itself").isNull();
         assertThat(series.plays().title()).isEqualTo("Northern Lights");
         assertThat(series.plays().subtitle()).isEqualTo("S2:E5 · The Long Night");
+    }
+
+    /** Whether the play sheet offers to start over, and what it plays then: a film and a series' episode alike. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("everyJellyfinRoute")
+    void aPlayFromTheStartTakesTheSameRouteWithoutTheResumePoint(String route, Device device,
+                                                                 Set<Capability> capabilities,
+                                                                 Class<? extends PlayableRef> playable) throws IOException {
+        connected();
+        fake.withSeries();
+        given(setup.settings()).willReturn(Optional.of(
+                settings().withPlayer(VLC_SHIELD.id(), JellyfinSettings.Player.VLC)));
+        DeviceQueries devices = mock(DeviceQueries.class);
+        given(devices.device(device.id())).willReturn(Optional.of(device));
+        given(devices.capabilities(device.id())).willReturn(capabilities);
+        PlaybackService playback = new PlaybackService(devices, mock(DeviceCommands.class), Planners.production(),
+                List.of(resolver), List.of());
+        // VLC and a plain stream know no resume point: with them Play starts at the beginning anyway.
+        boolean keepsThePlace = playable != JellyfinPlayable.Vlc.class && playable != PlayableRef.StreamUrl.class;
+
+        for (JellyfinPlayable.InLibrary wanted : List.of(WANTED, SERIES)) {
+            Route usual = playback.preview(item(wanted), device.id(), false).routes().getFirst();
+            Route fromStart = playback.preview(item(wanted), device.id(), true).routes().getFirst();
+
+            assertThat(usual.resumes()).as(route).isEqualTo(keepsThePlace);
+            assertThat(fromStart.key()).isEqualTo(usual.key());
+            assertThat(fromStart.resumes()).as(route + " from the start").isFalse();
+            if (fromStart instanceof JellyfinRoute jellyfin) {
+                assertThat(jellyfin.startPositionTicks()).isZero();
+            }
+            if (fromStart instanceof Route.CastMessage cast) {
+                assertThat(cast.message().message().get("options")).asInstanceOf(InstanceOfAssertFactories.MAP)
+                        .containsKey("items").doesNotContainKey("startPositionTicks");
+            }
+        }
     }
 
     @Test
