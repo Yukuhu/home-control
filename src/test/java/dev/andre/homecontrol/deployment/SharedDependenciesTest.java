@@ -33,19 +33,20 @@ class SharedDependenciesTest {
         gradleJobs.put("browser-tests", steps(map(load(".github/actions/browser-tests/action.yml"), "runs")));
         gradleJobs.values().removeIf(steps -> steps.stream().noneMatch(SharedDependenciesTest::runsGradle));
 
-        assertThat(gradleJobs).containsOnlyKeys(
-                "browser-tests", "checksums", "codeql", "dependency-graph", "image", "jar", WRITER, "sonar", "test");
-        assertThat(gradleJobs).allSatisfy((name, steps) -> {
-            List<String> order = new ArrayList<>();
-            for (Map<String, Object> step : steps) {
-                if (ACTION.equals(step.get(USES))) {
-                    order.add("shares");
-                } else if (runsGradle(step)) {
-                    order.add("gradle");
-                }
-            }
-            assertThat(order).as(name).startsWith("shares", "gradle").containsOnlyOnce("shares");
-        });
+        assertThat(gradleJobs)
+                .containsOnlyKeys("browser-tests", "checksums", "codeql", "dependency-graph", "image", "jar", WRITER,
+                        "sonar", "test")
+                .allSatisfy((name, steps) -> {
+                    List<String> order = new ArrayList<>();
+                    for (Map<String, Object> step : steps) {
+                        if (ACTION.equals(step.get(USES))) {
+                            order.add("shares");
+                        } else if (runsGradle(step)) {
+                            order.add("gradle");
+                        }
+                    }
+                    assertThat(order).as(name).startsWith("shares", "gradle").containsOnlyOnce("shares");
+                });
     }
 
     @Test
