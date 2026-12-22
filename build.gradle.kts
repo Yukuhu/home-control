@@ -233,6 +233,7 @@ tasks.named<Test>("test") {
         "docs/bluetooth-speakers.md",
         "scripts/check-commits.sh",
         "scripts/code-changed.sh",
+        "scripts/smoke-test-image.sh",
     ).withPropertyName("deploymentFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

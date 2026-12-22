@@ -122,6 +122,51 @@ Every page also sends a Content-Security-Policy that lets the browser run script
 Home Control itself, and keeps the pages out of other sites' frames. If a reverse proxy adds
 security headers of its own, have it pass this one through rather than replace it.
 
+## What the container may do
+
+`compose.yaml` and the CasaOS manifest start the container with less than Docker gives one by default. If someone got
+code of theirs to run in the app, through a flaw in it or in a library, that code could not capture the traffic of your
+other devices, send traffic under their addresses, or change the app's own files:
+
+| Setting | What it does |
+| --- | --- |
+| `cap_drop: [ALL]` | Takes away every right that root has beyond other users, such as capturing and forging network traffic or using other users' files. |
+| `security_opt: ["no-new-privileges:true"]` | Nothing in the container can gain rights that it did not start with. |
+| `read_only: true` | Nothing in the container can be changed except `/data` and `/tmp`. |
+| `tmpfs: [/tmp]` | Gives Java a scratch directory in memory, which is empty after every start. |
+
+The app needs nothing else: each release starts its image this way and stores a login password in it first. With
+`docker run`, the same settings are
+`--cap-drop ALL --security-opt no-new-privileges:true --read-only --tmpfs /tmp`.
+
+**Honest limit:** such code could still do everything the app can. It could read and change all of `/data`, and
+decrypt the pairing keys and tokens in it. It could also talk to everything on your LAN, control your devices, and
+announce itself there as a TV.
+
+If your host needs one of these settings undone, do so in a file named `compose.override.yaml` beside `compose.yaml`.
+Compose reads it on its own, and an update leaves it alone:
+
+```yaml
+services:
+  shield-remote:
+    cap_add: [DAC_OVERRIDE]
+```
+
+- **Root over a directory of another user** (`user: "0:0"`, and the app says it may not read and write `/data`):
+  better hand the directory over with `sudo chown -R 0:0 data`; otherwise `cap_add: [DAC_OVERRIDE]`.
+- **A port below 1024** in `SERVER_PORT`: `cap_add: [NET_BIND_SERVICE]` together with `user: "0:0"`.
+- **A Java option that writes a file**, such as a heap dump: have it write to `/data`.
+- **Docker does not start the container** and names one of these settings: `read_only: false` or
+  `security_opt: ["no-new-privileges:false"]` switches that one off. To get all of Docker's default rights back, delete
+  the `cap_drop` line in `compose.yaml`.
+
+On CasaOS, change the manifest before you import it. An app that is installed already keeps the settings it was
+installed with.
+
+The two variants for [Bluetooth speakers](bluetooth-speakers.md) keep Docker's defaults. They run as root and need at
+least `DAC_OVERRIDE` to reach the audio socket of the host's user, and what else BlueZ and the audio server need has yet
+to be tried on a machine with a Bluetooth adapter.
+
 ## What content sources may connect to
 
 Jellyfin, TMDB, YouTube, TheSportsDB, sports calendars and workflows fetch from the network

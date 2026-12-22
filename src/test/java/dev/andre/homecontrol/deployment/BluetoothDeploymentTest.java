@@ -82,6 +82,23 @@ class BluetoothDeploymentTest {
                 .containsEntry("architectures", List.of("amd64", "arm64"));
     }
 
+    /**
+     * Root needs DAC_OVERRIDE at least to reach the audio user's socket directory, and nobody has tried the rest on a
+     * machine with a Bluetooth adapter. Until somebody has, this variant runs with what Docker gives a container.
+     */
+    @Test
+    void theBluetoothVariantsKeepWhatDockerGivesAContainer() throws Exception {
+        // This file is merged over compose.yaml, whose lists it can add to but not empty.
+        assertThat(map(map(load("compose.bluetooth.yaml"), "services"), "shield-remote"))
+                .containsEntry("read_only", false)
+                .containsEntry("security_opt", List.of("no-new-privileges:false"))
+                .containsEntry("cap_add", List.of("AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL",
+                        "MKNOD", "NET_BIND_SERVICE", "NET_RAW", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT"));
+
+        assertThat(map(map(load("casaos/docker-compose.bluetooth.yml"), "services"), "shield-remote"))
+                .doesNotContainKeys("cap_drop", "cap_add", "security_opt", "read_only", "tmpfs");
+    }
+
     @Test
     void casaOsDefaultStaysFreeOfBluetooth() throws Exception {
         String text = Files.readString(Path.of("casaos/docker-compose.yml"));
@@ -194,6 +211,19 @@ class BluetoothDeploymentTest {
                 .contains("plays audio only")
                 .contains("not paired with this server any more")
                 .contains("Nothing is playing");
+    }
+
+    /**
+     * The audio socket belongs to another user, and compose.yaml takes away root's right to use it. A household that
+     * added the mounts to a file of its own finds no audio server and has to learn why.
+     */
+    @Test
+    void hostDocumentationNamesTheRightTheAudioSocketNeeds() throws Exception {
+        assertThat(Files.readAllLines(Path.of("docs/user/bluetooth-speakers.md")))
+                .filteredOn(line -> line.contains("cap_add: [DAC_OVERRIDE]"))
+                .as("the checklist and the table of failures").hasSize(2)
+                .filteredOn(line -> line.startsWith("| ✗ Audio output")).singleElement().asString()
+                .contains("-f compose.yaml -f compose.bluetooth.yaml");
     }
 
     @Test

@@ -9,12 +9,21 @@ services:
     # networking the app still works, but devices must be added by address on the
     # setup page and smart TVs may not switch on.
     network_mode: host
+    # For bridge networking, put this line in place of the one above, and keep the rest:
+    # ports: ["8080:8080"]
     # The app runs as user 1000, who must own ./data. If `id -u` says otherwise for you, run
     # it as yourself: user: "1001:1001". A ./data that an older version wrote belongs to root;
     # hand it over with `sudo chown -R 1000:1000 data`, or to the uid:gid in `user:` if you set one.
     # A start that cannot use ./data names the uid:gid it runs as.
     volumes:
       - ./data:/data
+    # The app needs none of root's rights, no way to gain them, and nothing to write to but ./data and a /tmp in
+    # memory, so it gets no more, whoever it runs as. When a host needs one of these back, see "What the container
+    # may do" in docs/user/security.md.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
     # The Android TV keystore password is generated and kept encrypted in ./data/secrets.json. An install that
     # set HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD here before keeps working: keep that setting, or drop it and
     # a keystore made with the old default change-me is re-protected under a generated password.
@@ -26,12 +35,3 @@ services:
     #   SERVER_PORT: 9090
     #   HOME_CONTROL_DISCOVERY_INTERFACE: eth0
     restart: unless-stopped
-
-# Bridge-mode alternative (no discovery, manual address entry only):
-#
-#  shield-remote:
-#    build: .
-#    ports:
-#      - "8080:8080"
-#    volumes:
-#      - ./data:/data
