@@ -129,12 +129,12 @@ The device strip on the dashboard shows the status next to the name.
 
 | Status | What it means |
 |---|---|
-| **CONNECTED** | Home Control can control the device. |
-| **CONNECTING** | A connection is being made. That takes a few seconds; if it keeps coming back, something drops the connection: a firewall, or the device is at another address. |
-| **DISCONNECTED** | Home Control has no connection to the device. The causes are below; for most it keeps trying by itself. |
-| **UNPAIRED** | The device no longer accepts Home Control: it was reset, or the pairing was removed or denied on it. Pair it again from **Setup**. On an Android TV it can also mean that another TV now has its address. |
+| **Connected** | Home Control can control the device. |
+| **Connecting…** | A connection is being made. That takes a few seconds; if it keeps coming back, something drops the connection: a firewall, or the device is at another address. |
+| **Offline** | Home Control has no connection to the device. The causes are below; for most it keeps trying by itself. |
+| **Needs pairing again** | The device no longer accepts Home Control: it was reset, or the pairing was removed or denied on it. It can also mean that another TV now has its address. **Pair again** opens the device on **Setup**; [Pairing](devices.md#pairing) says where to pair it, and when not to at its old address. |
 
-What makes a device **DISCONNECTED**:
+What makes a device **Offline**:
 
 - **The device is off or in standby.** It reconnects by itself when it is back.
 - **Its address changed.** Android TVs and Cast receivers are followed when they announce themselves over mDNS. For
@@ -178,7 +178,7 @@ The reason in the middle is the same as for a failed remote key:
 
 | The reason says | Usual cause, and what to do |
 |---|---|
-| `… is not connected` | See **DISCONNECTED** [above](#what-a-devices-status-means). |
+| `… is not connected` | See **Offline** [above](#what-a-devices-status-means). |
 | `… must be paired again before it can be controlled` | Pair it again from **Setup**. |
 | `… could not be reached to …` | The connection broke while the command was under way. Try again; if it keeps happening, it is the network. |
 | `… did not answer in time when asked to …` | The device is starting up or busy. Try again in a moment. |
