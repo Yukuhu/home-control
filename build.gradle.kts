@@ -295,6 +295,10 @@ dependencies {
         // Spring Boot's Logback is the SLF4J provider; two providers only produce warnings.
         exclude(group = "org.slf4j", module = "slf4j-simple")
     }
+    "e2eImplementation"(libs.axe.playwright) {
+        // It names a Playwright of its own; one newer than ours would not find the browsers installed for ours.
+        exclude(group = "com.microsoft.playwright", module = "playwright")
+    }
 }
 
 val e2eTest by tasks.registering(Test::class) {

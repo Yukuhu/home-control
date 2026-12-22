@@ -30,6 +30,7 @@ updates:
           - patch
       tools:
         patterns:
+          - "com.deque.html.axe-core:*"
           - "com.diffplug.spotless"
           - "com.google.errorprone:*"
           # The Gradle plugin; the library and the compiler are com.google.protobuf:… .

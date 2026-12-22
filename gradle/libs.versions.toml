@@ -26,6 +26,7 @@ bluez-dbus = "0.3.5"
 dbus-java = "5.2.2"
 # scripts/e2e.sh and the CI browser cache read this version.
 playwright = "1.66.0"
+axe-playwright = "4.14.1"
 archunit = "1.5.1"
 # The JaCoCo agent and report tools the build runs (build.gradle.kts, toolVersion).
 jacoco = "0.8.16"
@@ -51,6 +52,7 @@ bluez-dbus = { module = "com.github.hypfvieh:bluez-dbus", version.ref = "bluez-d
 dbus-java-core = { module = "com.github.hypfvieh:dbus-java-core", version.ref = "dbus-java" }
 dbus-java-unixsocket = { module = "com.github.hypfvieh:dbus-java-transport-native-unixsocket", version.ref = "dbus-java" }
 playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
+axe-playwright = { module = "com.deque.html.axe-core:playwright", version.ref = "axe-playwright" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 # Not a dependency of any project: Gradle's jacoco plugin fetches the agent itself. The entry is here so that Dependabot
 # proposes JaCoCo updates for the version above.

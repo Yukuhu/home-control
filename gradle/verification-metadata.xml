@@ -5157,5 +5157,86 @@
             <sha256 value="cc60befcb5aa5f73556a44a11ae0fabad6505402fd93569eb920b4a13450cb60" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="com.deque.html.axe-core" name="dequeutilites" version="4.14.1">
+         <artifact name="dequeutilites-4.14.1.jar">
+            <sha256 value="34512bd61b1327039f1740d3bad6633682f945cc90dab50274ee95c780579442" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="dequeutilites-4.14.1.pom">
+            <sha256 value="c5efcc77f2ceb5a17b6a42205929e07359b83b75e4c8921f427510491b593297" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.deque.html.axe-core" name="playwright" version="4.14.1">
+         <artifact name="playwright-4.14.1.jar">
+            <sha256 value="751acc196c80876106a30166e9b741a48596cb711a6329352a104589d45d0f33" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="playwright-4.14.1.pom">
+            <sha256 value="f46b0e5bcee0f286b7b948b398b723de98f25c50984dd718fbf98a5597ce47eb" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.deque.html.axe-core" name="virtual-superpackage" version="4.14.1">
+         <artifact name="virtual-superpackage-4.14.1.pom">
+            <sha256 value="b4ea07f8ed6b2a22f216bb0930c5abd2f8f86c2598b38a5c8ee79f7cbb990423" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-base" version="2.22.3">
+         <artifact name="jackson-base-2.22.3.pom">
+            <sha256 value="1991ff35885b389eb29c23ae318c8eca66562915205bdeea53c722a5bd1b3bcb" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson" name="jackson-bom" version="2.22.3">
+         <artifact name="jackson-bom-2.22.3.pom">
+            <sha256 value="8f499c6a8c017bb987a1a73b91f705c22fe24ec2777e7055c7a2a913f14b5440" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson.core" name="jackson-core" version="2.22.3">
+         <artifact name="jackson-core-2.22.3.jar">
+            <sha256 value="8a501126a385b25841915d839508f8a66e2a0dbc8a6709d055ef3b3e852b094c" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-core-2.22.3.module">
+            <sha256 value="59bea26ba4225920ed921223d1a8336647f9523f780aaef634ff9b28ac6ce227" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.fasterxml.jackson.core" name="jackson-databind" version="2.22.3">
+         <artifact name="jackson-databind-2.22.3.jar">
+            <sha256 value="556db5439e206114346043f68d200497dc96a0bca62a360a81784092ebd0e0a9" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="jackson-databind-2.22.3.module">
+            <sha256 value="1e86866b42006af7a55f1f1808cfcbb87a3a292a22f390a15d39f8fffbb0b0ad" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="commons-io" name="commons-io" version="2.22.0">
+         <artifact name="commons-io-2.22.0.jar">
+            <sha256 value="2b9a7b1f726fb86216dbd2c8321eabe0221dbd5b1be81c18e1cb53811b104758" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="commons-io-2.22.0.pom">
+            <sha256 value="6425cec0ea760035efa77277de85f89fa6dbed147ab3dd95b8d2cbc55340accf" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-compress" version="1.28.0">
+         <artifact name="commons-compress-1.28.0.jar">
+            <sha256 value="e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="commons-compress-1.28.0.pom">
+            <sha256 value="033f4c78d632da88d0eb8ead974fc14a264392cebf12ab6c68d6cea7adf0c64a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="85">
+         <artifact name="commons-parent-85.pom">
+            <sha256 value="d189ff2c0027e96bb65d31e6f227ed2af966169b36af1e973dd5ba08926dc7b5" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.apache.commons" name="commons-parent" version="98">
+         <artifact name="commons-parent-98.pom">
+            <sha256 value="d40318527f56033e0ff0789971cc38c856aa99a685eea11270814e7f1eda9fba" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="org.junit" name="junit-bom" version="5.13.1">
+         <artifact name="junit-bom-5.13.1.module">
+            <sha256 value="33c07ab9724790a6e5859ba07d69117ac530439724545a81c4179e3272c75de8" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="junit-bom-5.13.1.pom">
+            <sha256 value="fa68451ea830572ed43ffe51d75b6a05f7a5e665a602a51f49d6be02063a65f3" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
