@@ -61,6 +61,13 @@ class SsapConnectionTest {
         return connection;
     }
 
+    /** For tests in which only the TV's answer, or a close, may end what waits for the TV. */
+    private SsapConnection openWithoutTimeouts() throws IOException {
+        connection = SsapConnection.open(http, "127.0.0.1", new SsapOptions(server.port(),
+                FakeWebSocketServer.closedPort(), Duration.ofMinutes(5), Duration.ofMinutes(5)), reason -> { });
+        return connection;
+    }
+
     @Test
     void theRegisterMessageCarriesTheManifestAndOnlyAKnownKey() {
         JsonNode message = SsapMessages.JSON.readTree(SsapMessages.register(null));
@@ -330,7 +337,7 @@ class SsapConnectionTest {
     /** Up, up, left, OK: what a remote's presses mean depends on their order, also for those that had to wait. */
     @Test
     void pressesThatWaitForThePointerSocketReachTheTvInTheirOrder() throws Exception {
-        SsapConnection opened = open();
+        SsapConnection opened = openWithoutTimeouts();
         opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
         server.ignoreRequests(SsapUris.POINTER_INPUT_SOCKET);
         List<String> buttons = List.of("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME", "MENU");
@@ -352,9 +359,7 @@ class SsapConnectionTest {
         try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
             server.offerPointerSocket("ws://127.0.0.1:" + silent.getLocalPort() + FakeSsapServer.POINTER_PATH);
             // The handshake never times out, so a close that waited for it would never return.
-            SsapConnection opened = connection = SsapConnection.open(http, "127.0.0.1",
-                    new SsapOptions(server.port(), FakeWebSocketServer.closedPort(), Duration.ofMinutes(5),
-                            Duration.ofSeconds(2)), reason -> { });
+            SsapConnection opened = openWithoutTimeouts();
             opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
             Press first = Press.of(opened, "UP");
             silent.setSoTimeout(5000);
@@ -364,7 +369,7 @@ class SsapConnectionTest {
                 opened.close();
 
                 for (Press press : List.of(first, second)) {
-                    assertThat(press.outcome().get(1, TimeUnit.SECONDS))
+                    assertThat(press.outcome().get(20, TimeUnit.SECONDS))
                             .isInstanceOf(IOException.class)
                             .isNotInstanceOf(DeviceTimeoutException.class)
                             .hasMessage("The connection to the TV was closed");

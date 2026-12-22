@@ -290,15 +290,26 @@ class HeldKeysE2eTest extends E2eApplicationTest {
 
     @BrowserTest
     void aRepeatIsDroppedWhileThePressBeforeItIsOnItsWay(String browser) {
-        fakeDevices.delayNextPress(KeyPress.SHORT, Duration.ofSeconds(1));
         try (BrowserSession session = open(browser)) {
             Page page = openRemote(session);
+            // The next press alone waits for its answer until the test lets it come.
+            page.evaluate("""
+                    () => {
+                        const deliver = window.deliver;
+                        const answer = new Promise((resolve) => { window.letTheAnswerCome = resolve; });
+                        window.deliver = async (url, options) => {
+                            window.deliver = deliver;
+                            await answer;
+                            return deliver(url, options);
+                        };
+                    }""");
 
             pressMouseOn(page, remoteButton(page, "Down"));
             page.clock().runFor(HOLD_MS + 4 * REPEAT_MS);
             assertSent(page, "DPAD_DOWN", 1);
 
             // The answer releases none of the four that were dropped; the next beat sends the next press.
+            page.evaluate("() => window.letTheAnswerCome()");
             waitForAnswers(page);
             assertSent(page, "DPAD_DOWN", 1);
             beat(page);

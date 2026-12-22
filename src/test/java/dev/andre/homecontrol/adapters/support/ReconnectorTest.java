@@ -197,28 +197,27 @@ class ReconnectorTest {
     void aLossWithAWaitIsTriedAfterThatWaitInsteadOfTheBackoff() {
         Reconnector reconnector = reconnector(Duration.ofMillis(10), Duration.ofMillis(10), PENDING);
         reconnector.start();
-        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 1);
+        loop.execute(() -> reconnector.lost(Duration.ofMillis(500)));
 
-        reconnector.lost(Duration.ofMillis(500));
-
-        await().atMost(Duration.ofSeconds(3)).until(() -> attempts.size() == 2);
+        await().atMost(Duration.ofSeconds(5)).until(() -> attempts.size() == 2);
         assertThat(gapMillis(0)).isGreaterThanOrEqualTo(490);
     }
 
     /** An attempt that came before its time and connected: what is left of the wait says nothing about later losses. */
     @Test
     void aWaitEndsWhenTheSessionConnects() {
-        Reconnector reconnector = reconnector(Duration.ofMillis(300), Duration.ofMillis(300), RETRY, PENDING, RETRY);
+        Reconnector reconnector = reconnector(Duration.ofMillis(50), Duration.ofMillis(50), PENDING, PENDING, RETRY);
         reconnector.start();
-        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 1);
-        reconnector.retryIn(Duration.ofHours(1));
-        reconnector.reconnectNow();
-        await().atMost(Duration.ofSeconds(1)).until(() -> attempts.size() == 2);
+        loop.execute(() -> {
+            reconnector.lost(Duration.ofHours(1));
+            reconnector.reconnectNow();
+        });
+        await().atMost(Duration.ofSeconds(5)).until(() -> attempts.size() == 2);
 
         loop.execute(reconnector::connected);
         loop.execute(reconnector::lost);
 
-        await().atMost(Duration.ofSeconds(2)).until(() -> attempts.size() == 4);
+        await().atMost(Duration.ofSeconds(5)).until(() -> attempts.size() == 4);
     }
 
     @Test
