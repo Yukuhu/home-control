@@ -5,6 +5,7 @@ import dev.andre.homecontrol.adapters.net.WakeOnLan;
 import dev.andre.homecontrol.adapters.support.Backoff;
 import dev.andre.homecontrol.adapters.support.ConnectionSlot;
 import dev.andre.homecontrol.adapters.support.DeviceCalls;
+import dev.andre.homecontrol.adapters.support.DurationText;
 import dev.andre.homecontrol.adapters.support.LearnedMac;
 import dev.andre.homecontrol.adapters.support.PlayPauseToggle;
 import dev.andre.homecontrol.adapters.support.Reconnector;
@@ -42,13 +43,16 @@ import java.net.http.HttpClient;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
  * One LG webOS TV. Connects with the stored client key, mirrors foreground app, volume and power
  * into {@link DeviceState}, and reconnects with backoff until closed — unless the TV no longer
- * accepts the key: then it is UNPAIRED and only re-pairing helps (connecting again would re-prompt).
+ * accepts the key. A TV that forgot it asks on its screen again: the session waits there once, UNPAIRED, and an Allow
+ * on the TV connects it with the key the TV then hands out. Without one it stays UNPAIRED and only re-pairing helps:
+ * connecting again would put the question back on the screen.
  *
  * <p>Settings are read from the registry (the MAC may be typed in while connected) but written only
  * through {@link LearnedSettings}, i.e. by the device package under its registry lock. A client key the TV hands out goes to
@@ -62,6 +66,7 @@ public class WebOsSession implements DeviceHandle, InputListing {
 
     private static final Logger log = LoggerFactory.getLogger(WebOsSession.class);
     private static final Set<String> STANDBY_STATES = Set.of("Suspend", "Active Standby", "Power Off");
+    private static final String ANSWER_ON_THE_TV = "accept the request on the TV's screen";
 
     private final Device device;
     /** Why the device cannot be reached, said once at INFO after it was connected. */
@@ -239,17 +244,21 @@ public class WebOsSession implements DeviceHandle, InputListing {
         }
         publisher.update(state -> state.withStatus(DeviceStatus.CONNECTING));
         AtomicReference<SsapConnection> attempt = new AtomicReference<>();
+        AtomicBoolean asked = new AtomicBoolean();
         SsapConnection opened = null;
         try {
             opened = SsapConnection.open(http, device.host(), properties.ssap(),
                     reason -> loop.execute(() -> lost(attempt.get(), reason)));
             attempt.set(opened);
-            String key = opened.register(clientKey, timings.registerTimeout());
+            String key = opened.register(clientKey, timings.promptTimeout(), () -> {
+                asked.set(true);
+                waitForTheHousehold();
+            });
             if (!connection.set(opened)) {
                 return Reconnector.Outcome.STOP; // closed while registering; the slot closed the connection
             }
             if (!key.equals(clientKey)) {
-                secrets.putDeviceSecret(WebOsSettings.secretName(settings.keyRef()), key); // a key implies a reference
+                storeKey(settings.keyRef(), key);
             }
             unreachable.connected();
             publisher.update(state -> state.withStatus(DeviceStatus.CONNECTED).withPower(true));
@@ -258,15 +267,46 @@ public class WebOsSession implements DeviceHandle, InputListing {
             learnMacAddress(opened);
             return Reconnector.Outcome.CONNECTED;
         } catch (SsapPairingException e) {
-            closeQuietly(opened);
-            log.warn("{} no longer accepts this server ({}); pair it again on the setup page", device.name(), e.getMessage());
-            publisher.publish(DeviceState.unpaired());
-            return Reconnector.Outcome.STOP;
+            return unpaired(opened, e);
         } catch (IOException e) {
+            if (asked.get()) {
+                return unpaired(opened, e); // it hung up on its prompt; connecting again would only bring it back
+            }
             closeQuietly(opened);
             unreachable.failed(e);
             publisher.update(state -> state.withStatus(DeviceStatus.DISCONNECTED).withPower(false).withCurrentApp(null));
             return Reconnector.Outcome.RETRY;
+        }
+    }
+
+    /** The TV forgot this server and asks on its screen; the registration goes on once somebody answers there. */
+    private void waitForTheHousehold() {
+        String patience = DurationText.of(timings.promptTimeout());
+        publisher.publish(DeviceState.unpaired(ANSWER_ON_THE_TV));
+        log.info("{} asks on its screen whether to allow this server again; waiting up to {} for the answer",
+                device.name(), patience);
+    }
+
+    /** No further attempts: each would put the question on the TV's screen again. */
+    private Reconnector.Outcome unpaired(SsapConnection opened, IOException e) {
+        closeQuietly(opened);
+        if (!closed) { // a session closed while the TV asked has nothing to say about the pairing
+            log.warn("{} no longer accepts this server ({}); pair it again on the setup page", device.name(), e.getMessage());
+        }
+        publisher.publish(DeviceState.unpaired());
+        return Reconnector.Outcome.STOP;
+    }
+
+    /**
+     * A failure must not end the attempt: the next one would ask the household again, who just allowed this server.
+     * The connection stays, and the TV asks again only once it has to be opened anew.
+     */
+    private void storeKey(String keyRef, String key) {
+        try {
+            secrets.putDeviceSecret(WebOsSettings.secretName(keyRef), key); // a key implies a reference
+        } catch (RuntimeException e) {
+            log.warn("The new pairing of {} could not be stored, so the TV will ask again at the next connection: {}",
+                    device.name(), e.getMessage());
         }
     }
 
@@ -327,8 +367,10 @@ public class WebOsSession implements DeviceHandle, InputListing {
         if (current.isPresent()) {
             return current.get();
         }
-        if (publisher.current().status() == DeviceStatus.UNPAIRED) {
-            throw new DeviceOfflineException(device.name() + " must be paired again before it can be controlled");
+        DeviceState state = publisher.current();
+        if (state.status() == DeviceStatus.UNPAIRED) {
+            throw new DeviceOfflineException(device.name() + " must be paired again before it can be controlled"
+                    + (state.statusHint() == null ? "" : ": " + state.statusHint()));
         }
         throw DeviceCalls.notConnected(device.name());
     }

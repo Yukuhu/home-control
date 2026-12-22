@@ -132,7 +132,7 @@ The device strip on the dashboard shows the status next to the name.
 | **Connected** | Home Control can control the device. |
 | **Connecting…** | A connection is being made. That takes a few seconds; if it keeps coming back, something drops the connection: a firewall, or the device is at another address. |
 | **Offline** | Home Control has no connection to the device. The causes are below; for most it keeps trying by itself. |
-| **Needs pairing again** | The device no longer accepts Home Control: it was reset, or the pairing was removed or denied on it. It can also mean that another TV now has its address. **Pair again** opens the device on **Setup**; [Pairing](devices.md#pairing) says where to pair it, and when not to at its old address. |
+| **Needs pairing again** | The device no longer accepts Home Control: it was reset, or the pairing was removed or denied on it. It can also mean that another TV now has its address. When it adds **accept the request on the TV's screen**, do that: the TV is asking right now. **Pair again** opens the device on **Setup**; [Pairing](devices.md#pairing) says where to pair it, and when not to at its old address. |
 
 What makes a device **Offline**:
 

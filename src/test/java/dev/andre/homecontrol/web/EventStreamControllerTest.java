@@ -76,7 +76,7 @@ class EventStreamControllerTest extends WebSliceTest {
                 {"deviceId":"living","state":{"status":"CONNECTED","powerOn":true,"currentApp":"com.netflix.ninja",\
                 "volumeLevel":7,"volumeMax":15,"muted":false,"updatedAt":"1970-01-01T00:00:00Z",\
                 "nowPlaying":{"title":"Severance","state":"PLAYING","positionSeconds":65.0,"durationSeconds":3420.0},\
-                "statusLabel":"Connected","appLabel":"Netflix","volumePercent":47,"volumeLabel":"vol 47%"}}""");
+                "statusHint":null,"statusLabel":"Connected","appLabel":"Netflix","volumePercent":47,"volumeLabel":"vol 47%"}}""");
     }
 
     @Test

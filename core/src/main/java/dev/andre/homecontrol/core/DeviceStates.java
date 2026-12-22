@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * One device, several adapters (a Shield is Android TV and Cast): the strip shows one state.
- * Status and power come from the primary (first) adapter so an unpaired Android TV still says
+ * Status, its hint and power come from the primary (first) adapter so an unpaired Android TV still says
  * so; app, volume and now playing come from the first adapter, in order, that reports them.
  */
 public final class DeviceStates {
@@ -43,6 +43,7 @@ public final class DeviceStates {
             volumeSource = primary;
         }
         return new DeviceState(primary.status(), primary.powerOn(), currentApp,
-                volumeSource.volumeLevel(), volumeSource.volumeMax(), volumeSource.muted(), updatedAt, nowPlaying);
+                volumeSource.volumeLevel(), volumeSource.volumeMax(), volumeSource.muted(), updatedAt, nowPlaying,
+                primary.statusHint());
     }
 }

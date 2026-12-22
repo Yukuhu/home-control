@@ -96,13 +96,19 @@ public final class SsapConnection implements AutoCloseable {
         return connection;
     }
 
-    /**
-     * With a stored key the TV answers {@code registered} at once. Without one it answers
-     * {@code response} with {@code pairingType: PROMPT}, shows the prompt, then sends
-     * {@code registered} (accepted) or {@code error} (declined). A PROMPT despite a stored key means
-     * the TV forgot this client. The TV's error is {@link DeviceText#quote quoted}, as a request's is.
-     */
+    /** {@link #register(String, Duration, Runnable)} for a caller that shows nothing while the TV asks. */
     public String register(String clientKey, Duration promptTimeout) throws IOException {
+        return register(clientKey, promptTimeout, () -> { });
+    }
+
+    /**
+     * With a stored key the TV answers {@code registered} at once. Without one, or with one it forgot, it answers
+     * {@code response} with {@code pairingType: PROMPT}, shows the prompt, then sends {@code registered} (accepted) or
+     * {@code error} (declined). {@code onPrompt} runs when the prompt is up, and the answer then has
+     * {@code promptTimeout}. The key returned is the one to store: after a prompt it may be a new one. The TV's error
+     * is {@link DeviceText#quote quoted}, as a request's is.
+     */
+    public String register(String clientKey, Duration promptTimeout, Runnable onPrompt) throws IOException {
         registration.clear();
         socket.send(SsapMessages.register(clientKey));
         JsonNode answer = awaitRegistration(options.requestTimeout());
@@ -110,11 +116,10 @@ public final class SsapConnection implements AutoCloseable {
             throw new IOException("The TV did not answer the registration within "
                     + options.requestTimeout().toSeconds() + " seconds");
         }
-        if (type(answer).equals("response") && answer.path(PAYLOAD_FIELD).path("pairingType").asString("").equals("PROMPT")) {
-            if (clientKey != null) {
-                throw new SsapPairingException(SsapPairingException.Reason.KEY_REJECTED,
-                        "The TV no longer accepts the stored pairing");
-            }
+        boolean prompted = type(answer).equals("response")
+                && answer.path(PAYLOAD_FIELD).path("pairingType").asString("").equals("PROMPT");
+        if (prompted) {
+            onPrompt.run();
             answer = awaitRegistration(promptTimeout);
             if (answer == null) {
                 throw new SsapPairingException(SsapPairingException.Reason.TIMED_OUT,
@@ -130,7 +135,8 @@ public final class SsapConnection implements AutoCloseable {
                 yield key;
             }
             case ERROR_FIELD -> throw new SsapPairingException(
-                    clientKey == null ? SsapPairingException.Reason.DECLINED : SsapPairingException.Reason.KEY_REJECTED,
+                    clientKey == null || prompted ? SsapPairingException.Reason.DECLINED
+                            : SsapPairingException.Reason.KEY_REJECTED,
                     DeviceText.quote(answer.path(ERROR_FIELD).asString("The TV refused the registration")));
             case "closed" -> throw new IOException("The TV closed the connection during registration");
             default -> throw new SsapException("Unexpected registration answer of type " + type(answer));

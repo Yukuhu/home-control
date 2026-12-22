@@ -61,4 +61,14 @@ class DeviceStatesTest {
 
         assertThat(DeviceStates.compose(List.of(androidTv, cast)).nowPlaying()).isEqualTo(bunny);
     }
+
+    /** The hint is about the status, so it comes from the adapter the status comes from. */
+    @Test
+    void theHintIsThePrimarysLikeItsStatus() {
+        DeviceState asked = DeviceState.unpaired("accept the request on the TV");
+        DeviceState cast = DeviceState.initial().withStatus(DeviceStatus.CONNECTED);
+
+        assertThat(DeviceStates.compose(List.of(asked, cast)).statusHint()).isEqualTo("accept the request on the TV");
+        assertThat(DeviceStates.compose(List.of(cast, asked)).statusHint()).isNull();
+    }
 }

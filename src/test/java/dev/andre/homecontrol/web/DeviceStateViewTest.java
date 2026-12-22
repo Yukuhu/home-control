@@ -26,6 +26,13 @@ class DeviceStateViewTest {
                 .isEqualTo(new DeviceStateView(state, "Connected", "Netflix", 47, "vol 47%"));
     }
 
+    @Test
+    void aStatusSaysWhatTheHouseholdCanDoAboutIt() {
+        assertThat(DeviceStateView.of(DeviceState.unpaired("accept the request on the TV")).statusLabel())
+                .isEqualTo("Needs pairing again: accept the request on the TV");
+        assertThat(DeviceStateView.of(DeviceState.unpaired()).statusLabel()).isEqualTo("Needs pairing again");
+    }
+
     /** An Android TV counts its volume steps and Cast a hundredth; both are shown on the slider's scale. */
     @ParameterizedTest
     @CsvSource({"0, 15, 0", "7, 15, 47", "15, 15, 100", "35, 100, 35", "1, 200, 1", "20, 15, 100", "-1, 100, 0"})

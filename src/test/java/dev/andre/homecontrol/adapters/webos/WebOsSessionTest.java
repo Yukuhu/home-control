@@ -13,6 +13,7 @@ import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceRegistry;
+import dev.andre.homecontrol.core.DeviceSecrets;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.InputListing;
@@ -23,6 +24,8 @@ import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.TvInput;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.device.JsonFileDeviceRegistry;
+import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
 import dev.andre.homecontrol.testsupport.UnreachableLines;
 import org.junit.jupiter.api.AfterEach;
@@ -42,23 +45,31 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.mock;
 
 class WebOsSessionTest {
 
     private static final String KEY_REF = "0123456789abcdef";
 
-    /**
-     * Backoff 50–100 ms, no wake grace, liveness every 30 s (off for most tests), a 2 s pairing-prompt wait that
-     * connect() never actually uses (it only ever registers with a stored key).
-     */
+    private static final String NEW_KEY = "the-key-after-the-reset";
+    private static final String WAITING = "accept the request on the TV's screen";
+
+    /** Backoff 50–100 ms, no wake grace, liveness every 30 s (off for most tests), 10 s for the prompt on the TV. */
     private static final WebOsTimings TIMINGS = new WebOsTimings(Duration.ofMillis(50), Duration.ofMillis(100),
-            Duration.ZERO, Duration.ofSeconds(30), Duration.ofSeconds(2));
+            Duration.ZERO, Duration.ofSeconds(30), Duration.ofSeconds(10));
+    /** As TIMINGS, but the TV's prompt waits 300 ms for an answer. */
+    private static final WebOsTimings SHORT_PROMPT = new WebOsTimings(Duration.ofMillis(50), Duration.ofMillis(100),
+            Duration.ZERO, Duration.ofSeconds(30), Duration.ofMillis(300));
     /** As TIMINGS, but a liveness check every 200 ms, for the liveness tests and startedWithLivenessCheck(). */
     private static final WebOsTimings LIVENESS = new WebOsTimings(Duration.ofMillis(50), Duration.ofMillis(100),
             Duration.ZERO, Duration.ofMillis(200), Duration.ofSeconds(1));
@@ -108,6 +119,11 @@ class WebOsSessionTest {
 
     private WebOsSession session(Map<String, String> settings, Consumer<DeviceState> listener, WebOsTimings timings)
             throws IOException {
+        return session(settings, listener, timings, secrets);
+    }
+
+    private WebOsSession session(Map<String, String> settings, Consumer<DeviceState> listener, WebOsTimings timings,
+                                 DeviceSecrets keys) throws IOException {
         Device device = new Device("lg", "LG TV", DeviceKind.WEBOS, "127.0.0.1", Map.of("webos", stored(settings)),
                 Instant.now());
         registry.save(device);
@@ -115,7 +131,7 @@ class WebOsSessionTest {
                 Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(1),
                 Duration.ofSeconds(2), Duration.ofSeconds(0));
         session = new WebOsSession(device, properties, timings, InsecureTls.httpClient(Duration.ofSeconds(2)), registry,
-                learned(), secrets, new WakeOnLan(receiver.address()), listener, () -> { });
+                learned(), keys, new WakeOnLan(receiver.address()), listener, () -> { });
         return session;
     }
 
@@ -422,19 +438,131 @@ class WebOsSessionTest {
         assertThat(session.inputs()).isEmpty();
     }
 
+    /** A reset TV asks again for the stored key: the household's Allow there is all it takes. */
     @Test
-    void aForgottenPairingIsUnpairedAndStopsReconnecting() throws Exception {
-        session(Map.of("clientKey", "stale")).start();
+    void aTvThatForgotThePairingConnectsOnceTheHouseholdAllowsItOnTheTv() throws Exception {
+        tv.setPrompt(FakeSsapServer.Prompt.IGNORE);
+        tv.forgetClients(NEW_KEY);
+        try (var log = new LoggedLines(WebOsSession.class)) {
+            started();
+            awaitStatus(DeviceStatus.UNPAIRED);
 
-        awaitStatus(DeviceStatus.UNPAIRED);
+            assertThat(session.state().statusHint()).isEqualTo(WAITING);
+            var home = new Action.PressKey(RemoteKey.HOME);
+            assertThatThrownBy(() -> session.execute(home))
+                    .isInstanceOf(DeviceOfflineException.class)
+                    .hasMessage("LG TV must be paired again before it can be controlled: " + WAITING);
+
+            tv.answerPrompt(FakeSsapServer.Prompt.ACCEPT);
+            connected();
+
+            assertThat(session.state().statusHint()).isNull();
+            assertThat(secrets.deviceSecret(WebOsSettings.secretName(KEY_REF))).contains(NEW_KEY);
+            assertThat(tv.registrations()).isEqualTo(1);
+            assertThat(log.all()).anyMatch(line -> line.contains("LG TV asks on its screen"))
+                    .noneMatch(line -> line.contains(NEW_KEY) || line.contains(FakeSsapServer.CLIENT_KEY));
+        }
+    }
+
+    /** The key the household just allowed is the one the next connection uses, so the TV asks nothing then. */
+    @Test
+    void theNewKeyReconnectsWithoutAnotherPrompt() throws Exception {
+        tv.forgetClients(NEW_KEY);
+        startedWithLivenessCheck();
+        connected();
+        await().atMost(Duration.ofSeconds(5)).until(() -> storedSetting("macAddress") != null);
+        tv.setPrompt(FakeSsapServer.Prompt.DECLINE);
+        states.clear();
+
+        tv.dropConnections();
+
+        states.awaitStatus(DeviceStatus.CONNECTED, Duration.ofSeconds(5));
+        assertThat(states.all()).extracting(DeviceState::status).doesNotContain(DeviceStatus.UNPAIRED);
+        assertThat(tv.registrations()).isEqualTo(2);
+    }
+
+    /** Asked once, whatever comes of it: a TV left alone must not get the question again and again. */
+    private void staysUnpairedAfterOneQuestion() {
+        await().atMost(Duration.ofSeconds(5)).until(() -> session.state().status() == DeviceStatus.UNPAIRED
+                && session.state().statusHint() == null);
+        session.reconnectNow();
 
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(2)).until(() -> tv.registrations() == 1);
+        assertThat(session.state().status()).isEqualTo(DeviceStatus.UNPAIRED);
+        assertThat(secrets.deviceSecret(WebOsSettings.secretName(KEY_REF))).contains("stale");
+    }
+
+    @Test
+    void aForgottenPairingTheHouseholdDeclinesIsUnpairedAndStopsReconnecting() throws Exception {
+        tv.setPrompt(FakeSsapServer.Prompt.DECLINE);
+        session(Map.of("clientKey", "stale")).start();
+
+        staysUnpairedAfterOneQuestion();
+    }
+
+    @Test
+    void aForgottenPairingNobodyAnswersIsUnpairedAndStopsReconnecting() throws Exception {
+        tv.setPrompt(FakeSsapServer.Prompt.IGNORE);
+        session(Map.of("clientKey", "stale"), states, SHORT_PROMPT).start();
+
+        staysUnpairedAfterOneQuestion();
+    }
+
+    /** Some sets close the socket with their prompt. Connecting again would put it straight back on the screen. */
+    @Test
+    void aTvThatHangsUpOnItsPromptIsNotAskedAgain() throws Exception {
+        tv.setPrompt(FakeSsapServer.Prompt.IGNORE);
+        session(Map.of("clientKey", "stale")).start();
+        await().atMost(Duration.ofSeconds(5)).until(() -> WAITING.equals(session.state().statusHint()));
+
+        tv.resetConnections();
+
+        staysUnpairedAfterOneQuestion();
+    }
+
+    /** A re-pair or a removal replaces the session while the TV still asks: it says nothing more and stores nothing. */
+    @Test
+    void closingWhileTheTvAsksEndsTheWaitAtOnce() throws Exception {
+        tv.setPrompt(FakeSsapServer.Prompt.IGNORE);
+        tv.forgetClients(NEW_KEY);
+        started();
+        await().atMost(Duration.ofSeconds(5)).until(() -> WAITING.equals(session.state().statusHint()));
+        states.clear();
+        try (var log = new LoggedLines(WebOsSession.class)) {
+            session.close();
+            await().atMost(Duration.ofSeconds(5)).until(() -> tv.openConnections() == 0);
+            tv.answerPrompt(FakeSsapServer.Prompt.ACCEPT);
+
+            await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> states.all().isEmpty());
+            assertThat(secrets.deviceSecret(WebOsSettings.secretName(KEY_REF))).contains(FakeSsapServer.CLIENT_KEY);
+            assertThat(log.all()).isEmpty();
+        }
+    }
+
+    /** With /data full the new key is lost, but the TV that just allowed this server is not asked again at once. */
+    @Test
+    void aNewKeyThatCannotBeStoredKeepsTheConnection() throws Exception {
+        tv.forgetClients(NEW_KEY);
+        DeviceSecrets full = mock(DeviceSecrets.class);
+        given(full.deviceSecret(any())).willReturn(Optional.of(FakeSsapServer.CLIENT_KEY));
+        willThrow(new StorageException("Could not write /data/secrets.json", null)).given(full).putDeviceSecret(any(), any());
+        session(Map.of("clientKey", FakeSsapServer.CLIENT_KEY), states, TIMINGS, full).start();
+        try (var log = new LoggedLines(WebOsSession.class)) {
+            connected();
+
+            await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).until(() -> tv.registrations() == 1);
+            assertThat(session.state().status()).isEqualTo(DeviceStatus.CONNECTED);
+            assertThat(log.all()).anyMatch(line -> line.contains("Could not write /data/secrets.json"))
+                    .noneMatch(line -> line.contains(NEW_KEY));
+        }
     }
 
     @Test
     void anUnpairedTvRefusesCommandsUntilItIsPairedAgain() throws Exception {
+        tv.setPrompt(FakeSsapServer.Prompt.DECLINE);
         session(Map.of("clientKey", "stale")).start();
-        awaitStatus(DeviceStatus.UNPAIRED);
+        await().atMost(Duration.ofSeconds(5)).until(() -> session.state().status() == DeviceStatus.UNPAIRED
+                && session.state().statusHint() == null);
         var home = new Action.PressKey(RemoteKey.HOME);
 
         assertThatThrownBy(() -> session.execute(home))

@@ -21,7 +21,7 @@ Each chip says how its device is reached:
 | **Connected** | Home Control controls the device. |
 | **Connecting…** | It is trying to reach the device. |
 | **Offline** | The device does not answer: it is switched off, asleep or not on the network. A Bluetooth speaker is offline while it is not connected to the server, also when it is on: playing something on it connects it. A device whose module is switched off is offline too. |
-| **Needs pairing again** | The pairing no longer works: the device refused it, or another device has its address now. |
+| **Needs pairing again** | The pairing no longer works: the device refused it, or another device has its address now. An LG TV that waits for your answer on its own screen says so here. |
 
 **Pair again** on such a chip, and in its remote, opens the device in the list on **Setup**, which says where to
 pair it:
@@ -226,8 +226,11 @@ port, is it reached on the plain port 3000.
 Switch a module off with `HOME_CONTROL_WEBOS_ENABLED=false` or `HOME_CONTROL_TIZEN_ENABLED=false`.
 Its TVs stay registered, with their pairing keys encrypted in `data/secrets.json`; **Forget** on one
 of them removes its key too.
-An LG TV that forgot this server (factory reset, stored key rejected) shows **Needs pairing again**; pair it
-again from **Setup**. A Samsung TV cannot tell "forgot this server" apart from "still booting":
+An LG TV that forgot this server (a factory reset, or Home Control removed from its list of connected apps) shows
+**Needs pairing again** and asks on its own screen whether to allow Home Control. Accept it there with the TV remote
+and the TV is connected again: nothing to do on **Setup**. Home Control waits for the answer for 60 seconds
+(`home-control.webos.pairing-timeout`). When nobody accepts, it stops trying to reach the TV, so the question does not
+come back by itself; pair the TV again from **Setup**. A Samsung TV cannot tell "forgot this server" apart from "still booting":
 it simply does not answer, so the device shows **Offline**, keeps its pairing and is retried
 at growing intervals of up to 5 minutes — each retry may put the Allow prompt back on the TV
 screen. Only choosing **Deny** on the TV makes a Samsung device show **Needs pairing again**. If the prompt keeps
