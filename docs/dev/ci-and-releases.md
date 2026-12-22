@@ -13,6 +13,7 @@ What runs on every push and pull request, and how releases are made.
 | Check commit messages | On a pull request, checks with `scripts/check-commits.sh` that every commit message follows Conventional Commits, from which releases and the changelog are made. |
 | Verify dependency checksums | Tests the Python scripts, and resolves all dependency configurations, and the formatter Spotless fetches, before the builds and browser tests. For a Dependabot update needing metadata, prepares a candidate and waits for an automatic commit and strict rerun. |
 | Update dependency checksums | Independently verifies new hashes on a fresh runner, commits metadata to the existing Dependabot PR, and triggers strict CI on that commit. |
+| Share the dependencies with the other jobs | On a push to `main`, if there is no copy of exactly this build's dependencies yet, downloads and verifies all of them and saves them for the jobs of later runs; see [Shared dependencies](#shared-dependencies). No other job waits for it. |
 | Build the jar | Builds the one jar of the run and works out its version; every image that is tested or published is built from it. |
 | Build and test | Runs `./gradlew build` with every module's tests and uploads their results and reports, with one coverage report for all modules. |
 | Build the self-contained image | Builds `Dockerfile` from source, as `docker compose up --build` does, without pushing it. |
@@ -38,11 +39,42 @@ only strict verification of committed metadata unblocks builds and `CI passed`. 
 the branch or its current PR summary. See [Dependabot updates](testing.md#dependabot-updates) for setup and
 troubleshooting, and [ADR 0008](../adr/0008-automatic-dependency-checksums.md) for the trust policy.
 
-Every Gradle job downloads from Maven Central and the Gradle plugin portal, which answer a burst of
-requests from shared runners with 429 (Too Many Requests). Gradle retries such an answer, doubling its
-wait, and after its last try disables the repository for the rest of the build. `gradle.properties`
-gives it six tries from two seconds, about a minute in all, instead of three tries within three
-seconds.
+## Shared dependencies
+
+Maven Central and the Gradle plugin portal answer a burst of requests from shared runners with 429 (Too Many
+Requests), which has failed runs before they compiled anything. So the jobs share one copy of the build's
+dependencies and ask the repositories only for what it lacks:
+
+- `Share the dependencies with the other jobs` runs on `main`. When the version catalog, the checksums or the
+  Gradle wrapper have changed, or GitHub has removed the copy, which it does after a week without use, the job
+  downloads every dependency to an empty Gradle home, verifies it strictly, and saves the files to the Actions
+  cache. If a download fails, the job warns and the next push to `main` tries again; if a checksum is missing or
+  wrong, it fails.
+- The action `.github/actions/shared-dependencies` restores them in every job that runs Gradle, and names them to
+  Gradle as a [read-only dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache)
+  with `GRADLE_RO_DEP_CACHE`. Gradle checks the files it uses from there against `gradle/verification-metadata.xml`,
+  as after a download, except in `Generate the dependency graph` and `Scan the code (java-kotlin)`, whose tools switch
+  verification off. A pull request that changes a dependency gets the last copy `main` saved and downloads the
+  difference.
+- `Build the self-contained image` hands them to the `Dockerfile`, in place of its empty `dependencies` stage, but
+  only a copy of exactly this build's dependencies. When a dependency or a checksum has changed, it starts from
+  nothing, as a household that builds from source does. The copy also holds what Gradle has already read from
+  the files, and that hides a missing checksum of a parent POM.
+- `Scan the code (java-kotlin)` also puts them into Gradle's own cache. CodeQL runs Gradle to learn which libraries the
+  code uses, and looks for their jars only there. A rate limit does not fail that job, but it leaves CodeQL
+  without most of the types it needs.
+
+The checksum job of a Dependabot update does without them: it generates checksums, and does that from an empty
+cache. `SharedDependenciesTest` checks that a job that runs Gradle uses the shared dependencies.
+
+The cache of `gradle/actions/setup-gradle` alone is not enough. After a job on `main` it removes every file Gradle did
+not use in that job, and Gradle does not count the POM and module files, which it reads once and then keeps in a form
+of its own. Verification needs the originals, so the jobs of the next runs downloaded some 400 of them each. That
+cache still keeps what the build produces: compiled scripts, transformed jars and task outputs.
+
+What is left to download can still meet a 429. Gradle retries it, doubling its wait, and after its last try disables
+the repository for the rest of the build. `gradle.properties` gives it six tries from two seconds, about a minute in
+all, instead of three tries within three seconds.
 
 ## CI quality gate
 

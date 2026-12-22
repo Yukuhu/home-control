@@ -122,8 +122,8 @@ scripts/gradle.sh -g build/empty-gradle-home --project-cache-dir build/empty-pro
   --write-verification-metadata sha256 build e2eClasses
 ```
 
-With a warm cache, generation has left out parent POMs that the cache already held, and CI, which starts with an
-empty cache, then failed on them.
+With a warm cache, generation has left out parent POMs that the cache already held, and CI, whose cache did not hold
+them, then failed on them.
 
 Review the diff and compare the new checksums with fresh artifacts from Maven Central or the Gradle Plugin
 Portal before committing them. Generation trusts the artifacts it finds, including the local cache; it does

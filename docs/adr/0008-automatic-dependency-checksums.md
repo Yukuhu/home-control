@@ -36,7 +36,8 @@ alerts switches dependency verification off, whatever the build says. It used to
 pushed to the repository. The job that runs Gradle therefore has a token that only reads the repository and does
 not save its cache, and a second job without Gradle or project code submits the graph it uploaded. This does not
 protect the run's artifacts or the Actions cache, which code in any job that runs Gradle could change with the
-runner's own token.
+runner's own token. A second run is not verified either: CodeQL's scan of the Java code. Its token reads the
+repository and writes only code scanning results, and it saves no cache.
 
 The App's push triggers a new PR CI run. Only strict verification of committed metadata allows builds and the
 required aggregate check to pass. Generated commits include `[dependabot skip]`, permitting Dependabot to
