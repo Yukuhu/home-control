@@ -52,8 +52,10 @@ Swap `build: .` for `image: ghcr.io/yukuhu/home-control:latest` in
 | Tag | Points at |
 |---|---|
 | `latest` | The newest release |
-| `0.1.0`, `0.1` | A specific release |
-| `sha-<commit>` | One exact commit |
+| `0.26.1` | That release, for as long as you want to stay on it |
+| `0.26` | The newest release whose version starts with 0.26 |
+| `sha-<commit>` | The release built from that commit, named by all 40 characters |
+| `latest-bluetooth`, `0.26.1-bluetooth`, `0.26-bluetooth` | The same releases, built for [Bluetooth speakers](docs/user/bluetooth-speakers.md) |
 
 Every new feature, every fix, and every update of a library or the base image that ships is
 released as soon as it is on `main`, so `latest` is never behind on any of them. See

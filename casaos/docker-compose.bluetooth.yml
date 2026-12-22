@@ -41,14 +41,14 @@ services:
       ports:
         - container: "8080"
           description:
-            en_US: Shield Remote web interface
+            en_US: Home Control web page
       volumes:
         - container: /data
           description:
-            en_US: Pairing credential and paired-device registry
+            en_US: All settings, the paired devices and their keys, and the accounts; back it up as a whole
         - container: /run/dbus
           description:
-            en_US: Host D-Bus system bus, where BlueZ runs (read-only)
+            en_US: The host's D-Bus system bus, where BlueZ runs; it gives this app control over the host
         - container: /etc/machine-id
           description:
             en_US: Host machine id, which the D-Bus client needs (read-only)
@@ -67,9 +67,15 @@ x-casaos:
     en_US: Shield Remote
   category: Home
   tagline:
-    en_US: A local web remote for NVIDIA Shield and Android TV
+    en_US: Your TVs, speakers and media on one page
   description:
-    en_US: Pair once through Remote v2 and control an NVIDIA Shield from any browser on the LAN.
+    en_US: >-
+      Finds the TVs, streaming boxes and speakers on your network, shows what they are playing, and gives each one a
+      remote in the browser: NVIDIA Shield and other Android TV devices, Google Cast, LG and Samsung TVs, Sonos and
+      other network speakers. Plays from Jellyfin, YouTube, your own links and more on the device you choose. Runs on
+      this machine, with no cloud service in between.
+      This variant also plays on Bluetooth speakers connected to this machine. For that it runs as root on the host's
+      D-Bus, so it is trusted with the whole host. Install it instead of the ordinary one, not beside it.
   author: Yukuhu
   developer: Yukuhu
   architectures:
