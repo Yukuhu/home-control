@@ -50,6 +50,11 @@ public class ErrorAdvice {
 
     /** The request attribute from which {@code error.html} takes the reason of a failed page request. */
     static final String REASON = "errorReason";
+    /**
+     * Says that this server answered, and not a proxy that cannot reach it: {@code sw.js} shows the offline page for a
+     * 502, 503 or 504 without it.
+     */
+    static final String OWN_ANSWER = "X-Home-Control-Error";
 
     private static final Logger log = LoggerFactory.getLogger(ErrorAdvice.class);
 
@@ -89,6 +94,7 @@ public class ErrorAdvice {
     public void page(RuntimeException e, HttpServletRequest request, HttpServletResponse response) throws IOException {
         logFailure(e, request);
         request.setAttribute(REASON, reasonOf(e));
+        response.setHeader(OWN_ANSWER, "true");
         response.sendError(statusOf(e).value());
     }
 
