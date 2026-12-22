@@ -11,6 +11,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -21,9 +24,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 class SsapConnectionTest {
 
@@ -265,6 +270,136 @@ class SsapConnectionTest {
         assertThat(server.nextButton()).isEqualTo("type:button\nname:UP\n\n");
         assertThat(server.nextButton()).isEqualTo("type:button\nname:DOWN\n\n");
         assertThat(server.connections()).isEqualTo(2);
+    }
+
+    /** A button press on a thread of its own, as each web request is, and what came of it: null when it was sent. */
+    private record Press(Thread thread, CompletableFuture<Throwable> outcome) {
+
+        static Press of(SsapConnection connection, String button) {
+            CompletableFuture<Throwable> outcome = new CompletableFuture<>();
+            Thread thread = Thread.ofPlatform().start(() -> {
+                try {
+                    connection.button(button);
+                    outcome.complete(null);
+                } catch (IOException | RuntimeException e) {
+                    outcome.complete(e);
+                }
+            });
+            return new Press(thread, outcome);
+        }
+
+        /** Returns once the press waits for the TV, so the next one comes after it. */
+        Press waiting() {
+            await().atMost(Duration.ofSeconds(5)).until(() -> thread.getState() == Thread.State.TIMED_WAITING
+                    || thread.getState() == Thread.State.BLOCKED);
+            return this;
+        }
+    }
+
+    /** A TV that hangs fails every press after one request timeout, not each after the one before it. */
+    @Test
+    void pressesOnATvThatHangsShareOneAttemptAndFailTogether() throws Exception {
+        SsapConnection opened = open();
+        opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
+        server.ignoreRequests(SsapUris.POINTER_INPUT_SOCKET);
+        long start = System.nanoTime();
+
+        List<Press> presses = Stream.of("UP", "UP", "LEFT", "ENTER", "HOME").map(button -> Press.of(opened, button)).toList();
+
+        for (Press press : presses) {
+            assertThat(press.outcome().get(20, TimeUnit.SECONDS))
+                    .isInstanceOf(DeviceTimeoutException.class)
+                    .hasMessage("No answer from the TV to " + SsapUris.POINTER_INPUT_SOCKET + " within 2 seconds");
+        }
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(3500));
+        assertThat(server.requests(SsapUris.POINTER_INPUT_SOCKET)).isEqualTo(1);
+    }
+
+    @Test
+    void aPressAfterAFailedAttemptOpensThePointerSocketAnew() throws Exception {
+        SsapConnection opened = open();
+        opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
+        server.ignoreRequests(SsapUris.POINTER_INPUT_SOCKET);
+        assertThat(Press.of(opened, "UP").outcome().get(20, TimeUnit.SECONDS)).isInstanceOf(DeviceTimeoutException.class);
+        server.answerRequests(SsapUris.POINTER_INPUT_SOCKET);
+
+        opened.button("DOWN");
+
+        // The failed press is not made up for.
+        assertThat(server.nextButton()).isEqualTo("type:button\nname:DOWN\n\n");
+    }
+
+    /** Up, up, left, OK: what a remote's presses mean depends on their order, also for those that had to wait. */
+    @Test
+    void pressesThatWaitForThePointerSocketReachTheTvInTheirOrder() throws Exception {
+        SsapConnection opened = open();
+        opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
+        server.ignoreRequests(SsapUris.POINTER_INPUT_SOCKET);
+        List<String> buttons = List.of("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME", "MENU");
+        List<Press> presses = buttons.stream().map(button -> Press.of(opened, button).waiting()).toList();
+
+        server.answerLate(SsapUris.POINTER_INPUT_SOCKET);
+
+        for (Press press : presses) {
+            assertThat(press.outcome().get(5, TimeUnit.SECONDS)).isNull();
+        }
+        for (String button : buttons) {
+            assertThat(server.nextButton()).isEqualTo("type:button\nname:" + button + "\n\n");
+        }
+        assertThat(server.connections()).isEqualTo(2);
+    }
+
+    @Test
+    void closingEndsAnAttemptThatIsStillConnectingAtOnce() throws Exception {
+        try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            server.offerPointerSocket("ws://127.0.0.1:" + silent.getLocalPort() + FakeSsapServer.POINTER_PATH);
+            SsapConnection opened = open();
+            opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
+            Press first = Press.of(opened, "UP");
+            silent.setSoTimeout(5000);
+            try (Socket _ = silent.accept()) { // the TV took the connection and says nothing: the handshake hangs
+                Press second = Press.of(opened, "UP").waiting();
+                long start = System.nanoTime();
+
+                opened.close();
+
+                assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
+                for (Press press : List.of(first, second)) {
+                    assertThat(press.outcome().get(1, TimeUnit.SECONDS))
+                            .isInstanceOf(IOException.class)
+                            .isNotInstanceOf(DeviceTimeoutException.class)
+                            .hasMessage("The connection to the TV was closed");
+                }
+            }
+        }
+        assertThatThrownBy(() -> connection.button("UP")).hasMessage("The connection to the TV was closed");
+    }
+
+    @Test
+    void closingClosesThePointerSocketToo() throws Exception {
+        SsapConnection opened = open();
+        opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
+        opened.button("UP");
+        assertThat(server.openConnections()).isEqualTo(2);
+
+        opened.close();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> server.openConnections() == 0);
+    }
+
+    @Test
+    void aPointerSocketTheTvClosedIsOpenedAnew() throws Exception {
+        SsapConnection opened = open();
+        opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
+        opened.button("UP");
+        assertThat(server.nextButton()).isEqualTo("type:button\nname:UP\n\n");
+
+        server.closePointerSocket();
+        await().atMost(Duration.ofSeconds(5)).until(() -> server.openConnections() == 1);
+        opened.button("DOWN");
+
+        assertThat(server.nextButton()).isEqualTo("type:button\nname:DOWN\n\n");
+        assertThat(server.connections()).isEqualTo(3);
     }
 
     @Test

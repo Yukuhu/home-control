@@ -21,6 +21,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -53,7 +54,9 @@ public final class SsapConnection implements AutoCloseable {
     @SuppressWarnings("java:S3077")
     private volatile TextWebSocket socket;
     private volatile String closedReason;
-    private TextWebSocket pointer; // guarded by this
+    private PointerAttempt pointer; // guarded by this
+    /** Done once the newest button press was sent or failed; the next one waits for it. */
+    private CompletableFuture<Void> lastPress = CompletableFuture.completedFuture(null); // guarded by this
 
     private SsapConnection(HttpClient http, String host, SsapOptions options) {
         this.http = http;
@@ -164,14 +167,69 @@ public final class SsapConnection implements AutoCloseable {
         }
     }
 
-    public synchronized void button(String name) throws IOException {
-        if (pointer == null || !pointer.isOpen()) {
+    /**
+     * Presses a button of the remote. The first press opens the pointer input socket; those that come meanwhile share
+     * that attempt and fail with its reason. Presses reach the TV in the order they came in. Each waits for its turn
+     * no longer than a request waits for its answer, and one that gave up is never sent later.
+     */
+    public void button(String name) throws IOException {
+        long deadline = System.nanoTime() + options.requestTimeout().toNanos();
+        CompletableFuture<Void> pressed = new CompletableFuture<>();
+        CompletableFuture<Void> before;
+        PointerAttempt attempt;
+        // Held for an instant only: whoever waits for the TV does so outside, so close() never waits behind a press.
+        synchronized (this) {
+            if (pointer == null || !pointer.usable()) {
+                if (pointer != null) {
+                    pointer.end(unanswered(SsapUris.POINTER_INPUT_SOCKET));
+                }
+                pointer = new PointerAttempt(deadline);
+                pointer.opener.start();
+            }
+            attempt = pointer;
+            before = lastPress;
+            lastPress = pressed;
+        }
+        try {
+            TextWebSocket opened = await(attempt.opened, SsapUris.POINTER_INPUT_SOCKET, deadline);
+            await(before, SsapUris.POINTER_INPUT_SOCKET, deadline);
+            opened.send(SsapMessages.button(name));
+        } finally {
+            pressed.complete(null);
+        }
+    }
+
+    /**
+     * One attempt to open the pointer input socket, and the socket it opened, on a thread of its own: a press that is
+     * given up does not end it for the others. Once the press that started it gave up, the next one starts another.
+     */
+    private final class PointerAttempt {
+
+        private final CompletableFuture<TextWebSocket> opened = new CompletableFuture<>();
+        private final Thread opener = Thread.ofVirtual().name("webos-pointer").unstarted(this::open);
+        private final long deadline;
+
+        private PointerAttempt(long deadline) {
+            this.deadline = deadline;
+        }
+
+        private void open() {
+            try {
+                TextWebSocket connected = connect();
+                if (!opened.complete(connected)) {
+                    connected.close(); // given up meanwhile
+                }
+            } catch (IOException | RuntimeException e) {
+                opened.completeExceptionally(e);
+            }
+        }
+
+        private TextWebSocket connect() throws IOException {
             String path = request(SsapUris.POINTER_INPUT_SOCKET, SsapMessages.empty()).path("socketPath").asString("");
             if (path.isEmpty()) {
                 throw new SsapException("The TV did not offer a pointer input socket");
             }
-            URI address = pointerSocket(path);
-            pointer = TextWebSocket.connect(http, address, options.connectTimeout(), new TextWebSocket.Listener() {
+            TextWebSocket.Listener listener = new TextWebSocket.Listener() {
                 @Override
                 public void onText(String text) {
                     // Pointer input is a write-only channel; incoming text has no protocol meaning.
@@ -181,30 +239,48 @@ public final class SsapConnection implements AutoCloseable {
                 public void onClosed(String reason) {
                     log.debug("Pointer input socket closed: {}", reason);
                 }
-            });
+            };
+            return TextWebSocket.connect(http, pointerSocket(path), options.connectTimeout(), listener);
         }
-        pointer.send(SsapMessages.button(name));
-    }
 
-    /**
-     * The pointer input socket on the TV itself. The TV's answer names it, but only its scheme, port and path are used:
-     * whatever host it names, this server opens no socket to another machine.
-     */
-    private URI pointerSocket(String socketPath) throws IOException {
-        URI offered;
-        try {
-            offered = new URI(socketPath);
-        } catch (URISyntaxException _) {
-            throw new SsapException("The TV offered an unusable pointer input socket");
+        /**
+         * The pointer input socket on the TV itself. The TV's answer names it, but only its scheme, port and path are
+         * used: whatever host it names, this server opens no socket to another machine.
+         */
+        private URI pointerSocket(String socketPath) throws IOException {
+            URI offered;
+            try {
+                offered = new URI(socketPath);
+            } catch (URISyntaxException _) {
+                throw new SsapException("The TV offered an unusable pointer input socket");
+            }
+            String scheme = offered.getScheme() == null ? "" : offered.getScheme().toLowerCase(Locale.ROOT);
+            if (!(scheme.equals("ws") || scheme.equals("wss")) || offered.getRawPath() == null) {
+                throw new SsapException("The TV offered an unusable pointer input socket");
+            }
+            int defaultPort = scheme.equals("wss") ? options.securePort() : options.port();
+            String query = offered.getRawQuery() == null ? "" : "?" + offered.getRawQuery();
+            return DeviceUris.of(scheme, host, offered.getPort() > 0 ? offered.getPort() : defaultPort,
+                    offered.getRawPath() + query);
         }
-        String scheme = offered.getScheme() == null ? "" : offered.getScheme().toLowerCase(Locale.ROOT);
-        if (!(scheme.equals("ws") || scheme.equals("wss")) || offered.getRawPath() == null) {
-            throw new SsapException("The TV offered an unusable pointer input socket");
+
+        /** Still being opened in time, or open. */
+        private boolean usable() {
+            return switch (opened.state()) {
+                case RUNNING -> System.nanoTime() - deadline < 0;
+                case SUCCESS -> opened.resultNow().isOpen();
+                case FAILED, CANCELLED -> false;
+            };
         }
-        int defaultPort = scheme.equals("wss") ? options.securePort() : options.port();
-        String query = offered.getRawQuery() == null ? "" : "?" + offered.getRawQuery();
-        return DeviceUris.of(scheme, host, offered.getPort() > 0 ? offered.getPort() : defaultPort,
-                offered.getRawPath() + query);
+
+        /** Closes the socket; an attempt that has none yet ends at once, and the presses waiting for it fail. */
+        private void end(IOException reason) {
+            if (opened.completeExceptionally(reason)) {
+                opener.interrupt();
+            } else if (opened.state() == Future.State.SUCCESS) {
+                opened.resultNow().close();
+            }
+        }
     }
 
     /** The TV's error and errorText are {@link DeviceText#quote quoted}: it may echo the URL it was asked to open. */
@@ -231,18 +307,29 @@ public final class SsapConnection implements AutoCloseable {
         pending.put(id, answer);
         try {
             socket.send(SsapMessages.command(id, type, uri, payload));
-            return answer.get(options.requestTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            return await(answer, uri, System.nanoTime() + options.requestTimeout().toNanos());
+        } finally {
+            pending.remove(id);
+        }
+    }
+
+    /** What {@code answer} brings by {@code deadline}, one request timeout after the caller asked for {@code uri}. */
+    private <T> T await(CompletableFuture<T> answer, String uri, long deadline) throws IOException {
+        try {
+            return answer.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
         } catch (TimeoutException _) {
-            throw new DeviceTimeoutException("No answer from the TV to " + uri + " within "
-                    + options.requestTimeout().toSeconds() + " seconds");
+            throw unanswered(uri);
         } catch (ExecutionException e) {
             throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while waiting for " + uri, e);
-        } finally {
-            pending.remove(id);
         }
+    }
+
+    private DeviceTimeoutException unanswered(String uri) {
+        return new DeviceTimeoutException("No answer from the TV to " + uri + " within "
+                + options.requestTimeout().toSeconds() + " seconds");
     }
 
     private JsonNode awaitRegistration(Duration timeout) throws IOException {
@@ -296,22 +383,24 @@ public final class SsapConnection implements AutoCloseable {
     }
 
     /**
-     * Fails every request still waiting, then closes both sockets. Closing from this side is never reported to the
-     * listener, so a command in flight would otherwise wait out its whole timeout and then fail as unanswered. The
-     * main socket closes outside the monitor, which a button press holds while it opens the pointer socket: a close
-     * never waits behind one, and the press it ends fails at once.
+     * Fails every request and button press still waiting, then closes both sockets. Closing from this side is never
+     * reported to the listener, so a command in flight would otherwise wait out its whole timeout and then fail as
+     * unanswered. Nothing here waits for the TV, also not while it hangs on the pointer socket.
      */
     @Override
     public void close() {
-        failEverythingWaiting(new IOException("The connection to the TV was closed"));
+        IOException reason = new IOException("The connection to the TV was closed");
+        failEverythingWaiting(reason);
         TextWebSocket main = socket;
         if (main != null) {
             main.close();
         }
+        PointerAttempt attempt;
         synchronized (this) {
-            if (pointer != null) {
-                pointer.close();
-            }
+            attempt = pointer;
+        }
+        if (attempt != null) {
+            attempt.end(reason);
         }
     }
 }
