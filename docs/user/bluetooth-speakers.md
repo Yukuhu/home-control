@@ -145,6 +145,7 @@ Control; switching the module off (`HOME_CONTROL_BLUETOOTH_ENABLED=false`) remov
 | Play: "No audio output for AA:BB:… was found" | BlueZ connected the speaker but the audio server shows no sink for it (another user's session owns Bluetooth audio, or WirePlumber ignores it) | Fix the audio server as above, or set the speaker's audio output on the setup page to an id from `mpv --audio-device=help`. |
 | Play: "… could not play the stream: mpv exited before opening its control socket (mpv: … Failed to initialize audio output …)" | The chosen audio output does not exist or the audio server refused the stream | Leave the audio output blank (automatic) or correct it. |
 | Play: "… could not play the stream: the stream could not be loaded (…)" | The **server** cannot fetch the URL (wrong Jellyfin address inside the container, link needs a login, unsupported format) | Open the link from the host; check Jellyfin's server address on the setup page. |
+| Play: "… could not play the stream: stopped before the stream started" | Someone pressed **Stop**, or **Disconnect** on the setup page, or the speaker went away, while the stream was still loading | Play again. |
 | Play: "… plays audio only" / "a Bluetooth speaker plays audio streams only" | A video or a non-HTTP link | Play music; videos belong on a TV. |
 | Pause/Play: "Nothing is playing on …" | The track ended or the speaker disconnected | Play again. |
 | Music stops when the speaker switches off | Intended: Home Control stops the player so audio never continues on the host's HDMI or headphone output | — |

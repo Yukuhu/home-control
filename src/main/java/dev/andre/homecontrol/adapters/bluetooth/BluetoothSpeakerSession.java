@@ -52,10 +52,12 @@ public class BluetoothSpeakerSession implements DeviceHandle {
     private final StatePublisher publisher;
     private final SessionLoop loop;
     private final Runnable onClosed;
+    /**
+     * Held by a play until its stream has loaded, and by pause and resume, which wait for it. Stop, volume and mute do
+     * not take it: nobody should have to listen to a loud stream load, or wait for one that never comes.
+     */
     private final Object commands = new Object();
 
-    private volatile int volume;
-    private volatile boolean muted;
     private volatile boolean closed;
     private volatile String title;
     private boolean lookedOnce;                // loop thread only
@@ -87,7 +89,6 @@ public class BluetoothSpeakerSession implements DeviceHandle {
         this.player = player;
         this.audioDevices = audioDevices;
         this.publisher = new StatePublisher(device.id(), DeviceState.initial(), onChange);
-        this.volume = properties.defaultVolume();
         this.loop = loop;
         this.onClosed = onClosed;
     }
@@ -107,25 +108,17 @@ public class BluetoothSpeakerSession implements DeviceHandle {
         if (closed) {
             throw new DeviceOfflineException(device.name() + " is not connected");
         }
-        synchronized (commands) {
-            switch (action) {
-                case Action.PlayMedia play -> play(play);
-                case Action.Pause _ -> pause(true);
-                case Action.Resume _ -> pause(false);
-                case Action.Stop _ -> stopPlayback();
-                case Action.SetVolume(var level) -> {
-                    volume = level;
-                    whilePlaying("change the volume", () -> player.volume(level));
-                }
-                case Action.Mute(var requestedMute) -> {
-                    muted = requestedMute;
-                    whilePlaying("mute", () -> player.mute(requestedMute));
-                }
-                case Action.PressKey _, Action.OpenAppLink _, Action.SelectInput _, Action.JoinGroup _,
-                     Action.LeaveGroup _, Action.CastLoad _, Action.CastMessage _ ->
-                        throw new UnsupportedActionException(device.name()
-                                + " is a Bluetooth speaker and cannot handle " + action.getClass().getSimpleName());
-            }
+        switch (action) {
+            case Action.PlayMedia play -> play(play);
+            case Action.Pause _ -> pause(true);
+            case Action.Resume _ -> pause(false);
+            case Action.Stop _ -> stopPlayback();
+            case Action.SetVolume(var level) -> tellPlayer("change the volume", () -> player.volume(level));
+            case Action.Mute(var mute) -> tellPlayer("mute", () -> player.mute(mute));
+            case Action.PressKey _, Action.OpenAppLink _, Action.SelectInput _, Action.JoinGroup _,
+                 Action.LeaveGroup _, Action.CastLoad _, Action.CastMessage _ ->
+                    throw new UnsupportedActionException(device.name()
+                            + " is a Bluetooth speaker and cannot handle " + action.getClass().getSimpleName());
         }
         pollNow();
     }
@@ -141,10 +134,8 @@ public class BluetoothSpeakerSession implements DeviceHandle {
 
     /** What Stop does; the setup page's Disconnect does it first, so the stream cannot move to the host's own output. */
     void stopPlayback() {
-        synchronized (commands) {
-            player.stop();
-            title = null;
-        }
+        player.stop();
+        title = null;
     }
 
     /** Forces an immediate re-check instead of waiting for the next scheduled poll (setup page actions). */
@@ -162,10 +153,20 @@ public class BluetoothSpeakerSession implements DeviceHandle {
         if (!play.mimeType().toLowerCase(Locale.ROOT).startsWith("audio/")) {
             throw new UnsupportedActionException(device.name() + " plays audio only");
         }
-        ensureConnected();
+        // Taken before waiting for the play in front of this one: a Stop meanwhile ends both.
+        long ticket = player.ticket();
+        synchronized (commands) {
+            play(play, ticket);
+        }
+    }
+
+    private void play(Action.PlayMedia play, long ticket) {
         try {
+            player.requireNotStopped(ticket);
+            ensureConnected();
+            player.requireNotStopped(ticket);
             String audioDevice = audioDevices.resolve(settings.address(), settings.audioDevice());
-            player.play(play.url(), audioDevice, volume, muted);
+            player.play(ticket, play.url(), audioDevice);
             title = play.title();
         } catch (MpvNotInstalledException e) {
             throw new ActionFailedException(MPV_MISSING, e);
@@ -184,20 +185,19 @@ public class BluetoothSpeakerSession implements DeviceHandle {
     }
 
     private void pause(boolean paused) {
-        if (!player.active()) {
-            throw new ActionFailedException("Nothing is playing on " + device.name());
+        synchronized (commands) {
+            if (!player.active()) {
+                throw new ActionFailedException("Nothing is playing on " + device.name());
+            }
+            tellPlayer(paused ? "pause" : "resume", () -> player.pause(paused));
         }
-        whilePlaying(paused ? "pause" : "resume", () -> player.pause(paused));
     }
 
     private interface PlayerCall {
         void run() throws IOException, MpvException;
     }
 
-    private void whilePlaying(String what, PlayerCall call) {
-        if (!player.active()) {
-            return;
-        }
+    private void tellPlayer(String what, PlayerCall call) {
         try {
             call.run();
         } catch (IOException | MpvException e) {
@@ -244,8 +244,11 @@ public class BluetoothSpeakerSession implements DeviceHandle {
         DeviceStatus status = bluetoothStatus();
         if (status != DeviceStatus.CONNECTED && player.active()) {
             log.info("{} is no longer connected; stopping playback so it does not move to another output", device.name());
-            player.stop();
+            // Not stop(): a play that is just connecting the speaker again goes on.
+            player.stopCurrent();
         }
+        int volume = player.volume();
+        boolean muted = player.muted();
         NowPlaying nowPlaying = null;
         Optional<PlayerStatus> playing = player.status();
         if (playing.isPresent()) {
@@ -264,9 +267,11 @@ public class BluetoothSpeakerSession implements DeviceHandle {
             }
             nowPlaying = new NowPlaying(shown, playbackState, now.positionSeconds(), now.durationSeconds());
         }
+        int shownVolume = volume;
+        boolean shownMuted = muted;
         NowPlaying shownNowPlaying = nowPlaying;
         publisher.update(current -> current.withStatus(status).withPower(status == DeviceStatus.CONNECTED)
-                .withVolume(volume, 100, muted).withNowPlaying(shownNowPlaying));
+                .withVolume(shownVolume, 100, shownMuted).withNowPlaying(shownNowPlaying));
     }
 
     private DeviceStatus bluetoothStatus() {

@@ -23,6 +23,7 @@ import dev.andre.homecontrol.core.RemoteKey;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import dev.andre.homecontrol.testsupport.RecordingStateListener;
 import dev.andre.homecontrol.testsupport.UnreachableLines;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -44,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class BluetoothSpeakerSessionTest {
 
@@ -91,7 +94,7 @@ class BluetoothSpeakerSessionTest {
         // Mirrors BluetoothSpeakerAdapter.connect()'s wiring, so a test can widen a timeout via withTimings(...).
         MpvPlayer player = new MpvPlayer(launcher, MpvPlayer.socketFor(runtime, device.id()),
                 props.playerStartTimeout(), props.loadTimeout(),
-                props.commandTimeout());
+                props.commandTimeout(), props.defaultVolume());
         AudioDeviceResolver resolver = new AudioDeviceResolver(launcher, props.audioDeviceTemplate(),
                 props.playerStartTimeout());
         session = new BluetoothSpeakerSession(device, props, TIMINGS, bluez, player, resolver, listener);
@@ -536,6 +539,130 @@ class BluetoothSpeakerSessionTest {
         }
     }
 
+    /** The stream's first bytes may take the whole load timeout, or never come. */
+    private void startWithAStreamThatNeverLoads() {
+        bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(true).uuids(BluetoothDeviceInfo.A2DP_SINK);
+        launcher.beforeServing = FakeMpv::holdFileLoaded;
+        start(properties.withTimings(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(5),
+                Duration.ofSeconds(60), Duration.ofSeconds(2)));
+        await().atMost(WAIT).untilAsserted(() -> assertThat(session.state().status()).isEqualTo(DeviceStatus.CONNECTED));
+    }
+
+    /** A play on a thread of its own, and what came of it: its failure, or null once the stream has started. */
+    private record BackgroundPlay(Thread thread, CompletableFuture<Throwable> outcome) {
+    }
+
+    private BackgroundPlay playInBackground() {
+        CompletableFuture<Throwable> outcome = new CompletableFuture<>();
+        Thread thread = Thread.ofVirtual().start(() -> {
+            try {
+                session.execute(PLAY);
+                outcome.complete(null);
+            } catch (Throwable failure) {
+                outcome.complete(failure);
+            }
+        });
+        return new BackgroundPlay(thread, outcome);
+    }
+
+    private void awaitLoading() {
+        await().atMost(WAIT).until(() -> launcher.latest() != null && launcher.latest().commands().stream()
+                .anyMatch(command -> command.getFirst().equals("loadfile")));
+    }
+
+    @Test
+    void stopEndsAPlayWhoseStreamIsStillLoading() {
+        startWithAStreamThatNeverLoads();
+        var playing = playInBackground();
+        awaitLoading();
+
+        assertTimeoutPreemptively(WAIT, () -> session.execute(new Action.Stop()));
+
+        assertThat(playing.outcome()).succeedsWithin(WAIT).asInstanceOf(InstanceOfAssertFactories.THROWABLE)
+                .isInstanceOf(ActionFailedException.class)
+                .hasMessage("JBL Flip 5 could not play the stream: stopped before the stream started");
+        assertThat(launcher.alive()).isZero();
+    }
+
+    @Test
+    void stopAlsoEndsThePlaysThatWaitForTheOneThatLoads() {
+        startWithAStreamThatNeverLoads();
+        var loading = playInBackground();
+        awaitLoading();
+        var waiting = playInBackground();
+        // The second play reads the speaker's state only once it is its turn, so its thread is all there is to see.
+        await().atMost(WAIT).until(() -> waiting.thread().getState() == Thread.State.BLOCKED);
+
+        assertTimeoutPreemptively(WAIT, () -> session.execute(new Action.Stop()));
+
+        assertThat(loading.outcome()).succeedsWithin(WAIT).isInstanceOf(ActionFailedException.class);
+        assertThat(waiting.outcome()).succeedsWithin(WAIT).isInstanceOf(ActionFailedException.class);
+        assertThat(launcher.starts).hasSize(1);
+    }
+
+    @Test
+    void aStopWhileThePlayConnectsTheSpeakerStartsNoPlayer() {
+        bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(false).uuids(BluetoothDeviceInfo.A2DP_SINK);
+        start(properties.withAutoConnect(false));
+        bluez.whenCalled("connect", () -> session.execute(new Action.Stop()));
+
+        assertThatThrownBy(() -> session.execute(PLAY)).isInstanceOf(ActionFailedException.class)
+                .hasMessage("JBL Flip 5 could not play the stream: stopped before the stream started");
+        assertThat(launcher.starts).isEmpty();
+        assertThat(launcher.runs).as("nor asks mpv for its outputs").isEmpty();
+
+        session.execute(PLAY);
+        assertThat(launcher.alive()).as("the next play is a new one").isEqualTo(1);
+    }
+
+    @Test
+    void volumeAndMuteReachAPlayerWhoseStreamIsStillLoading() {
+        startWithAStreamThatNeverLoads();
+        playInBackground();
+        awaitLoading();
+
+        assertTimeoutPreemptively(WAIT, () -> {
+            session.execute(new Action.SetVolume(15));
+            session.execute(new Action.Mute(true));
+        });
+
+        assertThat(launcher.latest().volume()).isEqualTo(15.0);
+        assertThat(launcher.latest().muted()).isTrue();
+        await().atMost(WAIT).untilAsserted(() -> assertThat(session.state().volumeLevel()).isEqualTo(15));
+    }
+
+    @Test
+    void closingEndsAPlayWhoseStreamIsStillLoading() {
+        startWithAStreamThatNeverLoads();
+        var playing = playInBackground();
+        awaitLoading();
+
+        assertTimeoutPreemptively(WAIT, () -> session.close());
+
+        assertThat(playing.outcome()).succeedsWithin(WAIT).asInstanceOf(InstanceOfAssertFactories.THROWABLE)
+                .isInstanceOf(DeviceOfflineException.class).hasMessage("JBL Flip 5 is not connected");
+    }
+
+    /** The speaker's link dropped with the music on: a poll ends the old stream while the next play is on its way. */
+    @Test
+    void aPollThatEndsTheOldStreamDoesNotStopTheNextPlay() {
+        bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(true).uuids(BluetoothDeviceInfo.A2DP_SINK);
+        start();
+        await().atMost(WAIT).untilAsserted(() -> assertThat(session.state().status()).isEqualTo(DeviceStatus.CONNECTED));
+        session.execute(PLAY);
+        FakeMpv old = launcher.latest();
+        launcher.beforeRun = () -> {
+            bluez.device("AA:BB:CC:DD:EE:FF").connected(false);
+            await().atMost(WAIT).until(old::hasQuit);
+            bluez.device("AA:BB:CC:DD:EE:FF").connected(true);
+        };
+
+        session.execute(PLAY);
+
+        assertThat(launcher.latest()).isNotSameAs(old);
+        assertThat(launcher.alive()).isEqualTo(1);
+    }
+
     @Test
     void closeStopsThePlayer() {
         bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(true).uuids(BluetoothDeviceInfo.A2DP_SINK);
@@ -579,7 +706,8 @@ class BluetoothSpeakerSessionTest {
         bluez.known("AA:BB:CC:DD:EE:FF", "JBL Flip 5").paired(true).connected(true).uuids(BluetoothDeviceInfo.A2DP_SINK);
         SessionLoop loop = new SessionLoop("bluetooth-race");
         MpvPlayer player = new MpvPlayer(launcher, MpvPlayer.socketFor(runtime, device.id()),
-                properties.playerStartTimeout(), properties.loadTimeout(), properties.commandTimeout());
+                properties.playerStartTimeout(), properties.loadTimeout(), properties.commandTimeout(),
+                properties.defaultVolume());
         AudioDeviceResolver resolver = new AudioDeviceResolver(launcher, properties.audioDeviceTemplate(),
                 properties.playerStartTimeout());
         session = new BluetoothSpeakerSession(device, properties, TIMINGS, bluez, player, resolver, states, loop, () -> { });
