@@ -6,6 +6,9 @@ import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.content.ContentSources;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,18 +30,22 @@ public class DashboardController {
     private final RailCache rails;
     private final ContentSources contentSources;
     private final EventStreamProperties events;
+    private final ChosenDevice chosenDevice;
 
     public DashboardController(DeviceQueries devices, RailCache rails, ContentSources contentSources,
-                               EventStreamProperties events) {
+                               EventStreamProperties events,
+                               @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) {
         this.devices = devices;
         this.rails = rails;
         this.contentSources = contentSources;
         this.events = events;
+        this.chosenDevice = new ChosenDevice(secureCookie);
     }
 
     @GetMapping("/")
     public String dashboard(@RequestParam(name = "device", required = false) String deviceId,
-                            @RequestParam(name = "remote", required = false) String remote, Model model) {
+                            @RequestParam(name = "remote", required = false) String remote,
+                            HttpServletRequest request, HttpServletResponse response, Model model) {
         List<Device> all = devices.devices();
         if (all.isEmpty()) {
             return "redirect:/setup";
@@ -50,7 +57,10 @@ public class DashboardController {
             throw new DeviceNotFoundException(
                     "No device with id " + deviceId + "; it may have been forgotten or merged into another one");
         }
-        Device selected = named.or(devices::defaultDevice).orElse(all.getFirst());
+        // The address of a chip or a bookmark names the device the household chose; nobody chose the default.
+        Optional<Device> chosen = named.or(() -> chosenDevice.among(all, request));
+        chosen.ifPresent(device -> chosenDevice.remember(device, request, response));
+        Device selected = chosen.or(devices::defaultDevice).orElse(all.getFirst());
         // Built from the same list the strip iterates, so every chip has a state even if a
         // device is paired or forgotten between the two reads.
         Map<String, DeviceStateView> states = new LinkedHashMap<>();

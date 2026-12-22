@@ -152,8 +152,9 @@ class SetupControllerTest extends WebSliceTest {
     }
 
     @Test
-    void theRightPairingCodeFinishesOnTheDashboard() throws Exception {
-        Device shield = deviceNamed("Living Room Shield", "androidtv");
+    void theRightPairingCodeFinishesOnTheDashboardOfThatDevice() throws Exception {
+        Device shield = new Device("shield & co", "Shield", DeviceKind.ANDROID_TV, "192.168.1.50",
+                Map.of("androidtv", Map.of()), Instant.EPOCH);
         given(pairing.submit("A1B2C3")).willReturn(new CodePairingOutcome.Paired(shield, true),
                 new CodePairingOutcome.Paired(shield, false));
 
@@ -161,11 +162,11 @@ class SetupControllerTest extends WebSliceTest {
             for (int click = 0; click < 2; click++) {
                 mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
                         .andExpect(status().is3xxRedirection())
-                        .andExpect(redirectedUrl("/"));
+                        .andExpect(redirectedUrl("/?device=shield%20%26%20co"));
             }
 
             assertThat(lines.all()).as("a double click pairs once").containsExactly(
-                    "Device paired: \"Living Room Shield\" (" + shield.id() + "), from 127.0.0.1");
+                    "Device paired: \"Shield\" (shield & co), from 127.0.0.1");
         }
     }
 

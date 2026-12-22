@@ -110,7 +110,7 @@ logged in stay logged in. The [security log](#the-security-log) names the addres
 Home Control speaks plain HTTP; HTTPS is a reverse proxy's job. These settings are in
 [Configuration](configuration.md).
 
-Behind an HTTPS proxy, set `HOME_CONTROL_SECURE_COOKIE=true` so the login cookie is
+Behind an HTTPS proxy, set `HOME_CONTROL_SECURE_COOKIE=true` so the app's cookies are
 marked `Secure`. If the proxy rewrites the `Host` header, also set
 `HOME_CONTROL_TRUSTED_ORIGINS` to the origin your browser actually
 sees, or requests will be refused as cross-site.

@@ -96,6 +96,11 @@ return to browsing. It shows the device's status, and its volume as a percentage
 range unless the device does not report one. If you choose another device beside an open remote, that
 device's remote opens.
 
+The dashboard opens on the device you last chose in this browser: by its chip, by pairing it, or by an address that
+names it, like the one below. So the phone in the bedroom keeps opening on the bedroom's TV. Each browser remembers its
+own choice, in a cookie that holds the device's id only, for 30 days after you last opened the dashboard; logging out
+leaves it. A browser that has chosen none yet, or whose device you have forgotten, opens on the device you paired last.
+
 To go straight to one device's remote, bookmark its address: `/remote/` and the device's id, for example
 `http://192.168.1.20:8080/remote/tizen-192-168-1-30`. It opens the dashboard with that device chosen and its remote
 open. The id is what the dashboard's address shows after `device=` once you tap the device's chip. It stays the same

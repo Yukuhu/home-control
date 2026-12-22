@@ -3,26 +3,25 @@ package dev.andre.homecontrol.e2e;
 import dev.andre.homecontrol.core.CodePairing;
 import dev.andre.homecontrol.core.CodePairingOutcome;
 import dev.andre.homecontrol.core.Device;
-import dev.andre.homecontrol.core.DeviceKind;
 
-import java.time.Instant;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A {@link CodePairing} double for the browser tests: a TV that shows its code until a test calls
- * {@link #awaitCode()}, and checks a submitted code only when the test calls {@link #answer()}.
+ * {@link #awaitCode}, and checks a submitted code only when the test calls {@link #answer()}.
  */
 public class FakeCodePairing implements CodePairing {
 
     private final AtomicInteger submits = new AtomicInteger();
     private volatile boolean inProgress;
     private volatile CountDownLatch answer = new CountDownLatch(0);
+    private volatile Device tv;
 
-    /** The TV shows a code; a submit waits for {@link #answer()}. */
-    public void awaitCode() {
+    /** This TV shows a code; a submit waits for {@link #answer()}. */
+    public void awaitCode(Device device) {
+        tv = device;
         submits.set(0);
         answer = new CountDownLatch(1);
         inProgress = true;
@@ -62,7 +61,6 @@ public class FakeCodePairing implements CodePairing {
             Thread.currentThread().interrupt();
         }
         inProgress = false;
-        return new CodePairingOutcome.Paired(new Device("fake-tv", "Fake TV", DeviceKind.ANDROID_TV, "127.0.0.1",
-                Map.of(), Instant.EPOCH), true);
+        return new CodePairingOutcome.Paired(tv, true);
     }
 }
