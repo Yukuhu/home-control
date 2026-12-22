@@ -1,4 +1,4 @@
-# ADR: Workflow chains — schema version 2, and response values in the editor
+# 0003: Workflow chains — schema version 2, and response values in the editor
 
 **Date:** 2026-09-29
 **Status:** Accepted

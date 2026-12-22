@@ -141,8 +141,9 @@ Every section this README used to hold now lives in one of these pages, under th
 
 **Working on Home Control:**
 - [AGENTS.md](AGENTS.md): how to build and test, and the rules every change follows.
-- [Architecture](docs/dev/architecture.md), [Testing](docs/dev/testing.md) and
-  [CI and releases](docs/dev/ci-and-releases.md).
+- [Architecture](docs/dev/architecture.md), with the steps for
+  [a new device or content source](docs/dev/architecture.md#adding-a-device-adapter-or-content-source),
+  [Testing](docs/dev/testing.md) and [CI and releases](docs/dev/ci-and-releases.md).
 - [Architecture decisions](docs/adr/README.md).
 - [Theme authoring](docs/dev/themes.md): package format, tokens, styling hooks and local assets.
 

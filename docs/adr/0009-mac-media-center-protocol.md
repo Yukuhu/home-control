@@ -1,8 +1,7 @@
 # 0009: Mac Media Center control protocol
 
-Date: 2026-12-06
-
-Status: Accepted
+**Date:** 2026-12-06
+**Status:** Accepted
 
 ## Context
 

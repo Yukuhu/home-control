@@ -1,4 +1,4 @@
-# ADR: Gradle modules, with the root project as the app
+# 0006: Gradle modules, with the root project as the app
 
 **Date:** 2026-10-01
 **Status:** Accepted

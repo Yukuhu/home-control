@@ -1,4 +1,4 @@
-# ADR: Versioned data files and device secrets
+# 0002: Versioned data files and device secrets
 
 **Date:** 2026-09-29
 **Amended:** 2026-12-19 — pairing keys are looked after whatever module is on.

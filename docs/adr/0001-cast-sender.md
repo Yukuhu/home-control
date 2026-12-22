@@ -1,4 +1,4 @@
-# ADR: Google Cast sender implementation
+# 0001: Google Cast sender implementation
 
 **Date:** 2026-09-16
 **Status:** Accepted

@@ -1,4 +1,4 @@
-# ADR: Outbound HTTP for content sources
+# 0005: Outbound HTTP for content sources
 
 **Date:** 2026-09-30
 **Status:** Accepted

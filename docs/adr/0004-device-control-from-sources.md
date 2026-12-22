@@ -1,4 +1,4 @@
-# ADR: Device control from content sources
+# 0004: Device control from content sources
 
 **Date:** 2026-09-29
 **Status:** Accepted
