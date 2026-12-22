@@ -117,7 +117,8 @@ public class EventStream {
 
     @EventListener
     public void onStateChanged(DeviceStateChangedEvent event) {
-        enqueue(emitter -> sendData(emitter, event));
+        DeviceStateEventView view = DeviceStateEventView.of(event.deviceId(), event.state());
+        enqueue(emitter -> sendData(emitter, view));
     }
 
     @EventListener
@@ -152,7 +153,7 @@ public class EventStream {
     }
 
     /** The one place a device-state event becomes an SSE frame; package-private so a test can observe the object. */
-    void sendData(SseEmitter emitter, DeviceStateChangedEvent event) throws IOException {
+    void sendData(SseEmitter emitter, DeviceStateEventView event) throws IOException {
         emitter.send(SseEmitter.event().name("state").data(event));
     }
 

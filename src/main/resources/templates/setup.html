@@ -170,6 +170,16 @@
                     <span th:text="${device.name()} + ' at ' + ${device.host()}">Shield</span>
                     <button type="submit" class="danger">Forget</button>
                 </form>
+                <p th:if="${states[device.id()].needsPairing()}"><strong th:text="${states[device.id()].statusLabel()}">Needs pairing again</strong>.
+                    <th:block th:if="${device.kind().name() == 'BLUETOOTH'}">Forget it here, then pair it under
+                        <a href="#bluetooth">Bluetooth speakers</a>.</th:block>
+                    <th:block th:unless="${device.kind().name() == 'BLUETOOTH'}">If it is still at
+                        <span th:text="${device.host()}">192.168.1.50</span>, <a href="#devices">pair it there</a>
+                        without forgetting it first, and it stays the same device here. If its address has changed,
+                        <th:block th:if="${device.kind().name() == 'ANDROID_TV'}">switch it on: Home Control finds it again by
+                            itself, or you pair it at its new address.</th:block>
+                        <th:block th:unless="${device.kind().name() == 'ANDROID_TV'}">forget it here and pair it at its new
+                            address.</th:block></th:block></p>
                 <th:block th:if="${deepLinkTestable.contains(device.id())}">
                     <button type="button" class="deep-link-test" hx-swap="innerHTML" hx-target="next .deep-link-output"
                             th:attr="hx-post=@{/setup/devices/{id}/deep-link-test(id=${device.id()})}">Test deep link</button>
@@ -191,7 +201,7 @@
                           th:each="adapterId, iteration : ${device.adapters().keySet()}" th:unless="${iteration.first}">
                         <input type="hidden" name="id" th:value="${device.id()}">
                         <input type="hidden" name="adapter" th:value="${adapterId}">
-                        <button type="submit" th:text="'Split ' + ${adapterId} + ' into its own device'">Split</button>
+                        <button type="submit" th:text="'Split ' + ${adapterLabels.get(adapterId)} + ' into its own device'">Split</button>
                     </form>
                 </th:block>
             </li>

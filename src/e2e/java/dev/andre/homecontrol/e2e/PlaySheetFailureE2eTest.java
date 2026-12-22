@@ -102,7 +102,7 @@ class PlaySheetFailureE2eTest extends E2eApplicationTest {
 
             fakeDevices.push("living", new DeviceState(DeviceStatus.CONNECTED, true, "com.google.android.youtube.tv",
                     0, 0, false, Instant.now()));
-            assertThat(page.locator("#app-living")).hasText("com.google.android.youtube.tv");
+            assertThat(page.locator("#app-living")).hasText("YouTube");
             page.clock().runFor(5_100);
 
             assertThat(page.locator("#toast .toast-text")).not().containsText("may not be installed");

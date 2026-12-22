@@ -93,7 +93,7 @@ Jellyfin session the Mac already has), open links, name a Jellyfin server, which
 own on the TV. It reads what the Mac tells Home Control: its name and version, whether it is on, the app in front and
 what is playing, and the Jellyfin device and user it signed in as. It gets and answers the Mac's Quick Connect codes,
 and the TV's requests to play or preview its tiles and to refresh its rows. When it connects, it takes Home Control's
-place on the Mac, which keeps one control connection: Home Control shows the Mac as **DISCONNECTED** until it dials
+place on the Mac, which keeps one control connection: Home Control shows the Mac as **Offline** until it dials
 again and takes the place back. It gets nothing from Home Control: no approval, and none of your rows.
 
 So the Jellyfin user that Home Control signs in as decides what a TV may do in Jellyfin. Use a user that is not an

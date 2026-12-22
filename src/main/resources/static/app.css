@@ -97,6 +97,10 @@ main#content { max-width: 1600px; margin: 0 auto; padding: 3.25rem clamp(1.25rem
 .chip .app { margin-top: 1rem; grid-column: 1 / -1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-size-caption); }
 .chip.selected .app { padding-right: 90px; }
 .drawer-toggle { position: absolute; right: .55rem; bottom: .45rem; background: var(--drawer-toggle-bg); border: 0; min-height: 44px; padding: .4rem .65rem; font-size: var(--font-size-caption); color: var(--accent); }
+/* Below the chip, beside its Remote button; in the remote, beside the status. */
+.pair-again { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--font-size-small); }
+.chip-group > .pair-again { margin: -.65rem 0 .45rem 1.1rem; }
+.drawer > .pair-again { margin-right: .6rem; }
 .library-heading { display: flex; align-items: center; gap: 2rem; justify-content: space-between; margin: 2.6rem 0 1.6rem; }
 .library-heading h2 { font-size: var(--font-size-library-heading); margin: 0; }
 .library-heading .eyebrow { margin-bottom: .5rem; }

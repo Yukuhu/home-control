@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnModule(Module.BLUETOOTH)
 public class BluetoothSetupSection extends SetupSection {
 
-    public record SpeakerRow(String id, String name, String address, String status, String audioDevice) {
+    public record SpeakerRow(String id, String name, String address, String audioDevice) {
     }
 
     public record View(List<HostCheck> checks, boolean hostReady, BluetoothScan scan, String scanTime,
@@ -53,8 +53,7 @@ public class BluetoothSetupSection extends SetupSection {
                 .filter(device -> device.hasAdapter(BluetoothSettings.ADAPTER_ID))
                 .map(device -> {
                     BluetoothSettings settings = BluetoothSettings.of(device);
-                    return new SpeakerRow(device.id(), device.name(), settings.address(),
-                            registered.state(device.id()).status().name(), settings.audioDevice());
+                    return new SpeakerRow(device.id(), device.name(), settings.address(), settings.audioDevice());
                 })
                 .toList();
         return new View(results, results.stream().allMatch(HostCheck::ok), service.lastScan(),

@@ -4,7 +4,6 @@ import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceQueries;
-import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.content.ContentSources;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -48,12 +47,12 @@ public class DashboardController {
                 .orElse(all.getFirst());
         // Built from the same list the strip iterates, so every chip has a state even if a
         // device is paired or forgotten between the two reads.
-        Map<String, DeviceState> states = new LinkedHashMap<>();
-        all.forEach(device -> states.put(device.id(), devices.state(device.id())));
+        Map<String, DeviceStateView> states = new LinkedHashMap<>();
+        all.forEach(device -> states.put(device.id(), DeviceStateView.of(devices.state(device.id()))));
         model.addAttribute("devices", all);
         model.addAttribute("states", states);
         model.addAttribute("selected", selected);
-        model.addAttribute("selectedState", devices.state(selected.id()));
+        model.addAttribute("selectedState", DeviceStateView.of(devices.state(selected.id())));
         Set<Capability> capabilities = devices.capabilities(selected.id());
         boolean castControls = capabilities.contains(Capability.CAST_RECEIVER);
         boolean rendererControls =

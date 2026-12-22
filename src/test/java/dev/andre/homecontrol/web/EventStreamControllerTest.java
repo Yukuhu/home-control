@@ -4,6 +4,8 @@ import dev.andre.homecontrol.content.RailSnapshot;
 import dev.andre.homecontrol.content.RailStatus;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
+import dev.andre.homecontrol.core.NowPlaying;
+import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.ContentKind;
@@ -52,6 +54,29 @@ class EventStreamControllerTest extends WebSliceTest {
         assertThat(body).contains("event:state");
         assertThat(body.indexOf("\"deviceId\":\"living\"")).isLessThan(body.indexOf("\"deviceId\":\"bedroom\""));
         assertThat(body).contains("\"currentApp\":\"com.netflix.ninja\"").contains("\"status\":\"UNPAIRED\"");
+    }
+
+    /**
+     * The labels come next to the state itself: a page that was open during an upgrade reconnects with the script it
+     * loaded before, which reads the state's own fields.
+     */
+    @Test
+    void aStateEventCarriesTheLabelsNextToTheState() throws Exception {
+        given(devices.states()).willReturn(Map.of("living", new DeviceState(DeviceStatus.CONNECTED, true,
+                "com.netflix.ninja", 7, 15, false, Instant.EPOCH,
+                new NowPlaying("Severance", PlaybackState.PLAYING, 65.0, 3420.0))));
+        sendsTheSnapshotAtOnce();
+        given(rails.peek()).willReturn(List.of());
+
+        String body = mockMvc.perform(get("/events").accept("text/event-stream"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("""
+                {"deviceId":"living","state":{"status":"CONNECTED","powerOn":true,"currentApp":"com.netflix.ninja",\
+                "volumeLevel":7,"volumeMax":15,"muted":false,"updatedAt":"1970-01-01T00:00:00Z",\
+                "nowPlaying":{"title":"Severance","state":"PLAYING","positionSeconds":65.0,"durationSeconds":3420.0},\
+                "statusLabel":"Connected","appLabel":"Netflix","volumePercent":47,"volumeLabel":"vol 47%"}}""");
     }
 
     @Test

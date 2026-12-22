@@ -4,7 +4,6 @@ import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.content.RailSnapshot;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceState;
-import dev.andre.homecontrol.core.DeviceStateChangedEvent;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,7 +56,7 @@ public class EventStreamController {
     private void snapshot(SseEmitter emitter) throws IOException {
         for (Map.Entry<String, DeviceState> entry : devices.states().entrySet()) {
             emitter.send(SseEmitter.event().name("state")
-                    .data(new DeviceStateChangedEvent(entry.getKey(), entry.getValue())));
+                    .data(DeviceStateEventView.of(entry.getKey(), entry.getValue())));
         }
         List<RailSnapshot> snapshots = rails.peek();
         for (RailSnapshot rail : snapshots) {

@@ -6,7 +6,6 @@ import dev.andre.homecontrol.content.RailUpdatedEvent;
 import dev.andre.homecontrol.content.RailsChangedEvent;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStateChangedEvent;
-import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.content.RailDescriptor;
 import java.io.IOException;
 import java.time.Duration;
@@ -65,22 +64,24 @@ class EventStreamTest {
         assertThat(broken.count()).hasValue(1);
     }
 
+    /** With the labels the page showed first, so its script never has to word a state itself. */
     @Test
-    void forwardsTheDeviceIdWithTheState() {
-        List<DeviceStateChangedEvent> sent = new CopyOnWriteArrayList<>();
+    void forwardsTheDeviceIdWithTheStateAndItsLabels() {
+        List<DeviceStateEventView> sent = new CopyOnWriteArrayList<>();
         EventStream recording = new EventStream(new EventStreamProperties(Duration.ofSeconds(25))) {
             @Override
-            void sendData(SseEmitter emitter, DeviceStateChangedEvent event) {
+            void sendData(SseEmitter emitter, DeviceStateEventView event) {
                 sent.add(event);
             }
         };
         recording.register(new SseEmitter(0L));
+        DeviceState unpaired = DeviceState.unpaired();
 
-        recording.onStateChanged(new DeviceStateChangedEvent("bedroom", DeviceState.unpaired()));
+        recording.onStateChanged(new DeviceStateChangedEvent("bedroom", unpaired));
 
         await().until(() -> !sent.isEmpty());
-        assertThat(sent.getFirst().deviceId()).isEqualTo("bedroom");
-        assertThat(sent.getFirst().state().status()).isEqualTo(DeviceStatus.UNPAIRED);
+        assertThat(sent).containsExactly(new DeviceStateEventView("bedroom",
+                new DeviceStateView(unpaired, "Needs pairing again", null, 0, "")));
         recording.shutdown();
     }
 
@@ -210,7 +211,7 @@ class EventStreamTest {
         CountDownLatch released = new CountDownLatch(1);
         EventStream recording = new EventStream(new EventStreamProperties(Duration.ofSeconds(25))) {
             @Override
-            void sendData(SseEmitter emitter, DeviceStateChangedEvent event) {
+            void sendData(SseEmitter emitter, DeviceStateEventView event) {
                 sent.add("event");
             }
         };

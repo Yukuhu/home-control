@@ -100,7 +100,7 @@ class ThemeCssTest {
     @ValueSource(strings = {
         ".tile:is(:hover, :focus)", ".tile:where(:hover, :focus)", ".tile:not(:disabled)",
         ".tile:has(> button)", "button:nth-child(2n + 1)", "button:nth-last-of-type(even)",
-        "#search-q", "#toast .toast-close", "input[type=text]", "dialog[open]", "main > .tile + .tile ~ button"
+        "#search-q", "#toast .toast-close", ".chip-group .pair-again", "input[type=text]", "dialog[open]", "main > .tile + .tile ~ button"
     })
     void scopesSupportedSelectorForms(String selector) {
         String compiled = compile(selector + " { color: red; }");
