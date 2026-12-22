@@ -13,7 +13,7 @@ public final class StorageException extends RuntimeException {
     static final String MOUNTED_READ_ONLY = "/data is mounted read-only; mount it writable again, and check the host's"
             + " disk if nobody made it read-only";
 
-    /** What to do about it, as {@link #cannotWrite} ends the message with it; empty for any other failure. */
+    /** What to do about it, as {@link #withAdvice} appends it; empty when only the message says it. */
     private final String advice;
 
     public StorageException(String message) {
@@ -25,14 +25,14 @@ public final class StorageException extends RuntimeException {
         this(message, "", cause);
     }
 
-    private StorageException(String what, String advice, Throwable cause) {
-        super(what + advice, cause);
+    private StorageException(String message, String advice, Throwable cause) {
+        super(message, cause);
         this.advice = advice;
     }
 
     /**
-     * {@code sentence}, such as "Could not save the workflow", with the advice for a write that failed: for a page that
-     * shows no file names. Without one, as when a file could not be read, it is the sentence alone.
+     * {@code sentence}, such as "Could not save the workflow", with the advice for a write that failed or was refused:
+     * for a page that shows no file names. Without one, as when a file could not be read, it is the sentence alone.
      */
     public String withAdvice(String sentence) {
         return sentence + advice;
@@ -49,7 +49,16 @@ public final class StorageException extends RuntimeException {
 
     /** As {@link #cannotWrite(String, Exception)}, for a write that usually fails for a reason of its own. */
     public static StorageException cannotWrite(String what, Exception cause, String otherwise) {
-        return new StorageException(what, remedy(cause).map(remedy -> ": " + remedy).orElse("; " + otherwise), cause);
+        String advice = remedy(cause).map(remedy -> ": " + remedy).orElse("; " + otherwise);
+        return new StorageException(what + advice, advice, cause);
+    }
+
+    /**
+     * For what is refused before anything is written. {@code reason} says why and what to do about it, and names no
+     * file, so {@link #withAdvice} gives it whole.
+     */
+    static StorageException refused(String reason) {
+        return new StorageException(reason, ". " + reason, null);
     }
 
     /** Whether a refused write was refused by a read-only mount, whoever owns the file. */

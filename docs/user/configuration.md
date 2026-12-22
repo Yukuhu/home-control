@@ -260,6 +260,19 @@ change that, set `JDK_JAVA_OPTIONS` under `environment:` in `compose.yaml`, for 
 `restart: unless-stopped` starts it again, instead of running on with part of it stopped. An option in
 `JDK_JAVA_OPTIONS` cannot switch that off.
 
+With `HOME_CONTROL_SECRET` set, the app needs 384 MB of memory: turning that value into the key of the stored secrets
+takes 64 MB for a moment, at each start and when the first secret is stored, and Java keeps most of it afterwards. If
+the container has a memory limit (`mem_limit:` in `compose.yaml`), make it `384m` or more. Java's heap is then large
+enough without an option; if you set one, leave at least `-Xmx128m`. With less memory the app does not try, and says so:
+
+- A `secrets.json` that an older version encrypted with `HOME_CONTROL_SECRET` keeps its weaker encryption, with a
+  warning in the log at each start.
+- A new one is refused with the reason, so nothing that needs it can be saved.
+- One that already has the stronger encryption stops the start. So does one that is still encrypted with `secret.key`
+  when you set `HOME_CONTROL_SECRET`, or a `keystore.p12` from a version that made no `secrets.json` yet. Nothing is
+  lost: the app starts again with more memory, and in the last two cases also once you take `HOME_CONTROL_SECRET` out
+  again.
+
 ## Time zone, log and stopping
 
 Without a time zone, the container runs in UTC: the log's times, kick-off times until you choose a zone under

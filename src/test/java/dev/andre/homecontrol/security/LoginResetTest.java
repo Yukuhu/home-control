@@ -8,6 +8,7 @@ import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -27,7 +28,8 @@ class LoginResetTest {
     private SecretStore start(boolean resetLogin) {
         SecurityProperties properties = new SecurityProperties(null, List.of(), 5, 50, Duration.ofMinutes(15), List.of(),
                 resetLogin, List.of());
-        return new SecurityConfiguration().secretStore(new DataDirectory(dir), properties, new SecureRandom());
+        return new SecurityConfiguration().secretStore(new DataDirectory(dir), properties, new SecureRandom(),
+                new MockEnvironment());
     }
 
     @Test
