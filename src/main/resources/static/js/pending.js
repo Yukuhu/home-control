@@ -1,7 +1,7 @@
 // A form with data-submit-once waits for a device or a service, a pairing for up to a minute. It is sent once: a second
 // click would start the pairing again, or send the code again, while the TV still answers the first. Until the answer
 // replaces the page, the pressed button shows what the form waits for, its data-pending, and the live region says it.
-const status = document.getElementById("pending-status");
+const liveRegion = document.getElementById("pending-status");
 let putBack = [];
 
 function showPending(form, pressed) {
@@ -11,7 +11,7 @@ function showPending(form, pressed) {
     buttons.forEach((button) => { button.disabled = true; });
     pressed.textContent = form.dataset.pending;
     pressed.setAttribute("aria-busy", "true");
-    status.textContent = form.dataset.pending;
+    liveRegion.textContent = form.dataset.pending;
     putBack.push(() => {
         buttons.forEach((button) => { button.disabled = false; });
         pressed.textContent = label;
@@ -40,6 +40,6 @@ window.addEventListener("pageshow", (event) => {
     if (event.persisted) {
         putBack.forEach((restore) => restore());
         putBack = [];
-        status.textContent = "";
+        liveRegion.textContent = "";
     }
 });

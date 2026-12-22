@@ -17,7 +17,7 @@ ON_GITHUB = "https://github.com/Yukuhu/home-control/blob/main/"
 GUIDES = ("*.md", "docs/**/*.md", ".github/**/*.md")
 PAGES = (".github/ISSUE_TEMPLATE/*.yml", "src/main/resources/templates/**/*.html")
 
-FENCE = re.compile(r" *(?:[-*] +|\d+\. +)?(`{3,}|~{3,})(.*)")
+FENCE = re.compile(r" *(?:[-*] +|\d+\. +)?(`{3,}|~{3,})")
 CODE_MARK = re.compile(r"`+")
 LINK = re.compile(r"\]\(<?([^()\s<>]+)|^ {0,3}\[[^\]\n^][^\]\n]*\]: *<?([^\s<>]+)", re.MULTILINE)
 GITHUB_LINK = re.compile(re.escape(ON_GITHUB) + r"[^\s\"'()<>]+")
@@ -33,12 +33,12 @@ def without_code_blocks(text):
     lines = []
     fence = None
     for line in text.split("\n"):
-        mark = FENCE.fullmatch(line)
+        mark = FENCE.match(line)
         if fence is None and mark:
             fence = mark.group(1)
             line = ""
         elif fence is not None:
-            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
                 fence = None
             line = ""
         lines.append(line)

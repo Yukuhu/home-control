@@ -130,7 +130,7 @@ class WorkflowTestServiceTest {
             var result = new WorkflowTestService(store, new WorkflowRunner(http, PROPERTIES), http)
                     .test(stored.id(), stored.revision(), request);
 
-            assertThat(result.stages()).allMatch(WorkflowTestService.StageView::success);
+            assertThat(result.stages()).isNotEmpty().allMatch(WorkflowTestService.StageView::success);
             verify(http).checkMedia(any(), eq(WorkflowHttpClient.Slots.SHARED), anyLong());
             verify(http, never()).fetch(any(), eq(WorkflowHttpClient.Slots.PLAY), anyLong());
             verify(http, never()).checkMedia(any(), eq(WorkflowHttpClient.Slots.PLAY), anyLong());

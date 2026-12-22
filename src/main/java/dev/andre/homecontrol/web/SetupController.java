@@ -49,11 +49,11 @@ public class SetupController {
 
     private static final Logger log = LoggerFactory.getLogger(SetupController.class);
     /** Where the page connects a device, with the messages about that above its forms. */
-    private static final String DEVICES = "redirect:/setup#devices";
+    private static final String DEVICES_SECTION = "redirect:/setup#devices";
     private static final String MESSAGE = "devicesMessage";
     private static final String ERROR = "devicesError";
     /** The registered devices, with their own messages. The page has them only while there is a device. */
-    private static final String PAIRED_DEVICES = "redirect:/setup#paired-devices";
+    private static final String PAIRED_DEVICES_SECTION = "redirect:/setup#paired-devices";
     private static final String PAIRED_MESSAGE = "pairedDevicesMessage";
     private static final String PAIRED_ERROR = "pairedDevicesError";
     /** Refused before anything connects: adapters build the address of a device from its host. */
@@ -112,7 +112,7 @@ public class SetupController {
         }
         try {
             pairing.begin(address, name, announcedName);
-            return DEVICES;
+            return DEVICES_SECTION;
         } catch (StorageException e) {
             return notConnected(redirect, e.getMessage());
         } catch (IOException e) {
@@ -168,7 +168,7 @@ public class SetupController {
      */
     private static String notConnected(RedirectAttributes redirect, String reason) {
         redirect.addFlashAttribute(ERROR, reason);
-        return DEVICES;
+        return DEVICES_SECTION;
     }
 
     @PostMapping("/setup/add")
@@ -179,7 +179,7 @@ public class SetupController {
             // A receiver found at a registered device becomes one more connection of that device.
             boolean merged = device.adapters().size() > 1;
             redirect.addFlashAttribute(MESSAGE, (merged ? "Added to " : "Added ") + device.name());
-            return DEVICES;
+            return DEVICES_SECTION;
         } catch (IllegalArgumentException e) {
             return notConnected(redirect, e.getMessage());
         }
@@ -193,7 +193,7 @@ public class SetupController {
         boolean listed = !devices.devices().isEmpty();
         redirect.addFlashAttribute(listed ? PAIRED_MESSAGE : MESSAGE,
                 device.map(known -> "Forgot " + known.name()).orElse("That device was already forgotten"));
-        return listed ? PAIRED_DEVICES : DEVICES;
+        return listed ? PAIRED_DEVICES_SECTION : DEVICES_SECTION;
     }
 
     @PostMapping("/setup/merge")
@@ -226,7 +226,7 @@ public class SetupController {
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute(PAIRED_ERROR, e.getMessage());
         }
-        return PAIRED_DEVICES;
+        return PAIRED_DEVICES_SECTION;
     }
 
     private Optional<CodePairing> codePairing() {

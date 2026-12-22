@@ -21,6 +21,7 @@ public final class JellyfinItemMapper {
     static final String PRIMARY = "Primary";
     static final String BACKDROP = "Backdrop";
     private static final String SERIES = "Series";
+    private static final String USER_DATA = "UserData";
 
     private JellyfinItemMapper() {
     }
@@ -63,7 +64,7 @@ public final class JellyfinItemMapper {
         return Optional.of(new ContentItem(id, JellyfinSettings.SOURCE_ID, ContentKind.VIDEO,
                 item.path("Name").asString(""), year == null ? "TV series" : "TV series · " + year, artwork(item),
                 List.of(new JellyfinPlayable.Series(item.path("ServerId").asString(""), id)),
-                progress(item, item.path("UserData"))));
+                progress(item, item.path(USER_DATA))));
     }
 
     public static Optional<ContentItem> toItem(JsonNode item) {
@@ -90,13 +91,13 @@ public final class JellyfinItemMapper {
             }
         }
         return Optional.of(new ContentItem(id, JellyfinSettings.SOURCE_ID, kind, title, subtitle, artwork(item),
-                List.of(reference(item)), progress(item, item.path("UserData")), null, null,
+                List.of(reference(item)), progress(item, item.path(USER_DATA)), null, null,
                 filmBackdrop(item, kind)));
     }
 
     /** The reference that plays the item, from where the household stopped it. */
     static JellyfinPlayable.Item reference(JsonNode item) {
-        long position = Math.max(0, item.path("UserData").path("PlaybackPositionTicks").asLong(0));
+        long position = Math.max(0, item.path(USER_DATA).path("PlaybackPositionTicks").asLong(0));
         return new JellyfinPlayable.Item(item.path("ServerId").asString(""), item.path("Id").asString(""), position);
     }
 

@@ -205,12 +205,10 @@ class JellyfinSetupControllerTest extends WebSliceTest {
     /** The token is part of every stream address a device gets, so the choice says what an API key gives away. */
     @Test
     void theSignInChoiceSaysWhatAnApiKeyHandsToDevices() throws Exception {
-        String jellyfin = jellyfinSection();
-
-        assertThat(jellyfin).containsSubsequence("name=\"mode\"", "aria-describedby=\"jellyfin-mode-hint\"",
-                "id=\"jellyfin-mode-hint\"", "Cast devices", "TVs, speakers and VLC", "stream", "administrator rights",
-                "user login", "Jellyfin user name");
-        assertThat(jellyfin).doesNotContain("Connected with an API key");
+        assertThat(jellyfinSection()).containsSubsequence("name=\"mode\"", "aria-describedby=\"jellyfin-mode-hint\"",
+                        "id=\"jellyfin-mode-hint\"", "Cast devices", "TVs, speakers and VLC", "stream",
+                        "administrator rights", "user login", "Jellyfin user name")
+                .doesNotContain("Connected with an API key");
     }
 
     @Test
