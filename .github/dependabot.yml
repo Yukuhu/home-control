@@ -39,7 +39,9 @@ updates:
 
   # The base images are pinned by digest, so that a build is of known content and the image
   # that is tested is built on the base of the one that is published. These pull requests
-  # are how a rebuilt base image, with its security fixes, reaches a release.
+  # are how a rebuilt base image, with its security fixes, reaches a release: CI releases a
+  # patch when one that changes the runtime's image is merged, as it does for a library in the
+  # jar. The image that only builds releases nothing (docs/dev/ci-and-releases.md#updates-of-what-ships).
   - package-ecosystem: docker
     directory: /
     schedule:

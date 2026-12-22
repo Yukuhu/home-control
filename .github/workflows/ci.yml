@@ -347,12 +347,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      # 'true' on a push to main with commits to release. Pull requests never release.
+      # 'true' on a push to main with something to release. Pull requests never release.
       release: ${{ steps.plan.outputs.release }}
-      # The next three are empty unless `release` is 'true'.
-      version: ${{ steps.plan.outputs.version }}
+      # The next four are empty unless `release` is 'true'. The version is what has the smoke tests push their
+      # image, so on a pull request it is empty whatever the step says: Gradle can have run in it.
+      version: ${{ github.event_name == 'push' && steps.plan.outputs.version || '' }}
       majorminor: ${{ steps.plan.outputs.majorminor }}
       tag: ${{ steps.plan.outputs.tag }}
+      previous: ${{ steps.plan.outputs.previous }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -361,9 +363,9 @@ jobs:
           # Nothing here pushes, and the build below runs third-party code.
           persist-credentials: false
 
-      # Conventional commits decide whether there is anything to release at all:
-      # feat -> minor, fix/revert -> patch, breaking -> major, which the next step refuses.
-      # A push of only docs/ci/chore/test/refactor/build commits releases nothing.
+      # Conventional commits decide first whether there is anything to release:
+      # feat -> minor, fix/revert -> patch, breaking -> major, which release-plan.sh refuses.
+      # Commits of only docs/ci/chore/test/refactor/build release nothing by themselves.
       # On a pull request this is a rehearsal: it says what merging would release.
       - name: Work out the next version
         id: version
@@ -381,46 +383,10 @@ jobs:
           skip-on-empty: true
           output-file: false
 
-      # A breaking change makes the action above propose 1.0.0. The project stays
-      # below 1.0 until that is chosen deliberately, here. Fail loudly rather than
-      # cut a release nobody intended (docs/dev/ci-and-releases.md#releases).
-      - name: Check the pre-1.0 rule held and decide whether to release
-        id: plan
-        env:
-          SKIPPED: ${{ steps.version.outputs.skipped }}
-          NEXT: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
-          ON_MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: |
-          # The action above wrote its token into the address of the remote. Nothing after this
-          # needs it, and the build below runs third-party code.
-          git remote set-url origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          if [[ "$SKIPPED" != false ]]; then
-            echo "No releasable commits since the last tag: nothing will be published." >> "$GITHUB_STEP_SUMMARY"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          previous=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)
-          if [[ "$previous" == v0.* && "$NEXT" != 0.* ]]; then
-            echo "::error::Refusing to promote $previous to $NEXT. This project stays pre-1.0:"
-            echo "::error::write a breaking change as feat: or fix:, with no line of its body beginning with" \
-              "the words breaking change, and revert one that is on main already" \
-              "(docs/dev/ci-and-releases.md#releases). Change this check deliberately if 1.0 is intended."
-            exit 1
-          fi
-          echo "$previous -> $NEXT"
-          if [[ "$ON_MAIN" != true ]]; then
-            echo "Merging this would release $TAG (now $previous)." >> "$GITHUB_STEP_SUMMARY"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "Releasing $TAG (was $previous)." >> "$GITHUB_STEP_SUMMARY"
-          {
-            echo "release=true"
-            echo "version=$NEXT"
-            echo "majorminor=$(echo "$NEXT" | cut -d. -f1,2)"
-            echo "tag=$TAG"
-          } >> "$GITHUB_OUTPUT"
+      # The action above wrote its token into the address of the remote. Nothing after this
+      # needs it, and Gradle runs third-party code.
+      - name: Take the action's token back out of the remote
+        run: git remote set-url origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -432,10 +398,31 @@ jobs:
       # Also validates the Gradle wrapper checksums, which is on by default.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
+      # Refuses a breaking change while the project is below 1.0. Without a feature or a fix it releases a
+      # patch if a library or the base image that ships has changed; only then does it take Gradle's time, to
+      # compare the libraries with the last release's (docs/dev/ci-and-releases.md#updates-of-what-ships).
+      - name: Decide whether to release
+        id: plan
+        env:
+          SKIPPED: ${{ steps.version.outputs.skipped }}
+          NEXT: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          # Passed as an environment variable rather than interpolated into a
+          # script: commit messages are untrusted input, and a stray quote would
+          # otherwise break the shell or worse.
+          CHANGELOG: ${{ steps.version.outputs.clean_changelog }}
+          ON_MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          NOTES: ${{ runner.temp }}/notes.md
+        run: scripts/release-plan.sh
+
       - name: Build the jar
         env:
           VERSION: ${{ steps.plan.outputs.version }}
         run: ./gradlew bootJar ${VERSION:+"-PreleaseVersion=$VERSION"}
+
+      # Takes seconds: Gradle is running, and everything it needs is there.
+      - name: Check that an update of these libraries is what releases
+        run: scripts/check-shipped-libraries.sh build/libs/*.jar
 
       # Java bytecode is architecture-independent, so this one jar serves both
       # platforms the images are built for.
@@ -445,15 +432,6 @@ jobs:
           name: jar
           path: build/libs/*.jar
           if-no-files-found: error
-
-      - name: Write the release notes
-        if: steps.plan.outputs.release == 'true'
-        env:
-          # Passed as an environment variable rather than interpolated into the
-          # script: commit messages are untrusted input, and a stray quote would
-          # otherwise break the shell or worse.
-          CHANGELOG: ${{ steps.version.outputs.clean_changelog }}
-        run: printf '%s\n' "$CHANGELOG" > "$RUNNER_TEMP/notes.md"
 
       - name: Upload the release notes
         if: steps.plan.outputs.release == 'true'
@@ -1027,6 +1005,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Publishing comes before the tag that would be refused if there is a newer release. The jar job has looked for
+      # one, but the failed jobs of an older run can be started again without it. A job that failed after it had
+      # pushed its own tag stops here too, with an error that says so.
+      - name: Check that no other release came in between
+        env:
+          PREVIOUS: ${{ needs.jar.outputs.previous }}
+          TAG: ${{ needs.jar.outputs.tag }}
+        run: scripts/check-newest-release.sh "$PREVIOUS" "$TAG"
+
       - name: Download the digests of the tested images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1113,6 +1100,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      # As in the release job: this one can be started again after the next release too.
+      - name: Check that this is still the newest release
+        env:
+          TAG: ${{ needs.jar.outputs.tag }}
+        run: scripts/check-newest-release.sh "$TAG"
 
       - name: Download the digests of the tested images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

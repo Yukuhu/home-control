@@ -233,7 +233,12 @@ tasks.named<Test>("test") {
         "casaos/docker-compose.bluetooth.yml",
         "docs/bluetooth-speakers.md",
         "scripts/check-commits.sh",
+        "scripts/check-newest-release.sh",
+        "scripts/check-shipped-libraries.sh",
         "scripts/code-changed.sh",
+        "scripts/release-plan.sh",
+        "scripts/shipped-changes.sh",
+        "scripts/shipped-libraries.init.gradle.kts",
         "scripts/smoke-test-image.sh",
     ).withPropertyName("deploymentFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     // SetupLabelsInGuidesTest checks the names the user guides give places on the setup page.
