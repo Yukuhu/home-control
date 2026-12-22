@@ -78,6 +78,20 @@ class DockerImageTest {
         assertThat(properties).containsPattern("(?m)^distributionSha256Sum=[0-9a-f]{64}$");
     }
 
+    /** The build copies the whole checkout, so what is only on this machine must not reach the builder. */
+    @Test
+    void whatGitIgnoresStaysOutOfTheBuild() throws Exception {
+        List<String> ignoredByDocker = Files.readAllLines(Path.of(".dockerignore"));
+
+        List<String> ignoredByGit = Files.readAllLines(Path.of(".gitignore")).stream()
+                .filter(line -> !line.isBlank() && !line.startsWith("#") && !line.startsWith("!"))
+                .map(line -> line.replaceFirst("/\\*?$", ""))
+                // Docker takes every pattern from the top; Git one without a slash at any depth.
+                .map(name -> name.contains("/") ? name.replaceFirst("^/", "") : "**/" + name).toList();
+        assertThat(ignoredByGit).contains("data", "**/build", "**/*.p12");
+        assertThat(ignoredByDocker).containsAll(ignoredByGit);
+    }
+
     @Test
     void theImageChecksItsHealth() throws Exception {
         String runtime = runtime(Files.readString(Path.of("Dockerfile")));

@@ -81,10 +81,11 @@ a browser received and in the log.
 
 ## Running tests
 
-- Everything: `scripts/gradle.sh build`. It runs `./gradlew` in the `gradle:jdk25` container image, using Docker or
-  Podman, for machines without a JDK 25; with one, `./gradlew build` does the same. Both build helpers choose Docker
-  when available, then Podman; set `HC_CONTAINER_RUNTIME=podman` to select Podman explicitly. Rootless Podman keeps
-  the host user identity for bind mounts and disables container SELinux labels without relabelling the checkout.
+- Everything: `scripts/gradle.sh build`. It runs `./gradlew` in the `gradle:jdk25` container image that the
+  `Dockerfile` pins, or the one `HC_GRADLE_IMAGE` names, using Docker or Podman, for machines without a JDK 25; with
+  one, `./gradlew build` does the same. Both build helpers choose Docker when available, then Podman; set
+  `HC_CONTAINER_RUNTIME=podman` to select Podman explicitly. Rootless Podman keeps the host user identity for bind
+  mounts and disables container SELinux labels without relabelling the checkout.
 - Two checks run with the build. Error Prone runs as the code compiles, and one of its errors fails compilation; its
   warnings are off. `spotlessCheck` fails on trailing whitespace or a missing final newline in any source, text or
   build file, and on a leading tab or an unused import in Java; `scripts/gradle.sh spotlessApply` fixes what it finds.
@@ -95,8 +96,9 @@ a browser received and in the log.
   app matches. So `test --tests` naming only a class of `core` or `protocols` runs it there and still fails the build
   at the app's `test`; run such a class with its module's task, as above. A module's own test task
   (`:core:test --tests`, `:protocols:test --tests`) fails when nothing in it matches.
-- A failure's details: `grep -A20 '<failure' build/test-results/test/*.xml core/build/test-results/test/*.xml
-  protocols/build/test-results/test/*.xml`.
+- A test that fails prints its message and its stack trace on the console, although `scripts/gradle.sh` runs Gradle
+  with `-q`; one that passes prints nothing. What a test logged is in its results,
+  `build/test-results/test/TEST-<class>.xml` of its module.
 - The real multicast round trip in `MdnsDiscoveryTest` is off by default, since Docker bridge networks and most CI
   runners drop mDNS. `scripts/gradle.sh test --tests '*MdnsDiscoveryTest' -Dmdns.tests=true` runs it: the build
   hands `mdns.tests` on to the test JVMs, and `scripts/gradle.sh` runs the container on the host's network. Its
@@ -300,9 +302,11 @@ To run them:
 ./gradlew e2eTest                     # Chromium, Firefox and WebKit; -Pe2eBrowsers=chromium to narrow
 ```
 
-Without a local JDK, `scripts/e2e.sh` builds a `gradle:jdk25`-based image with all three browsers
-already installed and runs `e2eTest` inside it. Playwright traces from any run land in
-`build/e2e-artifacts/<test>-<browser>.zip`; open one at https://trace.playwright.dev.
+Without a local JDK, `scripts/e2e.sh` builds an image with all three browsers already installed and
+runs `e2eTest` inside it. The image starts from a pinned `gradle:jdk25`, and what it downloads of
+Playwright is checked against `gradle/verification-metadata.xml`. The script builds it once for each
+version of Playwright; `docker rmi home-control-e2e:playwright-<version>` has it built again. Playwright
+traces from any run land in `build/e2e-artifacts/<test>-<browser>.zip`; open one at https://trace.playwright.dev.
 
 `FakeNetwork` sits between a browser and the application for a test of the connection itself: it relays everything,
 counts the event streams the page holds open, and can lose them without telling either end. A test that needs time to

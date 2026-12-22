@@ -83,7 +83,11 @@ class DependabotConfigTest {
 
     @Test
     void theBaseImagesComeTogether() throws Exception {
-        assertThat(groups(ecosystem("docker")).values()).singleElement()
+        Map<String, Object> docker = ecosystem("docker");
+
+        // The app's image, and the one scripts/e2e.sh runs the browser tests in.
+        assertThat(objects(docker, "directories")).containsExactly("/", "/scripts");
+        assertThat(groups(docker).values()).singleElement()
                 .satisfies(group -> assertThat(group).containsOnly(Map.entry("patterns", EVERYTHING)));
     }
 

@@ -1,4 +1,5 @@
 import net.ltgt.gradle.errorprone.errorprone
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 // Raises commons-lang3 and Jackson on the build classpath above the versions the Spring Boot plugin
 // drags in; gradle/libs.versions.toml says why. A plugin's transitive dependencies can only be
@@ -75,7 +76,15 @@ allprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
-        testLogging { showExceptions = true }
+        // A test that fails says why on the console, also with the -q of scripts/gradle.sh. One that passes says nothing.
+        testLogging {
+            events("failed")
+            exceptionFormat = TestExceptionFormat.FULL
+            quiet {
+                events("failed")
+                exceptionFormat = TestExceptionFormat.FULL
+            }
+        }
     }
 
     sonar {
@@ -157,11 +166,11 @@ sonar {
         property("sonar.javascript.lcov.reportPaths",
             "build/reports/browser-coverage/lcov.info,build/reports/pr-summary/lcov.info")
         property("sonar.python.coverage.reportPaths", "build/reports/dependency-checksums/coverage.xml")
-        // The Dockerfile names each base image by tag and digest: the digest pins it, and the tag is how Dependabot
+        // The Dockerfiles name each base image by tag and digest: the digest pins it, and the tag is how Dependabot
         // knows which newer digest to propose. docker:S8431 asks for one of the two, which would stop the updates.
         property("sonar.issue.ignore.multicriteria", "tagAndDigest,touchpadTabindex")
         property("sonar.issue.ignore.multicriteria.tagAndDigest.ruleKey", "docker:S8431")
-        property("sonar.issue.ignore.multicriteria.tagAndDigest.resourceKey", "**/Dockerfile")
+        property("sonar.issue.ignore.multicriteria.tagAndDigest.resourceKey", "**/*Dockerfile")
         // The dashboard's touchpad is role="application" with a tab stop: touchpad.js takes the arrow keys, Enter and
         // Space there, and screen readers pass them through. Web:S6845 counts that role as not interactive, and no
         // interactive role or element takes those keys. SonarExceptionsTest keeps it the file's only tab stop.
@@ -235,6 +244,9 @@ tasks.named<Test>("test") {
         "core/build.gradle.kts",
         "protocols/build.gradle.kts",
         "gradle/libs.versions.toml",
+        "gradle/verification-metadata.xml",
+        ".dockerignore",
+        ".gitignore",
         ".github/dependabot.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/dependency-checksums.yml",
@@ -251,6 +263,10 @@ tasks.named<Test>("test") {
         "scripts/check-newest-release.sh",
         "scripts/check-shipped-libraries.sh",
         "scripts/code-changed.sh",
+        "scripts/container-runtime.sh",
+        "scripts/e2e.Dockerfile",
+        "scripts/e2e.sh",
+        "scripts/gradle.sh",
         "scripts/release-plan.sh",
         "scripts/shipped-changes.sh",
         "scripts/shipped-libraries.init.gradle.kts",

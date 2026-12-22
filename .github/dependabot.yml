@@ -87,7 +87,10 @@ updates:
   # patch when one that changes the runtime's image is merged, as it does for a library in the
   # jar. The image that only builds releases nothing (docs/dev/ci-and-releases.md#updates-of-what-ships).
   - package-ecosystem: docker
-    directory: /
+    # The app's image, and the one that scripts/e2e.sh runs the browser tests in.
+    directories:
+      - /
+      - /scripts
     schedule:
       interval: weekly
     # Gradle's image is built on Temurin's too, so both are usually rebuilt in the same week.

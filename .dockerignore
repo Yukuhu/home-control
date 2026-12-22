@@ -1,6 +1,12 @@
 .git
-.gradle
-**/build
 data
 docs
-.superpowers
+# What .gitignore leaves out as well; DockerImageTest compares the two.
+**/.gradle
+**/node_modules
+**/__pycache__
+**/build
+**/*.p12
+**/.worktrees
+**/.superpowers
+.claude/worktrees

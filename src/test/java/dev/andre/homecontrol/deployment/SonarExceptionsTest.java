@@ -3,6 +3,7 @@ package dev.andre.homecontrol.deployment;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,6 +37,19 @@ class SonarExceptionsTest {
         assertThat(properties)
                 .containsEntry(PREFIX + ".touchpadTabindex.ruleKey", "Web:S6845")
                 .containsEntry(PREFIX + ".touchpadTabindex.resourceKey", "**/templates/dashboard.html");
+    }
+
+    /** docker:S8431 refuses a base image named by tag and digest, which is how Dependabot updates both Dockerfiles. */
+    @Test
+    void everyPinnedDockerfileMayNameItsTagToo() throws IOException {
+        String files = exceptionProperties().get(PREFIX + ".tagAndDigest.resourceKey");
+
+        for (String dockerfile : List.of("Dockerfile", "scripts/e2e.Dockerfile")) {
+            assertThat(Files.readString(Path.of(dockerfile))).as(dockerfile).containsPattern("(?m)^FROM \\S+:\\S+@sha256:");
+            // As SonarCloud matches it, from the root of the project.
+            assertThat(FileSystems.getDefault().getPathMatcher("glob:" + files).matches(Path.of("/project", dockerfile)))
+                    .as("%s covers %s", files, dockerfile).isTrue();
+        }
     }
 
     /** Web:S6845 is ignored in the whole dashboard template, so the touchpad must stay its only tab stop. */
