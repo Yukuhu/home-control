@@ -30,7 +30,8 @@ pair it:
   same device, with its name and everything merged into it.
 - If its address has changed, do not pair at the old one: another device that has that address now would take its
   place. An Android TV comes back by itself once it is switched on, or when you pair it at its new address (see below).
-  Forget an LG or Samsung TV or a Mac, and pair it at its new address.
+  Forget an LG or Samsung TV or a Mac, and pair it at its new address. Do the same with an Android TV that was reset as
+  well: Home Control cannot recognise that one.
 - Forget a Bluetooth speaker, then pair it anew.
 
 The app stores its Remote v2 client certificate in `data/keystore.p12` and its
@@ -74,8 +75,8 @@ you pair it at; one added by its address and paired again at a host name that po
 the name. A device that was reset presents a new certificate: paired again at the
 address it is registered at, it keeps its entry there, and its name unless you type another. Once
 Home Control has a TV at its new address, another TV paired at the old one becomes a device of its
-own; before that, it takes the TV's place. A DHCP reservation for the TV in your router keeps its
-address from changing at all.
+own; before that, it takes the TV's place, and its name unless you type another. A DHCP reservation
+for the TV in your router keeps its address from changing at all.
 
 The app in front is shown on the device's chip in the device strip. An Android TV reports it by its
 package name, which Home Control turns into the app's name for well-known apps, such as **Netflix**,
