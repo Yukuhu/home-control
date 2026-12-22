@@ -460,6 +460,7 @@ class WebOsSessionTest {
             assertThat(secrets.deviceSecret(WebOsSettings.secretName(KEY_REF))).contains(NEW_KEY);
             assertThat(tv.registrations()).isEqualTo(1);
             assertThat(log.all()).anyMatch(line -> line.contains("LG TV asks on its screen"))
+                    .contains("LG TV accepts this server again")
                     .noneMatch(line -> line.contains(NEW_KEY) || line.contains(FakeSsapServer.CLIENT_KEY));
         }
     }
