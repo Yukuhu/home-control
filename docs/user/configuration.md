@@ -128,6 +128,22 @@ change that, set `JDK_JAVA_OPTIONS` under `environment:` in `compose.yaml`, for 
 `restart: unless-stopped` starts it again, instead of running on with part of it stopped. An option in
 `JDK_JAVA_OPTIONS` cannot switch that off.
 
+## Time zone, log and stopping
+
+Without a time zone, the container runs in UTC: the log's times, kick-off times until you choose a zone under
+**Setup**, and the hour the YouTube quota is said to reset at. Set yours with `TZ` under `environment:` in
+`compose.yaml`, for example `TZ: Europe/Berlin`. The CasaOS manifests take over the time zone of the host.
+
+Docker keeps a container's log without a limit for as long as the container exists. `compose.yaml` and the CasaOS
+manifests limit it to the newest 30 MB (`logging:`, three files of 10 MB each). `docker logs` and `docker compose logs`
+read it as before. If you send all your containers' logs elsewhere with `log-driver` in Docker's own configuration,
+delete `logging:`, which takes precedence.
+
+When the container is stopped, the app gives requests in flight, such as a pairing that waits for the TV, 30 seconds to
+finish and then closes its connections to the devices. That usually takes a few seconds in all, but Docker kills a
+container that takes more than 10, so the same files allow it 45 (`stop_grace_period`). With `docker run`, the settings
+are `--env TZ=Europe/Berlin --log-opt max-size=10m --log-opt max-file=3 --stop-timeout 45`.
+
 ## Renamed settings
 
 Older versions used different names. They keep working, and the log says which new name to use:

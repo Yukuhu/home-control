@@ -6,6 +6,14 @@ services:
     container_name: shield-remote
     network_mode: host
     restart: unless-stopped
+    # Docker keeps the log without a limit of its own: keep the newest 30 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # The app gives requests in flight 30 s to finish before it closes its connections; Docker would kill it after 10 s.
+    stop_grace_period: 45s
     # The image runs as user 1000, but CasaOS creates the data directory below as root.
     user: "0:0"
     # Root without its rights: it can use what belongs to it, such as that directory, and nothing else. It cannot gain
@@ -14,6 +22,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     read_only: true
     tmpfs: [/tmp]
+    environment:
+      # CasaOS fills in the time zone of the host.
+      TZ: $TZ
     volumes:
       - type: bind
         source: /DATA/AppData/$AppID/data

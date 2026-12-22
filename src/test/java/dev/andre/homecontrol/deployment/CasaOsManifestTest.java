@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 class CasaOsManifestTest {
 
@@ -25,7 +26,9 @@ class CasaOsManifestTest {
                 .containsEntry("image", "ghcr.io/yukuhu/home-control:latest")
                 .containsEntry("network_mode", "host")
                 .containsEntry("restart", "unless-stopped")
-                .doesNotContainKeys("ports", "environment");
+                .doesNotContainKey("ports");
+        // CasaOS fills in the host's time zone. The app generates its keystore password, so nothing here sets one.
+        assertThat(map(service, "environment")).containsExactly(entry("TZ", "$TZ"));
 
         List<Map<String, Object>> volumes = maps(service, "volumes");
         assertThat(volumes).singleElement().satisfies(volume -> {

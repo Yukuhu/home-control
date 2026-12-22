@@ -3,11 +3,19 @@ package dev.andre.homecontrol.deployment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.autoconfigure.context.LifecycleProperties;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.convert.DurationStyle;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +27,8 @@ class DockerImageTest {
     private static final String JAVA_TOOL_OPTIONS = "JAVA_TOOL_OPTIONS";
     private static final String COMPOSE = "compose.yaml";
     private static final String CASAOS = "casaos/docker-compose.yml";
+    private static final String CASAOS_BLUETOOTH = "casaos/docker-compose.bluetooth.yml";
+    private static final String SERVICE = "shield-remote";
 
     @Test
     void theRuntimeTakesItsJarFromTheJarStage() throws Exception {
@@ -84,12 +94,11 @@ class DockerImageTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {COMPOSE, "compose.bluetooth.yaml", CASAOS,
-            "casaos/docker-compose.bluetooth.yml"})
+    @ValueSource(strings = {COMPOSE, "compose.bluetooth.yaml", CASAOS, CASAOS_BLUETOOTH})
     void noManifestReplacesTheEntrypoint(String manifest) throws Exception {
         // The Java options are the household's to set; a manifest that set them, or its own entrypoint, would
         // take the place of what they set or of the image's exit on running out of memory.
-        Map<String, Object> service = map(map(load(manifest), "services"), "shield-remote");
+        Map<String, Object> service = map(map(load(manifest), "services"), SERVICE);
 
         assertThat(service).isNotNull().doesNotContainKey("entrypoint");
         assertThat(String.valueOf(service.get("environment")))
@@ -102,7 +111,7 @@ class DockerImageTest {
         // CasaOS runs the app as root in the host's network: without this, code that gets to run in it could capture the
         // LAN's traffic, send its own under another device's address, and change the app. The app needs its port,
         // multicast, /data and a scratch directory.
-        Map<String, Object> service = map(map(load(manifest), "services"), "shield-remote");
+        Map<String, Object> service = map(map(load(manifest), "services"), SERVICE);
 
         assertThat(service).containsEntry("cap_drop", List.of("ALL"))
                 .containsEntry("security_opt", List.of("no-new-privileges:true"))
@@ -122,6 +131,42 @@ class DockerImageTest {
                 && !line.startsWith("#")))
                 .as("every start of the app").isNotEmpty()
                 .allMatch(line -> line.contains("\"${confinement[@]}\""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {COMPOSE, CASAOS, CASAOS_BLUETOOTH})
+    void theContainersLogIsBounded(String manifest) throws Exception {
+        // Docker keeps a container's log without a limit, on many a home server on an SD card.
+        assertThat(map(map(map(load(manifest), "services"), SERVICE), "logging"))
+                .containsEntry("driver", "json-file")
+                .containsEntry("options", Map.of("max-size", "10m", "max-file", "3"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {COMPOSE, CASAOS, CASAOS_BLUETOOTH})
+    void dockerLetsTheAppFinishStopping(String manifest) throws Exception {
+        // The app first waits for the requests in flight and then closes its connections and players. Docker kills it
+        // when the grace period, 10 s unless a manifest says otherwise, is over.
+        Duration requestsInFlight = lifecycle().getTimeoutPerShutdownPhase();
+        Object grace = map(map(load(manifest), "services"), SERVICE).get("stop_grace_period");
+
+        assertThat(grace).isNotNull();
+        assertThat(DurationStyle.detectAndParse(grace.toString()))
+                .isGreaterThanOrEqualTo(requestsInFlight.plusSeconds(15));
+    }
+
+    @Test
+    void theComposeFileShowsHowToSetTheTimeZone() throws Exception {
+        assertThat(Files.readString(Path.of(COMPOSE))).contains("\n    # environment:\n    #   TZ: Europe/Berlin\n");
+    }
+
+    /** What application.yaml says about starting and stopping, and Spring Boot's defaults for the rest. */
+    private static LifecycleProperties lifecycle() throws Exception {
+        var sources = new MutablePropertySources();
+        new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yaml"))
+                .forEach(sources::addLast);
+        return new Binder(ConfigurationPropertySources.from(sources))
+                .bindOrCreate("spring.lifecycle", LifecycleProperties.class);
     }
 
     private static String runtime(String dockerfile) {
