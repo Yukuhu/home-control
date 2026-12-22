@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -193,6 +195,32 @@ class PairingServiceTest {
                         .isEqualTo(ClientCertificate.fingerprintOf(resetDevice.certificate()));
             });
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"by its address, ' ', ", "from the discovered list, , SHIELD"})
+    void aResetDevicePairedAgainWithoutATypedNameKeepsTheNameItHas(String how, String typed, String announced)
+            throws Exception {
+        registered.add(AndroidTvSettings.device("127-0-0-1", "Living Room", "127.0.0.1", 6466, "AA", Instant.EPOCH));
+
+        service.begin("127.0.0.1", fakeDevice.port(), typed, announced);
+        service.submit(fakeDevice.awaitDisplayedCode());
+
+        assertThat(registered).as(how).singleElement().satisfies(device -> {
+            assertThat(device).extracting(Device::id, Device::name).containsExactly("127-0-0-1", "Living Room");
+            assertThat(AndroidTvSettings.of(device).certificateFingerprint())
+                    .isEqualTo(ClientCertificate.fingerprintOf(fakeDevice.certificate()));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Living Room, SHIELD, Living Room", ", SHIELD, SHIELD", "'', '', 127.0.0.1", ", , 127.0.0.1"})
+    void aNewDeviceIsCalledWhatSomeoneTypedOrElseWhatItAnnouncesOrElseItsHost(String typed, String announced,
+                                                                             String name) throws Exception {
+        service.begin("127.0.0.1", fakeDevice.port(), typed, announced);
+        service.submit(fakeDevice.awaitDisplayedCode());
+
+        assertThat(registered).singleElement().extracting(Device::name).isEqualTo(name);
     }
 
     @Test

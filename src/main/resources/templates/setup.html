@@ -91,7 +91,8 @@
                       th:data-pending="${promptAdapterIds.contains(device.adapterId())} ? 'Waiting for the device…' : 'Connecting…'">
                     <input type="hidden" name="adapter" th:value="${device.adapterId()}">
                     <input type="hidden" name="host" th:value="${device.host()}">
-                    <input type="hidden" name="name" th:value="${device.name()}">
+                    <input type="hidden" th:name="${promptAdapterIds.contains(device.adapterId())} ? 'name' : 'announcedName'"
+                           th:value="${device.name()}">
                     <span th:text="${device.name()} + ' (' + ${device.host()} + ')'">Shield</span>
                     <button type="submit">Pair</button>
                     <p class="hint" th:if="${promptAdapterIds.contains(device.adapterId())}"

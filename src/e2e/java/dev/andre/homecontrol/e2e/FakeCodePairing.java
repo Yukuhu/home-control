@@ -45,7 +45,7 @@ public class FakeCodePairing implements CodePairing {
     }
 
     @Override
-    public void begin(String host, String name) {
+    public void begin(String host, String name, String announcedName) {
         inProgress = true;
     }
 

@@ -96,17 +96,20 @@ public class SetupController {
         return "setup";
     }
 
-    /** The page asks for the code while the pairing is in progress, so this only has to go back to it. */
+    /**
+     * The page asks for the code while the pairing is in progress, so this only has to go back to it. {@code name} was
+     * typed; {@code announcedName} comes with a discovered device, and nobody chose it.
+     */
     @PostMapping("/setup/pair")
     public String pair(@RequestParam String host, @RequestParam(required = false) String name,
-                       RedirectAttributes redirect) {
+                       @RequestParam(required = false) String announcedName, RedirectAttributes redirect) {
         CodePairing pairing = requireCodePairing();
         String address = host.trim();
         if (!Hosts.isValid(address)) {
             return notConnected(redirect, NOT_A_HOST);
         }
         try {
-            pairing.begin(address, name);
+            pairing.begin(address, name, announcedName);
             return DEVICES;
         } catch (StorageException e) {
             return notConnected(redirect, e.getMessage());
