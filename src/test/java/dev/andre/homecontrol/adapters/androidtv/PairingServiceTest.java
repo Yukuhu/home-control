@@ -104,6 +104,15 @@ class PairingServiceTest {
         }));
     }
 
+    /**
+     * A code the device does not show: the shown one with another check byte. That byte comes from both keys, which are
+     * new in each run, so a fixed code that ends like the fake's is the right one now and then.
+     */
+    private static String otherThan(String displayed) {
+        int otherCheckByte = (Integer.parseInt(displayed.substring(0, 2), 16) + 1) & 0xFF;
+        return "%02X".formatted(otherCheckByte) + displayed.substring(2);
+    }
+
     private static String fingerprint(ClientCertificate identity) {
         return ClientCertificate.fingerprintOf(identity.certificate());
     }
@@ -150,9 +159,8 @@ class PairingServiceTest {
     void aWrongCodeLeavesNoKeyInTheKeystore() throws Exception {
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         String displayed = fakeDevice.awaitDisplayedCode();
-        int wrongCheckByte = (Integer.parseInt(displayed.substring(0, 2), 16) + 1) & 0xFF;
 
-        assertThat(service.submit("%02X".formatted(wrongCheckByte) + displayed.substring(2)))
+        assertThat(service.submit(otherThan(displayed)))
                 .isInstanceOf(CodePairingOutcome.WrongCode.class);
 
         assertThat(dir.resolve(DataDirectory.KEYSTORE)).doesNotExist();
@@ -162,9 +170,8 @@ class PairingServiceTest {
     void reportsAWrongCodeAndEndsTheSession() throws Exception {
         service.begin("127.0.0.1", fakeDevice.port(), "Living Room Shield");
         String displayed = fakeDevice.awaitDisplayedCode();
-        int wrongCheckByte = (Integer.parseInt(displayed.substring(0, 2), 16) + 1) & 0xFF;
 
-        CodePairingOutcome result = service.submit("%02X".formatted(wrongCheckByte) + displayed.substring(2));
+        CodePairingOutcome result = service.submit(otherThan(displayed));
 
         assertThat(result).isInstanceOf(CodePairingOutcome.WrongCode.class);
         assertThat(service.inProgress())
@@ -528,7 +535,7 @@ class PairingServiceTest {
 
         assertThat(service.submit(code)).isInstanceOf(CodePairingOutcome.Paired.class);
         verify(enrollment, times(1)).adoptPaired(any());
-        assertThat(service.submit("A1B2C3"))
+        assertThat(service.submit(otherThan(code)))
                 .as("another code is not this attempt's")
                 .isEqualTo(new CodePairingOutcome.Failed(
                         "No pairing is in progress; start again from the device list"));
