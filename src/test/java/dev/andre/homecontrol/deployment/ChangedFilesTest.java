@@ -19,23 +19,24 @@ class ChangedFilesTest {
 
     @Test
     void documentationAloneBuildsNothing() throws Exception {
-        assertThat(codeChanged("docs/user/devices.md\nREADME.md\nLICENSE\n")).isEqualTo("false");
+        assertThat(codeChanged("docs/dev/testing.md\nREADME.md\nLICENSE\n")).isEqualTo("false");
     }
 
     @Test
     void anythingElseOrNothingKnownIsCode() throws Exception {
-        assertThat(codeChanged("docs/user/devices.md\nsrc/main/java/dev/andre/homecontrol/HomeControlApplication.java\n"))
+        assertThat(codeChanged("docs/dev/testing.md\nsrc/main/java/dev/andre/homecontrol/HomeControlApplication.java\n"))
                 .isEqualTo("true");
         assertThat(codeChanged("")).isEqualTo("true");
     }
 
-    /** A guide the deployment tests read is one of their inputs; a change to it alone must run them. */
+    /** A guide the tests read is one of their inputs; a change to it alone must run them. */
     @Test
     void theGuidesTheTestsReadAreCode() throws Exception {
-        List<String> guides = quoted("\"(docs/[^\"]+\\.md)\"", Path.of("build.gradle.kts"));
+        List<String> inputs = documentationTheTestsRead();
 
-        assertThat(guides).isNotEmpty();
-        for (String guide : guides) {
+        assertThat(inputs).contains("docs/user");
+        for (String input : inputs) {
+            String guide = input.endsWith(".md") ? input : input + "/any-guide.md";
             assertThat(codeChanged(guide + "\n")).as(guide).isEqualTo("true");
         }
     }
@@ -43,15 +44,21 @@ class ChangedFilesTest {
     /** A test that starts reading a guide must make it an input of the test task, and so code for CI as well. */
     @Test
     void everyGuideATestReadsIsAnInputOfTheTests() throws Exception {
-        List<String> read = new ArrayList<>();
+        List<Path> read = new ArrayList<>();
         try (Stream<Path> sources = Files.walk(Path.of("src/test/java"))) {
             for (Path source : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
-                read.addAll(quoted("Path\\.of\\(\"(docs/[^\"]+)\"\\)", source));
+                quoted("Path\\.of\\(\"(docs/[^\"]+)\"\\)", source).forEach(path -> read.add(Path.of(path)));
             }
         }
+        List<Path> inputs = documentationTheTestsRead().stream().map(Path::of).toList();
 
-        assertThat(read).isNotEmpty();
-        assertThat(quoted("\"(docs/[^\"]+\\.md)\"", Path.of("build.gradle.kts"))).containsAll(read);
+        assertThat(read).isNotEmpty()
+                .allSatisfy(path -> assertThat(inputs).as("the input for %s", path).anyMatch(path::startsWith));
+    }
+
+    /** The guides, and the directories of guides, that build.gradle.kts makes inputs of the test task. */
+    private static List<String> documentationTheTestsRead() throws IOException {
+        return quoted("\"(docs/[^\"]+)\"", Path.of("build.gradle.kts"));
     }
 
     private static List<String> quoted(String pattern, Path file) throws IOException {

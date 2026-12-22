@@ -15,6 +15,7 @@ const REPORT_READ_BATCH_SIZE = 4;
 // GitHub API identifies it; `suite` names the JUnit results that belong to the job. A job that
 // runs several times is named "<job> on <architecture>" or "<job> (<language>)" there.
 export const CHECKS = [
+    { key: "doc-links", job: "Check the documentation's links", label: "Documentation links" },
     { key: "checksums", job: "Verify dependency checksums", label: "Dependency checksums" },
     { key: "checksum-update", job: "Update dependency checksums", label: "Update dependency checksums" },
     { key: "jar", job: "Build the jar", label: "Jar" },

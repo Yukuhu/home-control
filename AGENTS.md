@@ -9,6 +9,7 @@ Rules for everyone who changes this repository, people and coding agents alike. 
   use it wherever the documentation says `./gradlew`. See [Running tests](docs/dev/testing.md#running-tests).
 - A change is done when `scripts/gradle.sh build` is green.
 - Browser tests run with `scripts/e2e.sh`; see [Browser tests](docs/dev/testing.md#browser-tests).
+- After changing a guide or one of its headings, `python3 scripts/doc-links/check.py` finds the links that lead nowhere.
 
 ## Stack
 

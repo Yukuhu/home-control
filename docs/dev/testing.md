@@ -210,12 +210,19 @@ npm ci --prefix scripts/pr-summary
 npm test --prefix scripts/pr-summary
 ```
 
-CI also measures the Python suite with coverage.py and sends its XML report to SonarCloud.
-To reproduce that coverage check locally, create a virtual environment, install
-`scripts/dependency-checksums/requirements.txt` with `pip install --require-hashes --no-deps -r`,
-then run `python -m coverage run --rcfile=scripts/dependency-checksums/.coveragerc -m unittest discover
--s scripts/dependency-checksums -p 'test_*.py'` and
-`python -m coverage xml --rcfile=scripts/dependency-checksums/.coveragerc` from the repository root.
+CI also measures the Python suites, this one and that of `scripts/doc-links`, with coverage.py and sends one XML
+report for both to SonarCloud. To reproduce that coverage check locally, create a virtual environment, install
+`scripts/dependency-checksums/requirements.txt` with `pip install --require-hashes --no-deps -r`, then run from the
+repository root:
+
+```bash
+python -m coverage run --rcfile=scripts/dependency-checksums/.coveragerc \
+  -m unittest discover -s scripts/dependency-checksums -p 'test_*.py'
+python -m coverage run --append --rcfile=scripts/dependency-checksums/.coveragerc \
+  -m unittest discover -s scripts/doc-links -p 'test_*.py'
+python -m coverage xml --rcfile=scripts/dependency-checksums/.coveragerc
+```
+
 Only the measurement tool is an extra dependency; the helpers and their tests use the Python standard library.
 
 For a dependency update outside the supported automatic scope, use the manual checksum-generation and review

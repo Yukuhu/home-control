@@ -243,8 +243,8 @@ Shield could not connect, did not wake, or Jellyfin did not become ready. Playba
 and is not queued for later. Unconfirmed wake and launch commands are retried during the startup
 budget, including after a remote reconnect; playback itself is never retried. Startup logs show
 connection, power and foreground app changes, launch attempts and the stage that timed out.
-If session matching fails, link the app under **Setup → Jellyfin
-apps** while it is open, then try Play again.
+If session matching fails, link the app under **Setup → Jellyfin → Jellyfin apps** while it is
+open, then try Play again.
 
 A Mac has its own, shorter time: 12 seconds (or `startup-timeout`, if that is shorter), because the Mac waits
 15 seconds for an answer. If Jellyfin has no session by then, Play fails with a reason and Jellyfin stays open on the
@@ -284,10 +284,10 @@ no access to what you watch, your watchlist or "continue watching".
 
 **Setup:** create a free account at [themoviedb.org](https://www.themoviedb.org/), then under
 **Settings → API** copy the *API Read Access Token* (recommended) or the v3 API key. Paste it
-into **Setup → TMDB**. This stores a secret, so — exactly like connecting Jellyfin or YouTube — a
-login password is set the first time and required for every client from then on (see
-[Secrets](security.md#secrets)). Under **Setup → Content** choose your language, region and
-which streaming services your household subscribes to.
+into **Setup → Movies & series**. This stores a secret, so — exactly like connecting Jellyfin or
+YouTube — a login password is set the first time and required for every client from then on (see
+[Secrets](security.md#secrets)). Under **Setup → Dashboard → Language and services** choose your
+language, region and which streaming services your household subscribes to.
 
 **Trending on your services:** the "Trending on your services" rail lists TMDB's weekly trending
 movies and series that are available with a subscription (JustWatch data) on the services you
@@ -445,14 +445,14 @@ with that video — the same route as any other app link. Cast-only devices (a p
 or the Cast side of a merged device) cannot open app links, so for them Home Control offers
 **YouTube Cast**, a **best-effort** route through YouTube's unofficial "Lounge" remote-control
 interface (the one phones use to cast). It is **off by default for every device** — switch it on
-per device under **YouTube Cast (best effort)** on the setup page. Forgetting a device on **Setup**
-switches it off, so a device added again under the same id (for an Android TV, paired again at
-the address it was first paired at) starts with it off. A device forgotten while the YouTube
-module is switched off, or with v0.24.1 or earlier, keeps it: once the device is added again
-under that id, its switch shows on, and switching it off there removes it. Google
+per device under **Setup → YouTube → YouTube on Cast devices (experimental)**. Forgetting a
+device on **Setup** switches it off, so a device added again under the same id (for an Android
+TV, paired again at the address it was first paired at) starts with it off. A device forgotten
+while the YouTube module is switched off, or with v0.24.1 or earlier, keeps it: once the device
+is added again under that id, its switch shows on, and switching it off there removes it. Google
 does not document this interface and can change or break it without notice; when it fails, the
-play sheet reports why and never retries automatically. It never replaces the app route: a device
-that can open the YouTube app always tries that first.
+play sheet reports why and never retries automatically. It never replaces the app route: a
+device that can open the YouTube app always tries that first.
 
 ## Sport and DAZN
 
@@ -460,7 +460,7 @@ Home Control shows a "Live now / Today" rail built from two kinds of feed you ch
 calendar links you add, and competitions you pick from TheSportsDB. DAZN has no public schedule
 API, so Home Control never knows in advance what DAZN is showing — it only opens the app.
 
-**Calendars.** Setup → Sports → Calendars accepts `https://`, `http://` and `webcal://` links
+**Calendars.** **Setup → Sports → Calendars** accepts `https://`, `http://` and `webcal://` links
 (the last is rewritten to `https://`). A calendar link can contain a private token, so it is
 stored as a secret; adding the first one sets the household login password if none exists yet.
 LAN calendar servers (Nextcloud, Radicale, a NAS) work over plain `http://`. Links to this
@@ -490,7 +490,7 @@ the event (its calendar UID), not to its start time. A link pinned with an older
 with its event until the kick-off first moves. In a calendar that gives several events the same
 UID, each of them is known by its start time instead.
 
-**Time zone.** Setup → Sports lets you choose the time zone kick-off times are shown in; it
+**Time zone.** **Setup → Sports** lets you choose the time zone kick-off times are shown in; it
 defaults to the container's `TZ`. All-day events stay on their date in that zone, whatever zone
 their calendar was kept in. Set `TZ` in your Compose file, or choose a zone in setup if you
 cannot change the container's environment.

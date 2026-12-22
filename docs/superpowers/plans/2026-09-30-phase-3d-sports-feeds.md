@@ -2119,7 +2119,7 @@ alone.
 - Modify: `docs/dev/architecture.md` (the `sources` row), `docs/dev/testing.md` (the helpers list)
 
 - [ ] **Step 1: The architecture guide.** In the `sources` row of the package table, after the sentence ending
-  "the one parser for outbound links; see [ADR 0005](../adr/0005-outbound-http-for-content-sources.md).", add:
+  "the one parser for outbound links; see `[ADR 0005](../adr/0005-outbound-http-for-content-sources.md)`.", add:
 
 ```
 Inside `sports`, the feeds (`calendar`, `thesportsdb`) build on `sports.feed` (the `SportsFeed` contract, `FeedResult`, `FeedFetches`) and `sports.settings`, and only calendars use `sports.ics`, a parser that depends on the JDK alone; ArchUnit keeps these layers.

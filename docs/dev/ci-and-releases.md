@@ -9,8 +9,9 @@ What runs on every push and pull request, and how releases are made.
 | Job | What it does |
 | --- | --- |
 | Find out what changed | Decides with `scripts/code-changed.sh` whether a pull request changes anything besides documentation; if it does not, the jobs that build and test are left out. A push to `main` runs them all. |
+| Check the documentation's links | Checks with `scripts/doc-links/check.py` that every link to a file or a heading of this repository leads somewhere, in the guides, the pages and the issue forms. It runs for a documentation-only pull request too. |
 | Check commit messages | On a pull request, checks with `scripts/check-commits.sh` that every commit message follows Conventional Commits, from which releases and the changelog are made. |
-| Verify dependency checksums | Resolves all dependency configurations, and the formatter Spotless fetches, before the builds and browser tests. For a Dependabot update needing metadata, prepares a candidate and waits for an automatic commit and strict rerun. |
+| Verify dependency checksums | Tests the Python scripts, and resolves all dependency configurations, and the formatter Spotless fetches, before the builds and browser tests. For a Dependabot update needing metadata, prepares a candidate and waits for an automatic commit and strict rerun. |
 | Update dependency checksums | Independently verifies new hashes on a fresh runner, commits metadata to the existing Dependabot PR, and triggers strict CI on that commit. |
 | Build the jar | Builds the one jar of the run and works out its version; every image that is tested or published is built from it. |
 | Build and test | Runs `./gradlew build` with every module's tests and uploads their results and reports, with one coverage report for all modules. |
@@ -20,7 +21,7 @@ What runs on every push and pull request, and how releases are made.
 | Browser tests (Chromium) | Runs the Playwright tests in Chromium, records their JavaScript coverage for SonarCloud, and tests the pull request summary script. |
 | Browser tests (Firefox) | Runs the Playwright tests in Firefox. |
 | Browser tests (WebKit) | Runs the Playwright tests in WebKit. |
-| SonarCloud quality gate | Scans the Java, browser, PR-summary, and Python checksum-tooling coverage reports; on pull requests it waits for the quality gate. |
+| SonarCloud quality gate | Scans the Java, browser, PR-summary, and Python script coverage reports; on pull requests it waits for the quality gate. |
 | Generate the dependency graph | Resolves the build's dependencies with Gradle and uploads the graph, with a token that cannot write to the repository; see [Why three jobs handle the dependency graph](testing.md#why-three-jobs-handle-the-dependency-graph). The release waits for none of the three. |
 | Submit the dependency graph | Submits the uploaded graph, so that Dependabot alerts cover it. It has a token that can write to the repository, and runs neither Gradle nor code of the project. |
 | Dependency vulnerabilities | On a pull request, reviews the dependencies it changes against the submitted graph. |
@@ -47,7 +48,8 @@ seconds.
 
 The `SonarCloud quality gate` job scans the results of `Build and test`,
 `Browser tests (Chromium)`, and `Verify dependency checksums` with SonarCloud. The checksum
-job exports Python branch coverage with a hash-pinned coverage.py tool and an 80% minimum.
+job exports the branch coverage of the Python scripts, the link check included, with a
+hash-pinned coverage.py tool and an 80% minimum.
 The browser tests run in one job for each
 browser; the scan waits for Chromium alone, the one browser that records which JavaScript
 ran. On pull requests, it waits for the quality gate, so a failed scan, failed gate, or
@@ -66,10 +68,13 @@ The `Scan the code` jobs read Java from its source, without a build. On a pull r
 scan reports only what it finds in the lines that changed; the alerts are under the
 repository's Security tab.
 
-A pull request that changes only documentation builds and tests nothing, and `CI passed`
-passes for it. Documentation is what `scripts/code-changed.sh` lists: `docs/`, the Markdown
-files at the top of the repository, the licence, and the issue and pull request templates.
-A guide that a test reads is code all the same, so a change to it alone runs that test.
+A pull request that changes only documentation builds and tests nothing: only its links and
+its commit messages are checked, and `CI passed` passes for it. Documentation is what
+`scripts/code-changed.sh` lists: `docs/`, the Markdown files at the top of the repository, the
+licence, and the issue and pull request templates. A guide that a test reads is code all the
+same, so a change to it alone runs the whole build: the user guides in `docs/user/`, whose
+names for places on the setup page `SetupLabelsInGuidesTest` checks, and
+`docs/bluetooth-speakers.md`.
 A push to `main` always runs every job.
 
 After every pull request run, CI comments the results on the pull request: the test counts

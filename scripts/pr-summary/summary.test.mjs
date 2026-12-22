@@ -534,7 +534,7 @@ test("hostile test output cannot leave its code spans and blocks", async () => {
 
 const environment = {
     NEEDS_JSON: JSON.stringify({
-        checksums: { result: "success", outputs: {} },
+        "doc-links": { result: "success", outputs: {} }, checksums: { result: "success", outputs: {} },
         test: { result: "failure", outputs: {} }, "e2e-chromium": { result: "success", outputs: {} },
         "e2e-firefox": { result: "success", outputs: {} }, "e2e-webkit": { result: "success", outputs: {} },
         sonar: { result: "skipped", outputs: {} }, image: { result: "success", outputs: {} },
@@ -571,6 +571,19 @@ test("a failed checksum gate is reported while downstream build jobs are skipped
     assert.match(comment, /Unit and integration tests.*⏭️ not run/);
 });
 
+test("a broken link in a documentation-only pull request is reported", () => {
+    const needs = Object.fromEntries(Object.keys(JSON.parse(environment.NEEDS_JSON))
+        .map((key) => [key, { result: "skipped", outputs: {} }]));
+    needs["doc-links"] = { result: "failure", outputs: {} };
+    const env = { ...environment, CODE_CHANGED: "false", NEEDS_JSON: JSON.stringify(needs),
+        JOBS_JSON: JSON.stringify([
+            { name: "Check the documentation's links", html_url: "https://example.test/job/links", conclusion: "failure" },
+        ]) };
+    const comment = render(buildModel({ env, suites: {}, gate: null, now: 0 }));
+    assert.match(comment, /CI failed/);
+    assert.match(comment, /Documentation links.*❌.*https:\/\/example\.test\/job\/links/);
+});
+
 test("the model is built from the needs context, the job list and the environment", () => {
     const suites = { test: suite({ failed: 1 }), "e2e-chromium": suite({ passed: 59 }),
         "e2e-firefox": suite({ passed: 57 }), "e2e-webkit": suite({ passed: 59 }) };
@@ -586,7 +599,7 @@ test("the model is built from the needs context, the job list and the environmen
     assert.equal(built.durationSeconds, 580);
     assert.equal(built.sonarUrl, SONAR_URL);
     assert.deepEqual(built.checks.map((check) => [check.key, check.result]), [
-        ["checksums", "success"],
+        ["doc-links", "success"], ["checksums", "success"],
         ["jar", "success"], ["test", "failure"], ["e2e-chromium", "success"], ["e2e-firefox", "success"],
         ["e2e-webkit", "success"], ["sonar", "skipped"], ["image", "success"],
         ["smoke", "success"], ["smoke-bluetooth", "success"], ["dependency-graph", "success"],
