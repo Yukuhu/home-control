@@ -249,8 +249,9 @@ plays, so always check the screen.
 **Networking.** Discovery uses SSDP (UDP 1900 multicast) and Wake-on-LAN uses UDP broadcasts;
 both need `network_mode: host`. On bridge networking pair by address; switching the TV on may
 not work. An LG TV is reached over TLS on port 3001, so its pairing key crosses the network
-encrypted to a TV that answers there; only when that fails, as on older firmware without the
-port, is it reached on the plain port 3000.
+encrypted. Only a TV that refuses connections on that port, as older firmware without it does, is
+reached on the plain port 3000. When port 3001 does not answer at all, for example because a firewall
+drops its packets, the TV shows **Offline**: let port 3001 through.
 
 Switch a module off with `HOME_CONTROL_WEBOS_ENABLED=false` or `HOME_CONTROL_TIZEN_ENABLED=false`.
 Its TVs stay registered, with their pairing keys encrypted in `data/secrets.json`; **Forget** on one
