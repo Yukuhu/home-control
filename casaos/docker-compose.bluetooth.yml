@@ -1,4 +1,6 @@
 # Variant with Bluetooth speakers. Install this OR docker-compose.yml, not both (same app id). Host requirements: docs/user/bluetooth-speakers.md in the repository.
+# It runs as root on the host's D-Bus, where root can have systemd start any program on the host: it is trusted with
+# the whole host. The same guide says so under "What this variant may do to the host".
 name: shield-remote
 
 services:

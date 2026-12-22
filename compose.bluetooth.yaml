@@ -11,7 +11,9 @@ services:
       context: .
       args:
         WITH_MPV: "true"
-        # The host's D-Bus lets only root talk to BlueZ, so this variant runs as root.
+        # The host's D-Bus lets only root talk to BlueZ, so this variant runs as root. On that bus root can also have
+        # systemd start any program on the host, so this variant is trusted with the whole host: see "What this
+        # variant may do to the host" in docs/user/bluetooth-speakers.md.
         RUN_AS: "0:0"
     # Or pull the published variant instead of building:
     # image: ghcr.io/yukuhu/home-control:latest-bluetooth
@@ -27,7 +29,8 @@ services:
       PULSE_SERVER: unix:/run/pulse/native
     volumes:
       # The host's D-Bus system bus, where BlueZ lives. The directory, not the socket
-      # file, so a restart of dbus on the host does not leave a stale mount.
+      # file, so a restart of dbus on the host does not leave a stale mount. ":ro" protects the files in it, not
+      # what root may ask of the host over the socket.
       - /run/dbus:/run/dbus:ro
       # The host's machine id. The image has none, and the D-Bus client will not connect without one.
       - /etc/machine-id:/etc/machine-id:ro

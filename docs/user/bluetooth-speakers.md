@@ -24,11 +24,12 @@ page shows the same checks under **Bluetooth speakers** once the module is on.
    Bluetooth manifest). A host without `/etc/machine-id` has `/var/lib/dbus/machine-id`; mount
    that to `/etc/machine-id` instead.
 4. **The container may talk to BlueZ.** BlueZ's D-Bus policy (`/etc/dbus-1/system.d/bluetooth.conf`)
-   allows `root`; the `-bluetooth` image runs as root, unlike the default image, so nothing is
-   needed. A build of your own needs `--build-arg RUN_AS=0:0` for that. Rootless Docker and
-   user-namespace remapping do not work. BlueZ does not use polkit for these calls. On hosts
-   whose AppArmor denies D-Bus to containers (the setup page shows "refused this container"), add
-   `apparmor:unconfined` to the list after `security_opt:` in `compose.bluetooth.yaml`, or the line
+   allows `root`; the `-bluetooth` image runs as root, unlike the default image, so there is nothing to
+   set up, but [it comes at a price](#what-this-variant-may-do-to-the-host). A build of your own needs
+   `--build-arg RUN_AS=0:0` for that. Rootless Docker and user-namespace remapping do not work. BlueZ
+   does not use polkit for these calls. On hosts whose AppArmor denies D-Bus to containers (the setup
+   page shows "refused this container"), add `apparmor:unconfined` to the list after `security_opt:` in
+   `compose.bluetooth.yaml`, or the line
    `security_opt: [apparmor:unconfined]` to the service in the CasaOS manifest.
 5. **An audio server with Bluetooth support runs for one host user** — PipeWire (with WirePlumber
    and `pipewire-pulse`, the Raspberry Pi OS default) or PulseAudio (with
@@ -65,6 +66,24 @@ page shows the same checks under **Bluetooth speakers** once the module is on.
    mounts and rights above. The default image has no player to stay small (mpv adds about 430 MB).
 8. **Host networking** as for the rest of Home Control (`network_mode: host`).
 9. **Switch the module on:** `HOME_CONTROL_BLUETOOTH_ENABLED=true` (set by both variants).
+
+## What this variant may do to the host
+
+Beyond its data directory, the default image shares only the host's network: it can talk to whatever listens there,
+also to services that answer this machine alone, but it cannot start or change anything on the host by itself. This
+variant is another matter: treat it as a program that runs as root on the host itself.
+
+It runs as root and is connected to the host's D-Bus, because BlueZ answers only there, and answers root. But BlueZ is
+not alone on that bus. systemd is there too, and lets root start any program on the host, as root. The `:ro` of
+the mount does not change this: it protects the files in the directory, not what is said over the socket.
+
+So whoever gets code of theirs to run in this container, through a flaw in Home Control, in Java, or in `mpv` and the
+decoders (FFmpeg) it plays streams with, can take over the whole host, where the default image would have given them no
+more than [the app itself can do](security.md#what-the-container-may-do). If AppArmor on the host keeps containers from
+D-Bus, `apparmor:unconfined` from step 4 opens this way as well.
+
+Use this variant only on a machine you would trust Home Control with as root, such as a Raspberry Pi that does nothing
+else. Where that is too much, stay with the default image, and play to a Cast, Sonos or DLNA speaker instead.
 
 ## Running it
 
