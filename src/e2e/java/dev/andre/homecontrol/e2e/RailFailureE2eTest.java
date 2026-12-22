@@ -8,11 +8,15 @@ import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.BoundingBox;
 import dev.andre.homecontrol.content.RailSnapshot;
 import dev.andre.homecontrol.content.RailStatus;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Review finding: these tests used to all share the single "e2e/flaky" rail, so passing depended
@@ -28,6 +32,9 @@ import static org.awaitility.Awaitility.await;
 class RailFailureE2eTest extends E2eApplicationTest {
 
     private static final String SHELF = ".rail[data-rail='e2e/shelf']";
+    private static final String FIRST_FILM = SHELF + " .tile[data-item='shelf-1']";
+    private static final LocatorAssertions.IsInViewportOptions IN_SIGHT =
+            new LocatorAssertions.IsInViewportOptions().setRatio(0.9);
 
     /**
      * Triggers a refresh of {@code railId} and waits for the finished snapshot it produces to reach
@@ -163,6 +170,273 @@ class RailFailureE2eTest extends E2eApplicationTest {
             page.clock().fastForward(5_000);
             failInTheBackgroundWithoutAMessage(page);
         }
+    }
+
+    /** Opens the dashboard on a shelf that failed; what the next load finds is up to the test. */
+    private Page openOnTheFailedShelf(BrowserSession session) {
+        Page page = session.page();
+        noteSentKeys(page);
+        page.navigate("/?device=living");
+        assertThat(page.locator("#connection-status")).hasText("Live updates");
+        return page;
+    }
+
+    /** The same with its Retry focused, for the keyboard. */
+    private Page openOnTheFailedShelfsRetry(BrowserSession session) {
+        Page page = openOnTheFailedShelf(session);
+        page.locator(SHELF + " .retry").focus();
+        return page;
+    }
+
+    private void failTheShelf() {
+        fakeContent.failShelf("The shelf fell down");
+        refreshAndAwaitFlakyStatus("shelf", RailStatus.FAILED);
+    }
+
+    /** With items from an earlier test it would keep them, and have its Retry in another place. */
+    private void failTheEmptyShelf() {
+        emptyTheShelfAgain();
+        refreshAndAwaitFlakyStatus("shelf", RailStatus.READY);
+        failTheShelf();
+    }
+
+    private void emptyTheShelfAgain() {
+        fakeContent.healShelf();
+        fakeContent.stockShelf(IntStream.empty());
+    }
+
+    /** Retry goes with the failure. Whoever pressed it on the keyboard means the page with the next key, not the TV. */
+    @BrowserTest
+    void aRetryThatWorksHandsTheFocusToTheFirstItem(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            session.page().setViewportSize(390, 500);
+            Page page = openOnTheFailedShelfsRetry(session);
+            page.locator(SHELF + " .retry").evaluate("el => el.scrollIntoView({ block: 'end', behavior: 'instant' })");
+            fakeContent.healShelf();
+            fakeContent.stockShelf(1, 3);
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator(FIRST_FILM)).isFocused();
+            assertThat(page.locator(FIRST_FILM)).isInViewport(IN_SIGHT);
+            page.keyboard().press("ArrowDown");
+            page.keyboard().press("Enter");
+            assertThat(page.locator("#sheet-title")).hasText("Shelf film 1");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** A window in the background shows no focus. Whoever comes back to it goes on where they were all the same. */
+    @BrowserTest
+    void aRetryThatWorksWhileAnotherWindowIsInFrontHandsTheFocusToTheFirstItemToo(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelfsRetry(session);
+            fakeContent.healShelf();
+            fakeContent.stockShelf(1, 3);
+            bringAnotherWindowToTheFront(page);
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator(FIRST_FILM)).isFocused();
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** The focus of a clicked button does not show until a key is pressed. In Chromium it does then, in Firefox not. */
+    @Test
+    void aClickedRetryPressedAgainWithTheKeyboardHandsTheFocusOnWhileAnotherWindowIsInFrontToo() {
+        assumeTrue(Browsers.names().anyMatch("chromium"::equals), "Chromium is not selected for this run");
+        failTheEmptyShelf();
+        try (BrowserSession session = open("chromium")) {
+            Page page = openOnTheFailedShelf(session);
+            Locator retry = page.locator(SHELF + " .retry");
+            AtomicReference<Route> request = new AtomicReference<>();
+            page.route("**/rails/e2e/shelf/refresh", request::set);
+            retry.click();
+            page.waitForCondition(() -> request.get() != null);
+            request.getAndSet(null).abort();
+            assertThat(page.locator("#toast .toast-text")).hasText("Cannot reach the server");
+            assertThat(retry).isFocused();
+            fakeContent.healShelf();
+            fakeContent.stockShelf(1, 3);
+
+            page.keyboard().press("Enter");
+            page.waitForCondition(() -> request.get() != null);
+            bringAnotherWindowToTheFront(page);
+            request.get().resume();
+
+            assertThat(page.locator(FIRST_FILM)).isFocused();
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    @BrowserTest
+    void aRetryThatFailsForAnotherReasonKeepsTheFocus(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelfsRetry(session);
+            fakeContent.failShelf("The shelf is gone");
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator(SHELF + " .rail-error")).containsText("Couldn't load Shelf: The shelf is gone");
+            assertThat(page.locator(SHELF + " .retry")).isFocused();
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** A rail that has nothing to show is hidden, and nothing in it can take the focus. */
+    @BrowserTest
+    void aRetryThatFindsNothingLeavesTheFocusWithTheRails(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelfsRetry(session);
+            fakeContent.healShelf();
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator(SHELF)).isHidden();
+            assertThat(page.locator("#rails")).isFocused();
+            page.locator("#rails").dispatchEvent("blur"); // as when another window comes to the front for a while
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+
+            // Someone who has moved on uses the shortcuts as ever, also after a click among the rails.
+            page.locator("main h1").click();
+            page.locator(".rail[data-rail='e2e/picks'] h2").click();
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_DOWN");
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** What only holds the focus does not keep it from whoever goes on with the mouse, even right there. */
+    @BrowserTest
+    void aClickAmongTheRailsThatHoldTheFocusGivesTheKeysBackToTheTv(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelfsRetry(session);
+            fakeContent.healShelf();
+            page.keyboard().press("Enter");
+            assertThat(page.locator("#rails")).isFocused();
+
+            page.locator(".rail[data-rail='e2e/picks'] h2").click();
+            page.keyboard().press("ArrowUp");
+
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_UP");
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** A rail with items keeps them when it fails, and stays where it was scrolled. Its first item is out of sight then. */
+    @BrowserTest
+    void aRetryThatWorksOnAScrolledRailBringsItsFirstItemIntoSight(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnAScrolledShelfThatFailed(session);
+            page.locator(SHELF + " .retry").focus();
+            // Where the item is once the script that gave it the focus is done: another change may come right after it.
+            page.evaluate("""
+                    () => document.addEventListener("focusin", ({ target }) => queueMicrotask(() => {
+                        window.leftOfFocused = target.getBoundingClientRect().left;
+                    }))""");
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator(SHELF)).hasAttribute("data-status", "READY");
+            assertThat(page.locator(FIRST_FILM)).isFocused();
+            assertThat(page.locator(FIRST_FILM)).isInViewport(IN_SIGHT);
+            org.assertj.core.api.Assertions.assertThat(((Number) page.evaluate("() => window.leftOfFocused")).doubleValue())
+                    .as("its left edge right after the swap").isNotNegative();
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** The shelf has films, says "Couldn't refresh", and is scrolled to its tenth; its next load works. */
+    private Page openOnAScrolledShelfThatFailed(BrowserSession session) {
+        fakeContent.stockShelf(1, 16);
+        refreshAndAwaitFlakyStatus("shelf", RailStatus.READY);
+        failTheShelf();
+        Page page = openOnTheFailedShelf(session);
+        assertThat(page.locator(SHELF + " .rail-stale")).hasText("Couldn't refresh");
+        page.locator(SHELF + " .tile[data-item='shelf-10']")
+                .evaluate("el => el.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' })");
+        assertThat(page.locator(FIRST_FILM)).not().isInViewport();
+        fakeContent.healShelf();
+        return page;
+    }
+
+    /** Nobody asked for the keyboard focus with a click: the page stays where it is, and the keys stay the TV's. */
+    @BrowserTest
+    void aRetryClickedOnAScrolledRailMovesNothingAndLeavesTheKeysToTheTv(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnAScrolledShelfThatFailed(session);
+            double scrolled = scrollLeft(page);
+
+            page.locator(SHELF + " .retry").click();
+
+            assertThat(page.locator(SHELF)).hasAttribute("data-status", "READY");
+            assertThat(page.locator(SHELF + " .retry")).hasCount(0);
+            assertTheKeysReachTheTv(page);
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    private static double scrollLeft(Page page) {
+        return ((Number) page.locator(SHELF + " .tiles").evaluate("el => el.scrollLeft")).doubleValue();
+    }
+
+    @BrowserTest
+    void aClickedRetryThatFindsNothingLeavesTheKeysToTheTv(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelf(session);
+            fakeContent.healShelf();
+
+            page.locator(SHELF + " .retry").click();
+
+            assertThat(page.locator(SHELF)).isHidden();
+            assertTheKeysReachTheTv(page);
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    @BrowserTest
+    void aClickedRetryThatFailsForAnotherReasonLeavesTheKeysToTheTv(String browser) {
+        failTheEmptyShelf();
+        try (BrowserSession session = open(browser)) {
+            Page page = openOnTheFailedShelf(session);
+            fakeContent.failShelf("The shelf is gone");
+
+            page.locator(SHELF + " .retry").click();
+
+            assertThat(page.locator(SHELF + " .rail-error")).containsText("Couldn't load Shelf: The shelf is gone");
+            assertTheKeysReachTheTv(page);
+        } finally {
+            emptyTheShelfAgain();
+        }
+    }
+
+    /** At once, and after a click among the rails, which must not take the keyboard focus either. */
+    private static void assertTheKeysReachTheTv(Page page) {
+        page.keyboard().press("ArrowDown");
+        page.locator(".rail[data-rail='e2e/picks'] h2").click();
+        page.keyboard().press("ArrowUp");
+        org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_DOWN", "DPAD_UP");
     }
 
     /** Refreshes the flaky rail as its schedule does, and waits until the page has heard that it failed again. */

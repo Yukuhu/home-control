@@ -130,6 +130,21 @@ public abstract class E2eApplicationTest {
         }
     }
 
+    /**
+     * From here on the page hears what a browser says of a page whose window is not in front: it has no focus, and none
+     * shows. Playwright makes every page look as if it were in front.
+     */
+    protected static void bringAnotherWindowToTheFront(Page page) {
+        page.evaluate("""
+                () => {
+                    document.hasFocus = () => false;
+                    const matches = Element.prototype.matches;
+                    Element.prototype.matches = function (selector) {
+                        return selector !== ":focus-visible" && matches.call(this, selector);
+                    };
+                }""");
+    }
+
     protected BrowserSession open(String browser) {
         return Browsers.open(browser, baseUrl(), traceName);
     }

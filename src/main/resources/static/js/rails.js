@@ -1,10 +1,18 @@
 import { on } from "./events.js";
+import { handFocus, holdFocus, keyboardIn } from "./focus.js";
 import { toast } from "./toast.js";
 
 // Rails re-render on the server; SSE only says which rail changed.
+function railOf(key) {
+    return document.querySelector(`.rail[data-rail="${CSS.escape(key)}"]`);
+}
+
 function railElement(sourceId, railId) {
-    const key = CSS.escape(`${sourceId}/${railId}`);
-    return document.querySelector(`.rail[data-rail="${key}"]`);
+    return railOf(`${sourceId}/${railId}`);
+}
+
+function itemsIn(rail) {
+    return [...rail.querySelectorAll(".tile[data-item]")];
 }
 
 // The newest `rail` event per rail, and whether a fetch for it is in flight. Two events arriving close together (a
@@ -22,26 +30,61 @@ const retried = new Set();
 // came in between.
 const SWAP = "outerHTML settle:0ms";
 
+// A rail that is dropped and listed anew, as an edited workflow's is, has no items until it has loaded. What a swap took
+// away from someone in it waits here until then.
+const waiting = new Map();
+
 // What a swap would take away from someone in the middle of a rail: how far it is scrolled, and which item has the
 // keyboard focus (by its key, and its place in case the item is gone).
+function placeIn(rail) {
+    const items = itemsIn(rail);
+    const kept = waiting.get(rail.dataset.rail);
+    if (kept && !items.length) return kept;
+    const position = items.indexOf(document.activeElement);
+    return { scrollLeft: rail.querySelector(".tiles")?.scrollLeft ?? 0, item: items[position]?.dataset.item, position };
+}
+
+// The places in every rail that goes with an element, which is a rail or the whole list, and what has the focus in it.
 function remember(el) {
-    const focused = el.contains(document.activeElement) ? document.activeElement.closest(".tile[data-item]") : null;
-    const tiles = [...el.querySelectorAll(".tile[data-item]")];
+    const swapped = el.matches(".rail") ? [el] : [...el.querySelectorAll(".rail")];
+    const focused = el.contains(document.activeElement) ? document.activeElement : null;
     return {
-        scrollLeft: el.querySelector(".tiles")?.scrollLeft ?? 0,
-        item: focused?.dataset.item,
-        position: focused ? tiles.indexOf(focused) : -1,
+        places: new Map(swapped.map((rail) => [rail.dataset.rail, placeIn(rail)])),
+        focusedRail: focused?.closest(".rail")?.dataset.rail,
+        onItem: focused?.matches(".tile[data-item]"),
+        atKeyboard: keyboardIn(el),
     };
 }
 
-function restore(el, kept) {
-    const tiles = el.querySelector(".tiles");
-    // Instant: the rails scroll smoothly, which would slide the restored rail over from its first tile.
-    if (tiles && kept.scrollLeft > 0) tiles.scrollTo({ left: kept.scrollLeft, behavior: "instant" });
-    if (kept.item === undefined) return;
-    const all = [...el.querySelectorAll(".tile[data-item]")];
-    const tile = all.find((t) => t.dataset.item === kept.item) ?? all[Math.min(kept.position, all.length - 1)];
-    tile?.focus({ preventScroll: true });
+function restore(before) {
+    for (const [key, place] of before.places) {
+        const rail = railOf(key);
+        if (!rail) continue;
+        if (rail.dataset.status !== "READY" && !itemsIn(rail).length) {
+            waiting.set(key, place);
+            continue;
+        }
+        waiting.delete(key);
+        // Instant: the rails scroll smoothly, which would slide the restored rail over from its first tile.
+        if (place.scrollLeft > 0) rail.querySelector(".tiles")?.scrollTo({ left: place.scrollLeft, behavior: "instant" });
+    }
+    focusAgain(before);
+}
+
+// Whoever was on an item gets it again, or the one in its place, and nothing scrolls. Only someone at the keyboard gets
+// anything else, and sees where the focus goes (focus.js). Whoever pressed Retry gets the new Retry, or the first item
+// once it has worked. A rail that loads has none of them and takes the focus itself. One with nothing to show is hidden,
+// and one that is gone takes nothing: then the list does.
+function focusAgain({ places, focusedRail, onItem, atKeyboard }) {
+    const rail = focusedRail && railOf(focusedRail);
+    const items = rail ? itemsIn(rail) : [];
+    const { item, position } = places.get(focusedRail) ?? {};
+    const again = items.find((tile) => tile.dataset.item === item)
+        ?? (item && items[Math.min(position, items.length - 1)]);
+    const next = again ?? rail?.querySelector(".retry") ?? items[0];
+    if (onItem && again) again.focus({ preventScroll: true });
+    else if (atKeyboard && next) handFocus(next);
+    else if (atKeyboard) holdFocus(rail && !rail.hidden ? rail : document.getElementById("rails"));
 }
 
 // The rails that have failed, from when the page opened. One that loads anew, as after a change to its account, stays
@@ -89,36 +132,38 @@ function update(sourceId, railId) {
     refetch(el, key, sourceId, railId);
 }
 
-function refetch(el, key, sourceId, railId) {
-    const path = `/rails/${encodeURIComponent(sourceId)}/${encodeURIComponent(railId)}`;
-    inFlight.add(key);
+// Replaces a rail, or the whole list, with what the server has at the path.
+function replace(el, path) {
     // Remembered at the swap itself, not when the fetch starts: someone may scroll on or move the focus while it runs.
-    let kept;
-    const beforeSwap = () => { kept = remember(el); };
+    let before;
+    const beforeSwap = ({ target }) => { if (target === el && el.isConnected) before = remember(el); };
     el.addEventListener("htmx:beforeSwap", beforeSwap);
     // `source: el` gives htmx its own in-flight tracking per rail element instead of falling back
     // to document.body: without it, two rails refreshing close together made the second call see
     // an "already in flight" request on body and resolve immediately without swapping anything, so
-    // `.finally()` below recursed into another refetch on the same microtask turn, forever, and
-    // froze the tab. `!el.isConnected` (true once outerHTML actually swapped this element out) is a
-    // second guard against recursing when nothing changed, and `setTimeout` defers any recursion to
-    // a fresh task instead of the current microtask queue.
-    // A fetch that fails leaves the rail as it was: the next rail event, or the stream's reconnect, which sends
+    // refetch recursed into another refetch on the same microtask turn, forever, and froze the tab.
+    // A fetch that fails leaves everything as it was: the next rail event, or the stream's reconnect, which sends
     // every rail again, fetches it then. Catching keeps the failure from surfacing as an unhandled rejection.
     // htmx swaps before the promise resolves, so the new element is in the page by then.
-    window.htmx.ajax("GET", path, { source: el, target: el, swap: SWAP })
+    return window.htmx.ajax("GET", path, { source: el, target: el, swap: SWAP })
         .then(() => {
-            const swapped = railElement(sourceId, railId);
-            if (!kept || el.isConnected || !swapped) return;
-            restore(swapped, kept);
-            announceFailures();
+            if (!before || el.isConnected) return;
+            announceFailures(); // first: it moves a new Retry, which would lose the focus again
+            restore(before);
         })
         .catch(() => {})
-        .finally(() => {
-            el.removeEventListener("htmx:beforeSwap", beforeSwap);
-            inFlight.delete(key);
-            if (!el.isConnected) setTimeout(() => update(sourceId, railId), 0);
-        });
+        .finally(() => el.removeEventListener("htmx:beforeSwap", beforeSwap));
+}
+
+function refetch(el, key, sourceId, railId) {
+    inFlight.add(key);
+    replace(el, `/rails/${encodeURIComponent(sourceId)}/${encodeURIComponent(railId)}`).then(() => {
+        inFlight.delete(key);
+        // `!el.isConnected` (true once outerHTML actually swapped this element out) is a second guard against
+        // recursing when nothing changed, and `setTimeout` defers any recursion to a fresh task instead of the
+        // current microtask queue.
+        if (!el.isConnected) setTimeout(() => update(sourceId, railId), 0);
+    });
 }
 
 function retriedRail(event) {
@@ -151,12 +196,10 @@ export function watchRails() {
     on("rails", ({ rails }) => {
         const shown = [...document.querySelectorAll("#rails > .rail")].map((el) => el.dataset.rail);
         if (shown.join("|") === rails.join("|")) return;
-        // A rail's event that arrived meanwhile may be newer than the list, or its rail was not in the page yet.
-        window.htmx.ajax("GET", "/rails", { source: "#rails", target: "#rails", swap: SWAP })
-            .then(() => {
-                announceFailures();
-                newest.forEach((event) => update(event.sourceId, event.railId));
-            })
-            .catch(() => {});
+        const list = document.getElementById("rails");
+        replace(list, "/rails").then(() => {
+            // A rail's event that arrived meanwhile may be newer than the list, or its rail was not in the page yet.
+            if (!list.isConnected) newest.forEach((event) => update(event.sourceId, event.railId));
+        });
     });
 }
