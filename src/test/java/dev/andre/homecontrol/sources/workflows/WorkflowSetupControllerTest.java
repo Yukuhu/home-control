@@ -397,7 +397,7 @@ class WorkflowSetupControllerTest extends WebSliceTest {
         String setup = mvc.perform(get("/setup")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(section(setup, "workflows"))
                 .contains("This workflow was written by a newer Home Control. It is kept as it is; upgrade Home Control to"
-                        + " use it again.")
+                        + " use it again. Until then the login password cannot be removed.")
                 .doesNotContain("Stored definition cannot be loaded", "remove-invalid", "Remove unreadable workflow");
 
         mvc.perform(post("/setup/workflows/w-bbbbbbbbbbbb/remove-invalid")).andExpect(status().isBadRequest());
