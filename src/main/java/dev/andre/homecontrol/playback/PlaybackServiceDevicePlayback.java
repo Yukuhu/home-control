@@ -11,7 +11,6 @@ import dev.andre.homecontrol.core.playback.ContentItem;
 import dev.andre.homecontrol.core.playback.DevicePlayback;
 import dev.andre.homecontrol.core.playback.Plan;
 import dev.andre.homecontrol.core.playback.PlaybackPlanner;
-import dev.andre.homecontrol.core.playback.PlayableRef;
 import dev.andre.homecontrol.core.playback.Route;
 import dev.andre.homecontrol.core.playback.ServiceLinks;
 import dev.andre.homecontrol.core.playback.SourceRef;
@@ -22,7 +21,6 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Set;
 
 /** {@link DevicePlayback} through the {@link PlaybackService}, for a device that plays on itself (ADR 0010). */
@@ -72,9 +70,8 @@ public class PlaybackServiceDevicePlayback implements DevicePlayback {
 
     @Override
     public Outcome play(String deviceId, ContentItem item, boolean fromStart) {
-        ContentItem played = fromStart ? item.withPlayables(fromStart(item.playables())) : item;
         try {
-            return switch (playback.attempt(played, deviceId, Set.of())) {
+            return switch (playback.attempt(item, deviceId, Set.of(), fromStart)) {
                 case PlayAttempt.Played attempt -> new Outcome.Played(attempt.route().key());
                 case PlayAttempt.Unroutable attempt -> new Outcome.Failed(Failure.NOT_PLAYABLE_HERE, attempt.reason());
                 case PlayAttempt.Failed attempt -> failed(attempt.cause());
@@ -111,12 +108,6 @@ public class PlaybackServiceDevicePlayback implements DevicePlayback {
             default -> Failure.FAILED;
         };
         return new Outcome.Failed(failure, cause.getMessage());
-    }
-
-    private static List<PlayableRef> fromStart(List<PlayableRef> playables) {
-        return playables.stream()
-                .map(ref -> ref instanceof SourceRef source ? source.fromStart() : ref)
-                .toList();
     }
 
     /** A first route that only opens a service's start page says so. */

@@ -92,11 +92,22 @@ function syncDeviceStyles() {
     }
 }
 
+// Play, and Start over beside it, which only a play that would go on from somewhere gets (offerStartOver).
+function allowPlay(allowed) {
+    document.getElementById("sheet-play").disabled = !allowed;
+    document.getElementById("sheet-start-over").disabled = !allowed;
+}
+
+function offerStartOver(offered) {
+    document.getElementById("sheet-start-over").hidden = !offered;
+}
+
 function previewFailed() {
     const routeEl = document.getElementById("sheet-route");
     routeEl.textContent = "Cannot plan this right now";
     routeEl.classList.add("unroutable");
-    document.getElementById("sheet-play").disabled = true;
+    allowPlay(false);
+    offerStartOver(false);
 }
 
 async function preview() {
@@ -105,7 +116,7 @@ async function preview() {
     const play = document.getElementById("sheet-play");
     routeEl.textContent = "Working out how to play this…";
     routeEl.classList.remove("unroutable");
-    play.disabled = true;
+    allowPlay(false);
     showPin(null);
     const query = new URLSearchParams({ source: current.source, item: current.item });
     let data;
@@ -118,6 +129,7 @@ async function preview() {
         if (seq !== previewSeq) return;
         routeEl.textContent = error.message;
         routeEl.classList.add("unroutable");
+        offerStartOver(false);
         return;
     }
     if (seq !== previewSeq) return;   // the user switched device meanwhile
@@ -125,6 +137,7 @@ async function preview() {
         routeEl.textContent = `Cannot play on ${data.deviceName}: ${data.reason}`;
         routeEl.classList.add("unroutable");
         play.textContent = "Play";
+        offerStartOver(false);
         showPin(data.pin);
         return;
     }
@@ -132,7 +145,8 @@ async function preview() {
     const what = data.plays ? `Play ${data.plays} on` : "Play on";
     routeEl.textContent = `${what} ${data.deviceName} · ${data.route.description}`;
     play.textContent = `Play on ${data.deviceName}`;
-    play.disabled = false;
+    offerStartOver(data.resumes);
+    allowPlay(true);
     showPin(data.pin);
 }
 
@@ -153,10 +167,10 @@ function watchAppLink(deviceId, deviceName) {
     }, APP_LINK_HINT_MS);
 }
 
-async function attempt(deviceId, skip) {
-    const play = document.getElementById("sheet-play");
-    play.disabled = true;
-    play.textContent = "Starting playback…";
+// fromStart plays the item from its beginning, also when a retry takes another route.
+async function attempt(deviceId, skip, fromStart) {
+    allowPlay(false);
+    document.getElementById("sheet-play").textContent = "Starting playback…";
     const request = { ...current };
     let response;
     let data;
@@ -164,7 +178,7 @@ async function attempt(deviceId, skip) {
         response = await fetch(`/devices/${encodeURIComponent(deviceId)}/play-attempt`, {
             method: "POST",
             headers: { Accept: "application/json" },
-            body: form({ source: request.source, item: request.item, skip }),
+            body: form({ source: request.source, item: request.item, skip, from: fromStart ? "start" : [] }),
         });
         data = await readJsonOrText(response);
     } catch {
@@ -172,7 +186,7 @@ async function attempt(deviceId, skip) {
         // front of this toast too.
         sheet().close();
         toast("Cannot reach the server");
-        play.disabled = false;
+        allowPlay(true);
         return;
     }
     if (response.ok && data.played) {
@@ -186,7 +200,7 @@ async function attempt(deviceId, skip) {
     // is inert (unclickable) in every browser. Close it before reporting any outcome, exactly
     // like the success path above, so the retry toast is actually usable.
     sheet().close();
-    play.disabled = false;
+    allowPlay(true);
     if (!data.route) {
         toast(data.message || "Cannot play this");
         return;
@@ -196,7 +210,10 @@ async function attempt(deviceId, skip) {
         current = request;
         toast(`${failed}. Next: ${data.next.description}`, {
             action: `Try ${data.next.description}`,
-            onAction: () => { current = request; attempt(deviceId, [...skip, data.route.key]).catch(playbackFailed); },
+            onAction: () => {
+                current = request;
+                attempt(deviceId, [...skip, data.route.key], fromStart).catch(playbackFailed);
+            },
         });
     } else {
         toast(`${failed}. There is no other way to play this on ${data.deviceName}.`);
@@ -205,7 +222,7 @@ async function attempt(deviceId, skip) {
 
 function playbackFailed() {
     sheet().close();
-    document.getElementById("sheet-play").disabled = false;
+    allowPlay(true);
     toast("Cannot play this");
 }
 
@@ -233,6 +250,7 @@ export function openPlaySheet(tile) {
     const art = document.getElementById("sheet-art");
     art.hidden = !d.artwork;
     if (d.artwork) art.src = d.artwork; else art.removeAttribute("src");
+    offerStartOver(false);   // the last item's
     sheet().showModal();
     announceToastsIn(sheet());
     selectDevice(target && sheet().querySelector(`[data-sheet-device="${CSS.escape(target)}"]`)
@@ -255,7 +273,10 @@ export function initPlaySheet() {
         const tile = event.target.closest("button.tile");
         if (tile?.dataset.item) openPlaySheet(tile);
     });
-    document.getElementById("sheet-play").addEventListener("click", () => attempt(target, []).catch(playbackFailed));
+    document.getElementById("sheet-play")
+        .addEventListener("click", () => attempt(target, [], false).catch(playbackFailed));
+    document.getElementById("sheet-start-over")
+        .addEventListener("click", () => attempt(target, [], true).catch(playbackFailed));
     document.getElementById("sheet-pin")?.addEventListener("submit", submitPin);
     sheet().addEventListener("close", () => {
         previewSeq++;

@@ -251,7 +251,8 @@ class JellyfinEndToEndTest extends FullAppTest {
                         .contains("data-item=\"" + SERIES + "\"").contains("TV series · 2019").doesNotContain(EPISODE);
                 HttpResponse<String> seriesPreview = send(browser,
                         get("/devices/kitchen-e2e/route-preview?source=jellyfin&item=" + SERIES));
-                assertThat(seriesPreview.body()).contains("\"playable\":true", "\"plays\":\"S2:E5 · The Long Night\"");
+                assertThat(seriesPreview.body()).contains("\"playable\":true", "\"plays\":\"S2:E5 · The Long Night\"",
+                        "\"resumes\":true");
                 int castRequests = kitchenCast.received("urn:x-cast:com.connectsdk", "").size();
                 HttpResponse<String> seriesOnKitchen = send(browser,
                         post("/devices/kitchen-e2e/play-attempt", Map.of("source", "jellyfin", "item", SERIES)));
@@ -262,6 +263,15 @@ class JellyfinEndToEndTest extends FullAppTest {
                         .isEqualTo(EPISODE);
                 assertThat(seriesRequest.payload().path("options").path("startPositionTicks").asLong(0))
                         .isEqualTo(6_120_000_000L);
+
+                // Started over, it is the same episode through the same receiver, from its beginning.
+                HttpResponse<String> startedOver = send(browser, post("/devices/kitchen-e2e/play-attempt",
+                        Map.of("source", "jellyfin", "item", SERIES, "from", "start")));
+                assertThat(startedOver.body()).contains("\"played\":true", "Cast with the Jellyfin receiver");
+                CastIncoming fromTheStart = kitchenCast.received("urn:x-cast:com.connectsdk", "").getLast();
+                assertThat(fromTheStart.payload().path("options").path("items").path(0).path("Id").asString(""))
+                        .isEqualTo(EPISODE);
+                assertThat(fromTheStart.payload().path("options").has("startPositionTicks")).isFalse();
 
                 // Nothing the browser received, and nothing in sources.json, holds the token.
                 assertThat(browserBodies).noneMatch(body -> body.contains(ACCESS_TOKEN) || body.contains("ApiKey"));
