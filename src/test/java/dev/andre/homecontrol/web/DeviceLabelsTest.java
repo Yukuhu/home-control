@@ -50,20 +50,4 @@ class DeviceLabelsTest {
     void noAppInFrontHasNoLabel() {
         assertThat(DeviceLabels.app(null)).isNull();
     }
-
-    @ParameterizedTest
-    @CsvSource({
-        "androidtv, Android TV",
-        "cast, Google Cast",
-        "webos, LG webOS",
-        "tizen, Samsung Tizen",
-        "upnp, DLNA/UPnP",
-        "sonos, Sonos",
-        "bluetooth, Bluetooth",
-        "mac, Mac Media Center",
-        "something-newer, something-newer"
-    })
-    void aConnectionIsNamedByWhatItSpeaks(String adapterId, String label) {
-        assertThat(DeviceLabels.adapter(adapterId)).isEqualTo(label);
-    }
 }

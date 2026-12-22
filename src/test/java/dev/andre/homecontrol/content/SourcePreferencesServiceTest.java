@@ -44,6 +44,17 @@ class SourcePreferencesServiceTest {
     }
 
     @Test
+    void theDefaultsAreTakenInAnyLetterCase() {
+        ContentProperties lowerCase = new ContentProperties(properties.rails(), properties.search(), "en-us", "us");
+        var service = new SourcePreferencesService(new JsonFileSourceSettings(dir.resolve("sources.json")), lowerCase, events);
+
+        SourcePreferences current = service.current();
+
+        assertThat(current.locale()).isEqualTo("en-US");
+        assertThat(current.region()).isEqualTo("US");
+    }
+
+    @Test
     void updateWritesAndPublishes() {
         Path file = dir.resolve("sources.json");
         SourcePreferencesService service = service(file);

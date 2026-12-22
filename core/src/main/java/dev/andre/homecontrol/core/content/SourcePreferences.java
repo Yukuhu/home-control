@@ -31,7 +31,7 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
 
     private static final Pattern RAIL_KEY = Pattern.compile("^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9._-]{0,63}$");
     private static final Pattern SOURCE_ID = Pattern.compile("^[a-z0-9][a-z0-9._-]{0,63}$");
-    private static final Pattern REGION_PATTERN = Pattern.compile("^[A-Z]{2}$");
+    private static final Pattern REGION_PATTERN = Pattern.compile("^[A-Za-z]{2}$");
     private static final int MAX_RAIL_ORDER = 200;
 
     public SourcePreferences {
@@ -55,11 +55,17 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
             }
         });
 
-        if (locale != null && !isLocale(locale)) {
-            throw new IllegalArgumentException("Use a language tag such as de-DE");
+        if (locale != null) {
+            if (!isLocale(locale)) {
+                throw new IllegalArgumentException("Use a language tag such as de-DE");
+            }
+            locale = canonical(locale);
         }
-        if (region != null && !isRegion(region)) {
-            throw new IllegalArgumentException("Use a two-letter country code such as DE");
+        if (region != null) {
+            if (!isRegion(region)) {
+                throw new IllegalArgumentException("Use a two-letter country code such as DE");
+            }
+            region = region.toUpperCase(Locale.ROOT);
         }
 
         providers = dedupeOrdered(providers);
@@ -244,13 +250,15 @@ public record SourcePreferences(List<String> railOrder, Set<String> hiddenRails,
      * {@code Locale.forLanguageTag} only checks BCP-47 syntax, so it happily round-trips words
      * that are not language codes at all (e.g. "english"). We additionally require the primary
      * subtag to be a real ISO 639 language code, which is what actually distinguishes "de-DE"
-     * from a typo.
+     * from a typo. The letter case does not matter, because the constructor keeps the {@link #canonical} one.
      */
     private static boolean isLocale(String locale) {
-        Locale parsed = Locale.forLanguageTag(locale);
-        String canonical = parsed.toLanguageTag();
-        boolean knownLanguage = Arrays.asList(Locale.getISOLanguages()).contains(parsed.getLanguage());
-        return canonical.equals(locale) && !canonical.equals("und") && knownLanguage;
+        String language = Locale.forLanguageTag(locale).getLanguage();
+        return canonical(locale).equalsIgnoreCase(locale) && Arrays.asList(Locale.getISOLanguages()).contains(language);
+    }
+
+    private static String canonical(String locale) {
+        return Locale.forLanguageTag(locale).toLanguageTag();
     }
 
     private static boolean isRegion(String region) {

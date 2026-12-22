@@ -220,12 +220,14 @@
         <p class="hint">If one TV shows up twice — for example as an Android TV and as a Cast receiver — merge them.</p>
         <form method="post" th:action="@{/setup/merge}">
             <label>Move
-                <select name="source">
+                <select name="source" required>
+                    <option value="">Choose a device</option>
                     <option th:each="device : ${paired}" th:value="${device.id()}" th:text="${device.name()}">Kitchen</option>
                 </select>
             </label>
             <label>into
-                <select name="target">
+                <select name="target" required>
+                    <option value="">Choose a device</option>
                     <option th:each="device : ${paired}" th:value="${device.id()}" th:text="${device.name()}">Shield</option>
                 </select>
             </label>

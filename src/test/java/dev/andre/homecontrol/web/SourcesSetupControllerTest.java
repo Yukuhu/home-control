@@ -270,6 +270,19 @@ class SourcesSetupControllerTest extends WebSliceTest {
     }
 
     @Test
+    void savesALanguageAndACountryTypedInAnotherLetterCaseInTheCanonicalOne() throws Exception {
+        ArgumentCaptor<UnaryOperator<SourcePreferences>> captor = captor();
+
+        mockMvc.perform(post("/setup/sources/preferences/locale").param("locale", "en-us").param("region", "us"))
+                .andExpect(flash().attribute("sourcesMessage", "Language and services saved"));
+
+        verify(sourcePreferences).update(captor.capture());
+        SourcePreferences result = captor.getValue().apply(SourcePreferences.defaults("de-DE", "DE"));
+        assertThat(result.locale()).isEqualTo("en-US");
+        assertThat(result.region()).isEqualTo("US");
+    }
+
+    @Test
     void theseFormsAreUnderTheGuardedPrefix() {
         assertThat(handlerMapping.getHandlerMethods().values())
                 .anyMatch(method -> method.getBeanType().equals(SourcesSetupController.class));

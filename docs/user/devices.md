@@ -174,7 +174,8 @@ no pairing.
   A receiver matched only by name is left alone when another device also has that name or
   that address: it stays under **Ready to add**, and **Add** makes it a device of its own.
 - If that guess is wrong, use **Split** on the device, or **Merge devices** to join two
-  entries. An Android TV pairing always stays with its own entry: merge the Cast entry into
+  entries. What you split off becomes a device of its own, named for example
+  *Living Room TV (Google Cast)*. An Android TV pairing always stays with its own entry: merge the Cast entry into
   the TV, not the other way round.
 - A Cast device's drawer has a volume slider, **Pause**, **Play**, **Mute**, **Unmute** and
   **Stop casting**. **Pause**, **Play** and **Stop casting** act on whatever is casting, also when

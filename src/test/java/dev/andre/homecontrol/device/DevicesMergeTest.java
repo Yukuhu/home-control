@@ -194,7 +194,7 @@ class DevicesMergeTest {
         Device split = devices.enrollment().split("10-0-0-5", "cast");
 
         assertThat(split.id()).isEqualTo("cast-10-0-0-5");
-        assertThat(split.name()).isEqualTo("Living Room TV (cast)");
+        assertThat(split.name()).isEqualTo("Living Room TV (Google Cast)");
         assertThat(split.kind()).isEqualTo(DeviceKind.CAST);
         assertThat(registry.findById("10-0-0-5").orElseThrow().hasAdapter("cast")).isFalse();
 

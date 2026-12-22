@@ -1,5 +1,6 @@
 package dev.andre.homecontrol.device;
 
+import dev.andre.homecontrol.core.AdapterNames;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceAdapter;
 import dev.andre.homecontrol.core.DeviceNotFoundException;
@@ -94,7 +95,7 @@ final class MergeAndSplit {
         Device device = registry.findById(id)
                 .orElseThrow(() -> new DeviceNotFoundException(NO_DEVICE_PREFIX + id));
         if (!device.hasAdapter(adapterId)) {
-            throw new IllegalArgumentException(device.name() + " has no " + adapterId + " connection");
+            throw new IllegalArgumentException(device.name() + " has no " + AdapterNames.of(adapterId) + " connection");
         }
         if (device.adapters().size() < 2) {
             throw new IllegalArgumentException(device.name() + " has only one connection; there is nothing to split");
@@ -104,7 +105,7 @@ final class MergeAndSplit {
             throw switchedOff(adapterId);
         }
         if (discoveries.boundToDeviceId(adapterId)) {
-            throw new IllegalArgumentException("The " + adapterId + " pairing belongs to " + device.name()
+            throw new IllegalArgumentException("The " + AdapterNames.of(adapterId) + " pairing belongs to " + device.name()
                     + " and cannot be split off; split the other connections instead");
         }
         Map<String, Map<String, String>> remaining = new LinkedHashMap<>(device.adapters());
@@ -115,7 +116,7 @@ final class MergeAndSplit {
                 .map(discovery -> discovery.hostOf(device))
                 .orElse(device.host());
         Device split = new Device(DeviceMatching.uniqueId(registry.findAll(), adapterId, host),
-                device.name() + " (" + adapterId + ")",
+                device.name() + " (" + AdapterNames.of(adapterId) + ")",
                 adapter.kind(), host,
                 Map.of(adapterId, device.adapterSettings(adapterId)), device.lastSeen());
         // One write, so a split that cannot be saved leaves the device whole and connected.
@@ -126,6 +127,6 @@ final class MergeAndSplit {
     }
 
     private static IllegalArgumentException switchedOff(String adapterId) {
-        return new IllegalArgumentException("The " + adapterId + " module is switched off");
+        return new IllegalArgumentException("The " + AdapterNames.of(adapterId) + " module is switched off");
     }
 }
