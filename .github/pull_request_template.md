@@ -25,3 +25,9 @@ because this project stays below 1.0 (docs/dev/ci-and-releases.md#releases).
 - [ ] Tests cover the changed behaviour
 - [ ] README or docs are updated if user-visible behaviour changed
 - [ ] No secrets, tokens or credentialed URLs in code, logs or fixtures
+
+If this PR… (tick what applies)
+
+- [ ] changes the format of a file under `/data`: the old format is still read, and migrated
+- [ ] adds or renames a property: it has a row in `docs/user/configuration.md`, and an old name keeps working (`LegacyPropertyNames`)
+- [ ] makes a decision that is hard to reverse: it has a record in `docs/adr/`
