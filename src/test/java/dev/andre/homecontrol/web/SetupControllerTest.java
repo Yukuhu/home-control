@@ -66,6 +66,17 @@ class SetupControllerTest extends WebSliceTest {
     }
 
     @Test
+    void theHintForAMissingDeviceLinksTheTroubleshootingGuide() throws Exception {
+        String page = mockMvc.perform(get("/setup")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String hint = page.substring(page.indexOf("<summary>Having trouble finding a device?</summary>"));
+
+        assertThat(hint.substring(0, hint.indexOf("</details>"))).contains("network_mode: host",
+                "href=\"https://github.com/Yukuhu/home-control/blob/main/docs/user/troubleshooting.md"
+                        + "#my-device-does-not-show-up\"");
+    }
+
+    @Test
     void beginningAndroidTvPairingAsksForTheCodeShownOnTheTv() throws Exception {
         mockMvc.perform(post("/setup/pair").param("host", "192.168.1.50").param("name", "Living Room Shield"))
                 .andExpect(status().isOk())

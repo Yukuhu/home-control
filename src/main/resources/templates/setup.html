@@ -75,7 +75,10 @@
         <details th:if="${#lists.isEmpty(discovered)}">
             <summary>Having trouble finding a device?</summary>
             <p class="hint">Check the network address in your TV's settings. If Home Control runs in Docker,
-                automatic discovery needs <code>network_mode: host</code>.</p>
+                automatic discovery needs <code>network_mode: host</code>. The
+                <a href="https://github.com/Yukuhu/home-control/blob/main/docs/user/troubleshooting.md#my-device-does-not-show-up"
+                   rel="noopener noreferrer">troubleshooting guide</a> covers firewalls, mesh Wi-Fi and
+                Docker Desktop.</p>
         </details>
         <ul>
             <li th:each="device : ${discovered}">
