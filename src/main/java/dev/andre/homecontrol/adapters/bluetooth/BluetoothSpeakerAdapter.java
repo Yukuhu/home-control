@@ -58,7 +58,7 @@ public class BluetoothSpeakerAdapter implements DeviceAdapter, AdapterDiscovery 
     public DeviceHandle connect(Device device, Consumer<DeviceState> onChange) {
         MpvPlayer player = new MpvPlayer(launcher, MpvPlayer.socketFor(properties.runtimeDir(), device.id()),
                 properties.playerStartTimeout(), properties.loadTimeout(),
-                properties.commandTimeout());
+                properties.commandTimeout(), properties.defaultVolume());
         AudioDeviceResolver audioDevices = new AudioDeviceResolver(launcher, properties.audioDeviceTemplate(),
                 properties.playerStartTimeout());
         BluetoothSpeakerSession session = sessions.open(device.id(), onClose ->

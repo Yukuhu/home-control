@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -74,6 +75,7 @@ public final class FakeMpv implements AutoCloseable {
     private final List<SocketChannel> clients = new CopyOnWriteArrayList<>();
     private final CountDownLatch quit = new CountDownLatch(1);
     private volatile Runnable beforeLastEvents = () -> { };
+    private volatile Set<String> unanswered = Set.of();
 
     // playback state, guarded by this
     private String path;
@@ -85,7 +87,6 @@ public final class FakeMpv implements AutoCloseable {
     private boolean everLoaded;
     private boolean closing;
     private boolean holdFileLoaded;
-    private boolean dropLoadReply;
     private String loadCommandError;
     private Map<String, String> metadata;
 
@@ -138,9 +139,20 @@ public final class FakeMpv implements AutoCloseable {
         holdFileLoaded = true;
     }
 
-    /** A busy player that never acknowledges loadfile. */
-    public synchronized void dropLoadReply() {
-        dropLoadReply = true;
+    /** Takes these commands, but neither carries them out nor answers them, like a player that is busy or just quitting. */
+    public void leaveUnanswered(String... names) {
+        unanswered = Set.of(names);
+    }
+
+    /** Closes its half of every connection, as mpv does when it quits, before the client can see that it is gone. */
+    public void stopReading() {
+        for (SocketChannel client : clients) {
+            try {
+                client.shutdownInput();
+            } catch (IOException _) {
+                // Already closed, so it reads nothing either.
+            }
+        }
     }
 
     public synchronized void rejectLoadCommands(String error) {
@@ -250,7 +262,6 @@ public final class FakeMpv implements AutoCloseable {
         } catch (IOException _) {
             // client gone
         }
-        clients.remove(client);
     }
 
     /** Ends the track once its duration has passed; ticks every 100 ms until the player quits. */
@@ -285,6 +296,9 @@ public final class FakeMpv implements AutoCloseable {
                 && dropNextGetProperty.getAndUpdate(remaining -> remaining > 0 ? remaining - 1 : 0) > 0) {
             return;
         }
+        if (!command.isEmpty() && unanswered.contains(command.getFirst())) {
+            return;
+        }
         ObjectNode response = JSON.createObjectNode();
         List<ObjectNode> events = new ArrayList<>();
         boolean quitAfter = false;
@@ -293,9 +307,6 @@ public final class FakeMpv implements AutoCloseable {
                 case "get_property" -> getProperty(command.size() > 1 ? command.get(1) : "", response);
                 case "set_property" -> setProperty(command.size() > 1 ? command.get(1) : "", request.path("command").path(2), response);
                 case "loadfile" -> {
-                    if (dropLoadReply) {
-                        return;
-                    }
                     if (loadCommandError != null) {
                         response.put("error", loadCommandError);
                     } else {

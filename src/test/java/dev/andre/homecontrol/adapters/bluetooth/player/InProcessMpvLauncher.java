@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -18,8 +19,12 @@ public final class InProcessMpvLauncher implements MpvLauncher {
     public volatile FakeMpv.Options options = FakeMpv.Options.defaults();
     public volatile IOException startFailure;
     public volatile Duration startDelay = Duration.ZERO;
+    /** mpv opens its socket only once this is at zero. */
+    public volatile CountDownLatch opensSocketAfter = new CountDownLatch(0);
     public volatile String version = FakeMpv.VERSION;
     public volatile Consumer<FakeMpv> beforeServing = fake -> { };
+    /** Runs on the caller's thread before {@link #run} answers, to act while a play still looks for its output. */
+    public volatile Runnable beforeRun = () -> { };
     /** The process is seen to exit before the client reads the events mpv sent just before quitting. */
     public volatile boolean exitsBeforeItsLastEvents;
 
@@ -40,12 +45,14 @@ public final class InProcessMpvLauncher implements MpvLauncher {
         double volume = volumeArg == null ? 100 : Double.parseDouble(volumeArg);
         FakeStartedProcess process = new FakeStartedProcess(nextPid.getAndIncrement());
         Duration delay = startDelay;
+        CountDownLatch opening = opensSocketAfter;
         FakeMpv.Options currentOptions = options;
         Consumer<FakeMpv> configure = beforeServing;
         boolean exitFirst = exitsBeforeItsLastEvents;
         Thread.ofVirtual().name("in-process-mpv-" + process.pid()).start(() -> {
             try {
                 simulateLatency(delay);
+                opening.await();
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 process.exit.complete(1);
@@ -85,6 +92,7 @@ public final class InProcessMpvLauncher implements MpvLauncher {
             throw startFailure;
         }
         runs.add(List.copyOf(arguments));
+        beforeRun.run();
         if (arguments.contains("--version")) {
             return version + "\n";
         }
