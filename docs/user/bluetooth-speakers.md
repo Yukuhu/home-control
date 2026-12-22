@@ -74,6 +74,14 @@ Plain Compose:
 docker compose -f compose.yaml -f compose.bluetooth.yaml up -d --build
 ```
 
+Every later `docker compose up` needs both files too: with `compose.yaml` alone, Compose creates the
+container anew without the module, its mounts and its rights. To have the plain commands in these
+guides use both, put this line in a file named `.env` beside `compose.yaml`:
+
+```text
+COMPOSE_FILE=compose.yaml:compose.bluetooth.yaml
+```
+
 CasaOS: import `casaos/docker-compose.bluetooth.yml` **instead of** `casaos/docker-compose.yml`
 (same app). Adjust `/run/user/1000/pulse` if the audio user is not uid 1000.
 

@@ -87,10 +87,11 @@ in the brackets.
 ### Docker Desktop on macOS or Windows
 
 Docker Desktop runs containers in a virtual machine, and multicast from your network does not reach it,
-`network_mode: host` or not. No device is found there, and Wake-on-LAN cannot switch a TV on. Use the bridge
-alternative at the end of `compose.yaml`, which publishes port 8080, and add your TVs by address. Cast receivers and
-Wi-Fi speakers can only be found, so they need Home Control on a Linux machine: a Raspberry Pi, a NAS or a small PC. A
-virtual machine does too if its network adapter is bridged to your network rather than behind NAT.
+`network_mode: host` or not. No device is found there, and Wake-on-LAN cannot switch a TV on. In `compose.yaml`, put
+`ports: ["8080:8080"]` in place of `network_mode: host`, as the comment below that line says, and add your TVs by
+address. Cast receivers and Wi-Fi speakers can only be found, so they need Home Control on a Linux machine: a Raspberry
+Pi, a NAS or a small PC. A virtual machine does too if its network adapter is bridged to your network rather than behind
+NAT.
 
 ### Mesh Wi-Fi, access points and switches
 

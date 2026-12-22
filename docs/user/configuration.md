@@ -172,9 +172,11 @@ sudo tar --numeric-owner -xpzf ~/home-control-data.tar.gz
 docker compose up -d
 ```
 
-`up -d` also starts the app where it has no container yet, as on a new machine. The files of an older version are
-upgraded at that start. Files of a newer one are refused with a message that says so: start at least the version that
-wrote them.
+`up -d` also starts the app where it has no container yet, as on a new machine. With Bluetooth speakers it needs
+[both Compose files](bluetooth-speakers.md#running-it), here and everywhere else in this guide.
+
+The files of an older version are upgraded at that start. Files of a newer one are refused with a message that says
+so: start at least the version that wrote them.
 
 **On CasaOS** the container is called `shield-remote`: use `docker stop shield-remote` for the first line and
 `docker start shield-remote` for the last, and run the lines between them in the directory above the data directory.
