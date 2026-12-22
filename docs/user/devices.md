@@ -329,6 +329,9 @@ See [Bluetooth speakers](bluetooth-speakers.md) for the full host checklist and 
 
 ## Discovery does not work
 
+[Troubleshooting](troubleshooting.md#my-device-does-not-show-up) goes through the usual reasons: a
+firewall, Docker Desktop, mesh Wi-Fi, VLANs. This section is about which network mDNS listens on.
+
 mDNS is multicast and does not cross a Docker bridge network. Either run with
 `network_mode: host` as the bundled compose file does, or add the device by address.
 

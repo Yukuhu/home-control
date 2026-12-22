@@ -7,6 +7,10 @@ body:
       value: |
         Thank you for taking the time to report this.
 
+        A device does not show up, or play fails? The
+        [troubleshooting guide](https://github.com/Yukuhu/home-control/blob/main/docs/user/troubleshooting.md)
+        has the usual causes and what each message means.
+
         **Before you paste anything:** remove API keys, tokens, pairing codes and any
         `user:password@` part of a URL. Issues here are public.
 

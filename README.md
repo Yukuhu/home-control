@@ -136,6 +136,7 @@ Every section this README used to hold now lives in one of these pages, under th
 - [Configuration](docs/user/configuration.md): every property and environment variable.
 - [Themes](docs/user/themes.md): choosing, installing, sharing and recovering themes.
 - [Security](docs/user/security.md): what is protected, secrets, reverse proxies, allowed hosts and origins.
+- [Troubleshooting](docs/user/troubleshooting.md): a device does not show up, what its status means, play fails.
 
 **Working on Home Control:**
 - [AGENTS.md](AGENTS.md): how to build and test, and the rules every change follows.
