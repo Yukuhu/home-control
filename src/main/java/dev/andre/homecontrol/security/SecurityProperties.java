@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * {@code home-control.security.*}. The secret never appears in {@link #toString()}. {@code resetLogin} removes a
- * forgotten login password, and the content sources' credentials it protects, at startup.
+ * forgotten login password, and the content sources' credentials and the workflows it protects, at startup.
  */
 @ConfigurationProperties("home-control.security")
 @Validated

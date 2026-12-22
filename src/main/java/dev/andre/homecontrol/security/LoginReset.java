@@ -13,9 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * {@code home-control.security.reset-login}, once. The first start with the setting removes the login and the
- * content sources' credentials and remembers that in /data, so a setting left in place never removes a new password
- * at a later restart. A start without the setting forgets that it ran.
+ * {@code home-control.security.reset-login}, once. The first start with the setting removes the login, the content
+ * sources' credentials and the workflows, which can hold credentials too, and remembers that in /data, so a setting
+ * left in place never removes a new password at a later restart. A start without the setting forgets that it ran.
  */
 final class LoginReset {
 
@@ -39,8 +39,9 @@ final class LoginReset {
             store.forgetLogin();
             AtomicFiles.write(marker, "The login password was reset; unset home-control.security.reset-login.\n"
                     .getBytes(StandardCharsets.US_ASCII), true);
-            log.warn("home-control.security.reset-login is set: removed the login password and the credentials of the"
-                    + " connected content sources; unset it again, then set a new password and reconnect them");
+            log.warn("home-control.security.reset-login is set: removed the login password, the credentials of the"
+                    + " connected content sources and the workflows; unset it again, then set a new password, reconnect"
+                    + " the sources and create the workflows again");
         } catch (IOException e) {
             throw StorageException.cannotWrite("Could not record the login reset in " + marker, e);
         }
