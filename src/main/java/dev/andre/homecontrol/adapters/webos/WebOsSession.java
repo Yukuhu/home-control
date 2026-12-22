@@ -257,6 +257,9 @@ public class WebOsSession implements DeviceHandle, InputListing {
             if (!connection.set(opened)) {
                 return Reconnector.Outcome.STOP; // closed while registering; the slot closed the connection
             }
+            if (asked.get()) {
+                log.info("{} accepts this server again", device.name());
+            }
             if (!key.equals(clientKey)) {
                 storeKey(settings.keyRef(), key);
             }
