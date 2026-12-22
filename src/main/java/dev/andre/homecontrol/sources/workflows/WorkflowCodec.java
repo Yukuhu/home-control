@@ -8,6 +8,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** JSON boundary for encrypted workflow definitions. It never propagates parser excerpts. */
 public final class WorkflowCodec {
     private static final int MAX_LENGTH = 16_384;
+    private static final String SCHEMA_VERSION_FIELD = "schemaVersion";
     private static final JsonMapper JSON = Json.MAPPER;
 
     public String encode(WorkflowDefinition definition) {
@@ -25,8 +26,8 @@ public final class WorkflowCodec {
         checkLength(encoded);
         try {
             JsonNode node = JSON.readTree(encoded);
-            if (node == null || !node.isObject() || !node.path("schemaVersion").isInt()) throw unsupported();
-            WorkflowDefinition definition = switch (node.path("schemaVersion").intValue()) {
+            if (node == null || !node.isObject() || !node.path(SCHEMA_VERSION_FIELD).isInt()) throw unsupported();
+            WorkflowDefinition definition = switch (node.path(SCHEMA_VERSION_FIELD).intValue()) {
                 case 1 -> WorkflowMigration.toV2(JSON.treeToValue(node, WorkflowMigration.V1Definition.class));
                 case WorkflowDefinition.SCHEMA_VERSION -> JSON.treeToValue(node, WorkflowDefinition.class);
                 default -> throw unsupported();
@@ -37,6 +38,16 @@ public final class WorkflowCodec {
             throw e;
         } catch (JacksonException | IllegalArgumentException _) {
             throw new WorkflowException(WorkflowException.Stage.WORKFLOW, "definition could not be parsed");
+        }
+    }
+
+    /** Whether a newer Home Control wrote this: only its version is read, because nothing else of it is known here. */
+    static boolean isFromNewerVersion(String encoded) {
+        try {
+            JsonNode version = JSON.readTree(encoded).path(SCHEMA_VERSION_FIELD);
+            return version.isInt() && version.intValue() > WorkflowDefinition.SCHEMA_VERSION;
+        } catch (JacksonException _) {
+            return false;
         }
     }
 

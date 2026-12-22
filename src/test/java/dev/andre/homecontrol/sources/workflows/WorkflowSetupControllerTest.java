@@ -17,6 +17,7 @@ import org.springframework.validation.BindingResult;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -374,6 +375,18 @@ class WorkflowSetupControllerTest extends WebSliceTest {
             mvc.perform(post("/setup/workflows/" + token + "/remove-invalid")).andExpect(status().isBadRequest());
         }
         verify(workflowStore, times(1)).removeInvalid(anyString(), any());
+    }
+
+    @Test void aWorkflowFromANewerVersionIsNamedAsThatAndCannotBeRemovedHere() throws Exception {
+        when(workflowStore.fromNewerVersion()).thenReturn(Set.of("w-bbbbbbbbbbbb"));
+        String setup = mvc.perform(get("/setup")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(section(setup, "workflows"))
+                .contains("This workflow was written by a newer Home Control. It is kept as it is; upgrade Home Control to"
+                        + " use it again.")
+                .doesNotContain("Stored definition cannot be loaded", "remove-invalid", "Remove unreadable workflow");
+
+        mvc.perform(post("/setup/workflows/w-bbbbbbbbbbbb/remove-invalid")).andExpect(status().isBadRequest());
+        verify(workflowStore, never()).removeInvalid(anyString(), any());
     }
 
     @Test void theListAndTheEditorShowWhatWasDone() throws Exception {
