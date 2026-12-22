@@ -1,8 +1,7 @@
 # 0007: Installable presentation packages with permanent built-in themes
 
-Date: 2026-10-02
-
-Status: Accepted
+**Date:** 2026-10-02
+**Status:** Accepted
 
 ## Context
 

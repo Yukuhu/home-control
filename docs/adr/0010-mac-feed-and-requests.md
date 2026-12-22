@@ -1,8 +1,7 @@
 # 0010: A paired Mac reads the rows and plays on itself
 
-Date: 2026-12-10
-
-Status: Proposed
+**Date:** 2026-12-10
+**Status:** Proposed
 
 ## Context
 

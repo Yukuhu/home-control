@@ -1,8 +1,7 @@
 # 0011: A paired Mac signs in to Jellyfin as Home Control's user
 
-Date: 2026-12-13
-
-Status: Proposed
+**Date:** 2026-12-13
+**Status:** Proposed
 
 ## Context
 

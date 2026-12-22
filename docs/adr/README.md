@@ -17,5 +17,10 @@ promises. Superseded decisions stay, marked as such.
 | [0009](0009-mac-media-center-protocol.md) | Mac Media Center control protocol | Accepted | 2026-12-06 |
 | [0010](0010-mac-feed-and-requests.md) | A paired Mac reads the rows and plays on itself | Proposed | 2026-12-10 |
 | [0011](0011-mac-jellyfin-sign-in.md) | A paired Mac signs in to Jellyfin as Home Control's user | Proposed | 2026-12-13 |
+| [0012](0012-persistent-logins.md) | Logins outlive sessions in a store of their own | Accepted | 2026-10-03 |
+| [0013](0013-sports-item-identity.md) | A sports event is known by its UID, not by when it starts | Accepted | 2026-10-03 |
+| [0014](0014-android-tv-identity.md) | An Android TV is known by its certificate, not by its address | Accepted | 2026-10-03 |
 
-New decisions copy the header of 0001 (date, status, context) and take the next number.
+New decisions take the next number and start as 0012 does: the number and the decision as the title, then the lines
+**Date**, **Status** and, where something else led to it, **Context** and **Spec**, in bold. 0012 to 0014 were written
+down in December 2026; their date is the day of the decision.

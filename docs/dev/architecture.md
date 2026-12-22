@@ -164,6 +164,39 @@ module; `src/test/java/dev/andre/homecontrol/TestArchitectureTest.java` keeps th
 packages. A source's own types are tested in its module; tests that need every module, such as the route keys and the
 application's preference ladder, sit in `playback`.
 
+## Adding a device adapter or content source
+
+Every adapter and every source is a module that can be switched off. `adapters/sonos` is a small adapter to copy from,
+and `sources/tmdb` a source with a credential. Where a step is checked, the test that checks it is named.
+
+1. **The switch.** Add the module to `config.Module` with its default, and put `@ConditionalOnModule(Module.…)` on its
+   `…Configuration`. Switched off, it leaves no bean, route, setup section or file behind (`ModulesOffSmokeTest`, and
+   the [module switches](testing.md#module-switches) of the tests).
+2. **The settings.** A `…Properties` record binds `home-control.<module>.*`, with a bound on every number and duration
+   (`SettingBoundsTest` finds them by itself). The defaults go in `application.yaml`, and each property gets a row in
+   `docs/user/configuration.md`.
+3. **An adapter:**
+   - The wire protocol goes in the `protocols` module, in `adapters/<device>/protocol`, without Spring.
+   - `core.DeviceAdapter` declares the capabilities; `core.AdapterDiscovery` finds devices on the network. The device
+     gets a `DeviceKind` and a name in `core.AdapterNames`, and `FeaturesMatchCapabilitiesTest` a line.
+   - The session is made of the parts in `adapters.support`, takes its waits as a `…Timings` record, and fails through
+     `DeviceCalls`; see [Fakes and fixtures](testing.md#fakes-and-fixtures).
+   - A pairing key is a device secret, with a `PairingKeys.Family` of its own, so that forgetting the device removes it.
+4. **A source:**
+   - `core.content.ContentSource` offers the rails and the search. All requests go through `sources.http`; see
+     [ADR 0005](../adr/0005-outbound-http-for-content-sources.md).
+   - A source that plays through references of its own brings its routes and their strategy; see
+     [ADR 0004](../adr/0004-device-control-from-sources.md).
+   - A credential is an account secret, which needs the household login, and gets a name in `LoginService`.
+5. **The setup page.** A `SetupSection` and its template `fragments/<id>-setup.html`, added to `WebSliceTest`'s
+   `@Import`.
+6. **The tests.** A `Fake…` that speaks the real protocol, with answers recorded from a real device or service. A device
+   that can be played on, a new way to play and a new kind of secret each join `SecretsStayOnTheServerEndToEndTest`.
+7. **The libraries.** A new library needs its checksums ([Dependency verification](testing.md#dependency-verification))
+   and a place in the groups of `.github/dependabot.yml` (`DependabotConfigTest`).
+8. **The guides.** A section in `docs/user/devices.md` or `docs/user/sources.md`, the lists at the top of `README.md`,
+   and the areas in `.github/ISSUE_TEMPLATE/1-bug.yml` and `2-feature.yml`, which name the sources.
+
 ## Progress measures
 
 The roadmap's measures, updated by each workstream that moves them.

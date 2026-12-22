@@ -1,8 +1,7 @@
 # 0008: Automatic dependency checksum updates in the existing PR
 
-Date: 2026-10-04
-
-Status: Accepted
+**Date:** 2026-10-04
+**Status:** Accepted
 
 ## Context
 
