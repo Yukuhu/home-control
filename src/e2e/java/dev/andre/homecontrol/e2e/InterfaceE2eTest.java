@@ -107,10 +107,17 @@ class InterfaceE2eTest extends E2eApplicationTest {
             page.navigate("/?device=living&remote=open");
             Locator buttons = page.getByRole(AriaRole.TAB, new Page.GetByRoleOptions().setName("Buttons"));
             Locator touchpad = page.getByRole(AriaRole.TAB, new Page.GetByRoleOptions().setName("Touchpad"));
+            Locator panel = page.getByRole(AriaRole.TABPANEL);
+            assertThat(panel).hasAccessibleName("Buttons");
+            assertThat(panel.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("OK"))).isVisible();
+            for (Locator tab : List.of(buttons, touchpad)) {
+                assertThat(tab).hasAttribute("aria-controls", panel.getAttribute("id"));
+            }
             buttons.focus();
 
             page.keyboard().press("ArrowRight");
 
+            assertThat(panel).hasAccessibleName("Touchpad");
             assertThat(touchpad).isFocused();
             assertThat(touchpad).hasAttribute("aria-selected", "true");
             assertThat(buttons).hasAttribute("aria-selected", "false");

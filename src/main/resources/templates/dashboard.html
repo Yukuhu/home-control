@@ -74,10 +74,11 @@
 
     <th:block th:if="${remoteKeys}">
         <div class="mode-switch" role="tablist" aria-label="Remote layout" data-mode-switch>
-            <button type="button" role="tab" data-mode="buttons" aria-selected="true">Buttons</button>
-            <button type="button" role="tab" data-mode="touchpad" aria-selected="false">Touchpad</button>
+            <button type="button" role="tab" id="mode-buttons" data-mode="buttons" aria-controls="remote-layout" aria-selected="true">Buttons</button>
+            <button type="button" role="tab" id="mode-touchpad" data-mode="touchpad" aria-controls="remote-layout" aria-selected="false">Touchpad</button>
         </div>
-        <div class="remote-body">
+        <!--/* One panel for both tabs, named after the chosen one: most of its keys stay when the touchpad comes. */-->
+        <div class="remote-body" id="remote-layout" role="tabpanel" aria-labelledby="mode-buttons">
             <div id="touchpad" class="touchpad" tabindex="0" role="application" th:attr="data-device=${id}"
                  aria-label="Touchpad: tap for OK, swipe to move, hold for a long press"
                  aria-describedby="touchpad-help">

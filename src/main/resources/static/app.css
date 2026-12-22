@@ -210,7 +210,9 @@ kbd { font: var(--font-size-caption) var(--font-mono); padding: .15rem .25rem; b
 .touchpad.active { border-color: var(--accent); }
 /* Held down, a button repeats: a long touch must not select its text or bring up a menu. */
 .remote-controls button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.touchpad[aria-disabled=true], .remote-controls[aria-disabled=true] { opacity: var(--opacity-disabled); }
+.touchpad[aria-disabled=true] { opacity: var(--opacity-disabled); }
+/* The buttons still send their keys, as Power may wake the device: they only step back, and stay readable. */
+.touchpad[aria-disabled=true] ~ .remote-controls { opacity: .8; }
 .drawer[data-mode=touchpad] .touchpad { display: block; }
 .drawer[data-mode=touchpad] .remote-controls > :not(.essential) { display: none; }
 .sheet { width: min(calc(100% - 2rem), 500px); max-height: 90dvh; overflow-y: auto; margin: auto; padding: 1.5rem; border: 1px solid var(--dialog-border); border-radius: var(--radius-sheet); background: var(--sheet-bg); color: var(--fg); box-shadow: var(--sheet-shadow); }
