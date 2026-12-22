@@ -23,6 +23,8 @@ class CommitMessagesTest {
                 feat: GET /health answers ok without a login
                 fix(web): the setup page keeps its scroll position
                 build(deps): bump org.bouncycastle:bcprov-jdk18on from 1.85 to 1.86
+                build(deps-dev): bump c8 from 10.1.3 to 10.1.4 in /scripts/pr-summary
+                fix(deps): raise Tomcat above the version Spring Boot manages
                 refactor!: core becomes a Gradle module of its own
                 revert: feat: a feature that broke the build
                 Revert "feat: GET /health answers ok without a login"
@@ -50,6 +52,35 @@ class CommitMessagesTest {
                 .contains("Not a Conventional Commit: fix: \n")
                 .contains("Not a Conventional Commit: Fix: a capital type")
                 .doesNotContain("this one is fine");
+    }
+
+    /** A feature or a fix releases the app, so one of what is not in it would release the same app again. */
+    @Test
+    void aFeatureOrFixOfWhatNeverShipsFailsWithTheTypeToWrite() throws Exception {
+        Result result = check("""
+                fix(ci): retry a download that Maven Central throttled
+                feat(test): a fake Sonos speaker
+                fix(tests): wait for the speaker instead of a second
+                feat(e2e): a page object for the remote
+                fix(build): raise commons-lang3 on the build classpath
+                fix(docs): correct a link
+                fix(deps-dev): bump c8 from 10.1.3 to 10.1.4
+                fix(web): the setup page keeps its scroll position
+                ci: share the dependencies
+                """);
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(result.output())
+                .contains("Releases an unchanged app: fix(ci): retry a download that Maven Central throttled"
+                        + " (write ci: instead)\n")
+                .contains("Releases an unchanged app: feat(test): a fake Sonos speaker (write test: instead)\n")
+                .contains("instead of a second (write test: instead)\n")
+                .contains("a page object for the remote (write test: instead)\n")
+                .contains("on the build classpath (write build: instead)\n")
+                .contains("correct a link (write docs: instead)\n")
+                .contains("bump c8 from 10.1.3 to 10.1.4 (write build: instead)\n")
+                .contains("7 commit message(s)")
+                .doesNotContain("scroll position", "share the dependencies");
     }
 
     @Test

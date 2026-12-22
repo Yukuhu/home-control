@@ -14,7 +14,7 @@ What runs on every push and pull request, and how releases are made.
 | Verify dependency checksums | Tests the Python scripts, and resolves all dependency configurations, and the formatter Spotless fetches, before the builds and browser tests. For a Dependabot update needing metadata, prepares a candidate and waits for an automatic commit and strict rerun. |
 | Update dependency checksums | Independently verifies new hashes on a fresh runner, commits metadata to the existing Dependabot PR, and triggers strict CI on that commit. |
 | Share the dependencies with the other jobs | On a push to `main`, if there is no copy of exactly this build's dependencies yet, downloads and verifies all of them and saves them for the jobs of later runs; see [Shared dependencies](#shared-dependencies). No other job waits for it. |
-| Build the jar | Builds the one jar of the run and works out its version; every image that is tested or published is built from it. |
+| Build the jar | Decides with `scripts/release-plan.sh` whether the run releases, and as which version, and builds the one jar of the run; every image that is tested or published is built from it. |
 | Build and test | Runs `./gradlew build` with every module's tests and uploads their results and reports, with one coverage report for all modules. |
 | Build the self-contained image | Builds `Dockerfile` from source, as `docker compose up --build` does, without pushing it. |
 | Smoke-test the image on amd64, arm64 | Builds the image that is published from the run's jar, natively on each architecture, starts it with only the rights `compose.yaml` and the CasaOS manifest leave it, waits until its healthcheck reports it healthy, has it store a login password, also as root as on CasaOS, and checks that running out of memory stops it with exit code 3; for a release, it pushes that image by digest. |
@@ -126,14 +126,16 @@ messages, and a push to `main` releases automatically:
 |---|---|
 | `feat:` | Minor bump |
 | `fix:`, `revert:` | Patch bump |
-| `docs:`, `ci:`, `chore:`, `test:`, `refactor:`, `build:` | No release |
+| `docs:`, `ci:`, `chore:`, `test:`, `refactor:`, `build:` | No release, unless [what ships](#updates-of-what-ships) has changed: then a patch bump |
 | A breaking change: `!` before the colon, or a line of the body that begins with the words breaking change | No release: the run stops with an error |
 
 These are the types `scripts/check-commits.sh` accepts. It refuses `perf:`, which the changelog action
-would release as a patch, so a performance improvement worth releasing is a `fix:`.
+would release as a patch, so a performance improvement worth releasing is a `fix:`. It also refuses a `feat` or
+`fix` with the scope `ci`, `test`, `tests`, `e2e`, `build`, `docs` or `deps-dev`, which would release an app in which
+nothing has changed: such a change takes that part's own type, such as `ci: …`.
 
 A breaking change makes the changelog action propose 1.0.0. This project stays below 1.0 until that is
-chosen deliberately, by changing the check in the `Build the jar` job, so the job stops with an error
+chosen deliberately, by changing the check in `scripts/release-plan.sh`, so the `Build the jar` job stops with an error
 instead of releasing. It does so on a pull request that changes code too, before merging. A pull
 request that changes only documentation does not build the jar, and `scripts/check-commits.sh` reads
 only subjects and lets a `!` through, so nothing stops a breaking change there. Once such a commit is
@@ -150,10 +152,67 @@ To clear a breaking change that reached `main`, revert it with `git revert <hash
 a reverted commit out together with its revert, so the next run of `main` releases again. Then land
 the change once more with a message that is not breaking.
 
+### Updates of what ships
+
+A library or a base image that reaches the household is released when its update reaches `main`, whatever its
+commit is called. So Dependabot's `build(deps): …` releases a patch if it changes what is in the app or its image, and
+an update of a build or test tool releases nothing.
+
+If no commit since the last release is a feature or a fix, `scripts/release-plan.sh` has `scripts/shipped-changes.sh`
+compare this commit with the last release:
+
+- **the libraries in the jar:** the third-party part of the classpath `bootJar` packs. Gradle resolves it in a copy of
+  each of the two commits, so nothing has to be recorded with a release. That takes a minute or so, and happens only
+  if a file has changed since the last release that can change a library: the build scripts, `gradle/`, or one the
+  script does not know. `scripts/check-shipped-libraries.sh` checks in every `Build the jar` job that the list is the
+  one in the jar, so that a test tool never gets onto it;
+- **the base image:** the image and digest in the last `FROM` of the `Dockerfile`, which the plain and the
+  `-bluetooth` image share. The other stages only build.
+
+If they differ, the run releases a patch, and its notes name what changed:
+
+```text
+### Dependency updates
+
+* The base image eclipse-temurin:25-jre, rebuilt: sha256:9d77fb5aea60 to sha256:daac5882d913
+* tools.jackson.core:jackson-databind: 3.3.0 to 3.3.1
+```
+
+If they cannot be compared, for example because a download fails, the job fails and nothing is released. Run it again.
+If it keeps failing, a `feat:` or `fix:` commit releases without the comparison. When there is one anyway, nothing is
+compared, and an update goes out with that release without being named in its notes.
+
+Two updates are not seen. A library copied into the repository, such as htmx in `static/vendor`, looks like any other
+source file, so commit its update as a `fix:`. The packages that the `-bluetooth` image installs from Ubuntu have no
+version here; a release installs them anew when the base image has changed.
+
+To see what an update would release, compare two commits. It takes a JDK:
+
+```bash
+scripts/shipped-changes.sh v0.24.2 v0.25.0
+```
+
+### From the version to the image
+
 A release builds the jar with that version, publishes the multi-arch image, then
 creates the tag and the GitHub release from the generated changelog — in that
 order, so a failed build never leaves a tag pointing at an image that was never
 pushed.
+
+An older run of `main` that is started again releases nothing once a newer version is out, because that would
+move `latest` back to older code. `scripts/release-plan.sh` sees to it when all jobs run again. When only the failed
+ones do, the two jobs that publish images stop with an error (`scripts/check-newest-release.sh`).
+
+The `Release` job stops with an error of its own when it is started again after it had pushed its tag. The image is
+out under all its tags by then, but what comes after the tag may be missing. Make the GitHub release by hand, with the
+notes that the run keeps among its artifacts:
+
+```bash
+gh run download <run id> --name release-notes
+gh release create v0.27.0 --verify-tag --title v0.27.0 --notes-file notes.md
+```
+
+Only CI can sign the attestation, and only CI publishes the `-bluetooth` image; both come with the next release.
 
 The image that is published is the image that was tested. The `Build the jar` job
 builds the one jar of a run. The `Smoke-test the image on amd64` and `… on arm64`

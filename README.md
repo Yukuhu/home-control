@@ -55,8 +55,9 @@ Swap `build: .` for `image: ghcr.io/yukuhu/home-control:latest` in
 | `0.1.0`, `0.1` | A specific release |
 | `sha-<commit>` | One exact commit |
 
-Every releasable commit on `main` is released immediately, so `latest` is both
-the newest release and the newest code.
+Every new feature, every fix, and every update of a library or the base image that ships is
+released as soon as it is on `main`, so `latest` is never behind on any of them. See
+[Releases](docs/dev/ci-and-releases.md#releases).
 
 ### The user the image runs as
 
