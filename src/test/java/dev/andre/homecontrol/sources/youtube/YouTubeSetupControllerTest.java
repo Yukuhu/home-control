@@ -12,7 +12,10 @@ import org.springframework.web.servlet.FlashMap;
 
 import java.net.URI;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,6 +128,20 @@ class YouTubeSetupControllerTest extends WebSliceTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("https://www.google.com/device")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("hx-trigger=\"every 3s\"")))
                 .andExpect(header().doesNotExist("HX-Refresh"));
+    }
+
+    /** The page's script turns the instant into the browser's time; without it, the server's hour names its zone. */
+    @Test
+    void theHourTheCodeExpiresAtCarriesItsInstantAndNamesItsZone() throws Exception {
+        Instant expiry = Instant.parse("2026-09-16T10:30:00.123456789Z");
+        given(youTubeSetup.authorizationStatus()).willReturn(new YouTubeAuthorizationService.Status(
+                YouTubeAuthorizationService.State.PENDING, "GQVQ-JKEC", URI.create("https://www.google.com/device"),
+                expiry, null));
+        String here = DateTimeFormatter.ofPattern("HH:mm z", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(expiry);
+
+        mockMvc.perform(get("/setup/sources/youtube/authorization"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "<time datetime=\"2026-09-16T10:30:00Z\">" + here + "</time>")));
     }
 
     @Test

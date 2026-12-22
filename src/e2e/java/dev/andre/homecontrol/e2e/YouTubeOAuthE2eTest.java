@@ -18,8 +18,12 @@ import org.springframework.web.util.HtmlUtils;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -116,6 +120,33 @@ class YouTubeOAuthE2eTest extends E2eApplicationTest {
             assertThat(page.locator("#youtube")).containsText("Connected as Andre at Home");
             org.assertj.core.api.Assertions.assertThat(page.content()).doesNotContain(
                     "GOCSPX-fixtureClientSecret", "1//0gFixture", "ya29.", "browser-code");
+        }
+    }
+
+    /** The server runs in UTC unless its TZ is set, and half an hour more tells the two apart whatever the clocks do. */
+    @BrowserTest
+    void theHourTheCodeExpiresAtIsTheBrowsersOwn(String browser) {
+        ZoneId kolkata = ZoneId.of("Asia/Kolkata");
+        GOOGLE.respond("POST", "/oauth/device/code", FakeGoogleServer.Canned.fixture(200, "oauth-device-code.json"));
+        GOOGLE.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(428, "oauth-token-pending.json"));
+        try (BrowserSession session = Browsers.openIn(kolkata, browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            page.navigate("/setup");
+            Locator section = page.locator("#youtube");
+            fillInTheClient(section);
+            section.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Use a device code")).click();
+
+            Locator time = section.locator("#youtube-authorization time");
+            Instant expiry = Instant.parse(time.getAttribute("datetime"));
+            String localTime = DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH).withZone(kolkata).format(expiry);
+            assertThat(time).hasText(localTime);
+
+            // Every three seconds the server sends this part again, with its own hour in it.
+            page.waitForResponse("**/setup/sources/youtube/authorization", () -> { });
+            page.waitForResponse("**/setup/sources/youtube/authorization", () -> { });
+            assertThat(time).hasText(localTime);
+        } finally {
+            GOOGLE.respond("POST", "/oauth/token", FakeGoogleServer.Canned.fixture(200, "oauth-token-granted.json"));
         }
     }
 
