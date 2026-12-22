@@ -6,6 +6,8 @@ import { holdFocus } from "./focus.js";
 
 export const APP_LINK_HINT_MS = 5000;
 
+const UNREACHABLE = "Cannot reach the server";
+
 const sheet = () => document.getElementById("play-sheet");
 let current = null;   // { source, item, title }
 let target = null;    // device id
@@ -59,7 +61,7 @@ async function submitPin(event) {
         toast(data.message, { ok: true });
         preview().catch(previewFailed);
     } catch {
-        errorEl.textContent = "Cannot reach the server";
+        errorEl.textContent = UNREACHABLE;
         errorEl.hidden = false;
     } finally {
         button.disabled = false;
@@ -122,12 +124,14 @@ async function preview() {
     routeEl.textContent = "Working out how to play this…";
     routeEl.classList.remove("unroutable");
     allowPlay(false);
+    play.textContent = "Play"; // the last play may have left "Starting playback…" there
     showPin(null);
     const query = new URLSearchParams({ source: current.source, item: current.item });
     let data;
     try {
         const response = await fetch(`/devices/${encodeURIComponent(target)}/route-preview?${query}`,
-            { headers: { Accept: "application/json" } });
+            { headers: { Accept: "application/json" } })
+            .catch(() => { throw new Error(UNREACHABLE); }); // the browser's own words for it differ
         data = await readJsonOrText(response);
         if (!response.ok) throw new Error(data.message || "Cannot plan this right now");
     } catch (error) {
@@ -141,7 +145,6 @@ async function preview() {
     if (!data.playable) {
         routeEl.textContent = `Cannot play on ${data.deviceName}: ${data.reason}`;
         routeEl.classList.add("unroutable");
-        play.textContent = "Play";
         offerStartOver(false);
         showPin(data.pin);
         return;
@@ -190,7 +193,7 @@ async function attempt(deviceId, skip, fromStart) {
         // Same reasoning as the outcome branches below: the modal sheet would otherwise sit in
         // front of this toast too.
         sheet().close();
-        toast("Cannot reach the server");
+        toast(UNREACHABLE);
         allowPlay(true);
         return;
     }

@@ -1,11 +1,13 @@
 package dev.andre.homecontrol.e2e;
 
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
@@ -54,6 +56,33 @@ class PlaySheetFailureE2eTest extends E2eApplicationTest {
             assertThat(page.locator("#play-sheet")).not().hasAttribute("open", "");
             assertThat(page.locator("#sheet-play")).isEnabled();
             org.assertj.core.api.Assertions.assertThat(fakeDevices.recorded("living")).isEmpty();
+        }
+    }
+
+    /** Neither what the last play left on the button nor the browser's own words for a failed request. */
+    @BrowserTest
+    void theNextTitlesSheetSaysNothingOfTheLastPlay(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.route("**/play-attempt", Route::abort);
+            page.navigate("/?device=living");
+            page.locator("button.tile[data-item='clip-1']").click();
+            Locator play = page.locator("#sheet-play");
+            play.click();
+            assertThat(page.locator("#toast .toast-text")).hasText("Cannot reach the server");
+            AtomicReference<Route> preview = new AtomicReference<>();
+            page.route("**/route-preview?*", preview::set);
+
+            page.locator("button.tile[data-item='clip-2']").click();
+            page.waitForCondition(() -> preview.get() != null);
+            assertThat(page.locator("#sheet-title")).hasText("Sintel");
+            assertThat(play).hasText("Play");
+            assertThat(play).isDisabled();
+            preview.get().abort();
+
+            assertThat(page.locator("#sheet-route")).hasText("Cannot reach the server");
+            assertThat(play).hasText("Play");
+            assertThat(play).isDisabled();
         }
     }
 
