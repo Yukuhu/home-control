@@ -294,7 +294,10 @@ what failed:
   (tizen-192-168-1-30) since it was connected: IOException: Could not open
   wss://192.168.1.30:8002/api/v2/channels/samsung.remote.control: ConnectException`. A line that says `Lost the
   connection` often comes before it. Nearly all the retries that follow show only at DEBUG, as does a device that is
-  simply off since the start.
+  simply off since the start;
+- a dashboard row that kept Home Control waiting for more than 30 seconds, for example `Rail jellyfin/latest took 47 s
+  to load`: the content source and the row's id. One slow source takes at most half of the loads that run at
+  once, so the others usually go on.
 
 A dashboard row that cannot load, a search that fails and a content source that cannot be connected in **Setup** say why
 on the page; the log usually has nothing about them.

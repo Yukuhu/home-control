@@ -276,6 +276,7 @@ home-control:
       scheduler-enabled: true
       tick: 15s
       retry-after-failure: 1m
+      # Of these, one source takes at most half, so a slow server leaves the other sources room.
       max-concurrent-fetches: 4
       # Per-source override of the source's default refresh interval, e.g. jellyfin: 10m
       refresh-intervals: {}

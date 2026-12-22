@@ -15,16 +15,17 @@ import org.springframework.context.event.EventListener;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
@@ -37,6 +38,8 @@ import java.util.function.Supplier;
 public class RailCache implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(RailCache.class);
+    /** A load that takes longer is logged: the page shows old rows meanwhile, and nothing says which source is slow. */
+    private static final Duration SLOW_LOAD = Duration.ofSeconds(30);
 
     private final ContentSources sources;
     private final RailPreferences preferences;
@@ -44,7 +47,7 @@ public class RailCache implements SmartLifecycle {
     private final Clock clock;
     private final ContentProperties.Rails properties;
     private final ExecutorService fetches;
-    private final Semaphore permits;
+    private final FetchPermits permits;
     /**
      * Starts at the clock's milliseconds times a thousand, so a restarted cache counts on from above anything the one
      * before it reached: an open dashboard keeps the versions it saw and takes only newer ones. Still below 2^53, where
@@ -83,7 +86,7 @@ public class RailCache implements SmartLifecycle {
         this.clock = clock;
         this.properties = properties.rails();
         this.fetches = fetches;
-        this.permits = new Semaphore(this.properties.maxConcurrentFetches());
+        this.permits = new FetchPermits(this.properties.maxConcurrentFetches());
         this.versions = new AtomicLong(clock.millis() * 1000);
     }
 
@@ -107,7 +110,7 @@ public class RailCache implements SmartLifecycle {
                 }
             }
         }
-        toStart.forEach(this::start);
+        startInTurn(toStart);
     }
 
     public synchronized List<RailSnapshot> peek() {
@@ -223,7 +226,18 @@ public class RailCache implements SmartLifecycle {
                 }
             }
         }
-        due.forEach(this::start);
+        startInTurn(due);
+    }
+
+    /** Starts one rail of each source after the other, so that a source with many does not come before all the rest. */
+    private void startInTurn(List<Entry> toStart) {
+        Map<String, Queue<Entry>> bySource = new LinkedHashMap<>();
+        toStart.forEach(entry -> bySource.computeIfAbsent(entry.descriptor.sourceId(), _ -> new ArrayDeque<>())
+                .add(entry));
+        while (!bySource.isEmpty()) {
+            bySource.values().forEach(own -> start(own.remove()));
+            bySource.values().removeIf(Queue::isEmpty);
+        }
     }
 
     public void reconcile() {
@@ -344,7 +358,7 @@ public class RailCache implements SmartLifecycle {
         Optional<ContentSource> source = sources.find(descriptor.sourceId());
         RailSnapshot published;
         try {
-            permits.acquire();
+            permits.acquire(descriptor.sourceId());
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             synchronized (this) {
@@ -354,9 +368,11 @@ public class RailCache implements SmartLifecycle {
             return;
         }
         if (dropped(entry)) {
-            permits.release();
+            permits.release(descriptor.sourceId());
             return;
         }
+        Instant began = clock.instant();
+        boolean loaded = false;
         try {
             if (source.isEmpty()) {
                 published = fail(entry, descriptor.sourceId() + " is switched off", () -> Duration.ofMinutes(15));
@@ -365,6 +381,7 @@ public class RailCache implements SmartLifecycle {
                 Supplier<Duration> interval = () -> preferences.refreshInterval(found);
                 try {
                     Rail rail = found.rail(descriptor.id());
+                    loaded = true;
                     published = succeed(entry, rail, interval);
                 } catch (ContentSourceException e) {
                     published = fail(entry, e.getMessage(), interval);
@@ -378,13 +395,22 @@ public class RailCache implements SmartLifecycle {
                 }
             }
         } finally {
-            permits.release();
+            permits.release(descriptor.sourceId());
         }
+        logIfSlow(descriptor, Duration.between(began, clock.instant()), loaded);
         if (published != null) {
             events.publishEvent(new RailUpdatedEvent(published));
         }
         if (takeLoadAgain(entry)) {
             start(entry);
+        }
+    }
+
+    /** The rail's key and nothing the source said, which could hold an address or a key. */
+    private static void logIfSlow(RailDescriptor descriptor, Duration took, boolean loaded) {
+        if (took.compareTo(SLOW_LOAD) > 0) {
+            log.info("Rail {}/{} took {} s to {}", descriptor.sourceId(), descriptor.id(), took.toSeconds(),
+                    loaded ? "load" : "fail");
         }
     }
 
