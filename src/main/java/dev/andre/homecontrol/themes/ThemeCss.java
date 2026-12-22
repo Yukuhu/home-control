@@ -248,6 +248,11 @@ final class ThemeCss {
             String alias = "[data-sheet-checked" + selector.substring("[aria-checked".length());
             return playbackCardAlias(selector, alias);
         }
+        if (attribute.getAttrName().equals("aria-disabled")) {
+            // Version 1 themes target the offline remote's old ARIA state; its buttons still work, so it has none now.
+            String state = "[data-remote-disabled" + selector.substring("[aria-disabled".length());
+            return ":is(" + selector + ",:where(.remote-controls" + state + "))";
+        }
         if (attribute.getAttrName().equals("role") && matchesRadioRole(attribute)) {
             return playbackCardAlias(selector, "");
         }

@@ -141,6 +141,18 @@ class ThemeCssTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        .remote-controls[aria-disabled] | .remote-controls:is([aria-disabled],:where(.remote-controls[data-remote-disabled]))
+        .remote-controls[aria-disabled="true"] | .remote-controls:is([aria-disabled="true"],:where(.remote-controls[data-remote-disabled="true"]))
+        .remote-controls[aria-disabled="false"] | .remote-controls:is([aria-disabled="false"],:where(.remote-controls[data-remote-disabled="false"]))
+        .drawer:has(:not([aria-disabled="true"])) | .drawer:has(:not(:is([aria-disabled="true"],:where(.remote-controls[data-remote-disabled="true"]))))
+        """)
+    void compilesTheOfflineRemotesOldStateToItsPrivateOne(String source, String expected) {
+        assertThat(compile(source + " { color: red; }"))
+                .contains(":root[data-theme=\"custom\"] " + expected + " {\ncolor:red;");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
         ".sheet-device[role=\"checkbox\"]", ".sheet-device[role=\"RADIO\"]",
         ".sheet-device[role=\"RADIO\" s]", ".sheet-device[role=\"radıo\" i]"
