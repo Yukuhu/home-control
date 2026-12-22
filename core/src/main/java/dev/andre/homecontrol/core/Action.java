@@ -150,11 +150,11 @@ public sealed interface Action {
         }
     }
 
-    /** Pause what a media renderer, or the server's own player on a local audio sink, plays. */
+    /** Pause what a Cast receiver, a media renderer or the server's own player plays, whoever started it. */
     record Pause() implements Action {
         @Override
         public Set<Capability> requires() {
-            return Set.of(Capability.MEDIA_RENDERER, Capability.LOCAL_AUDIO_SINK);
+            return Set.of(Capability.CAST_RECEIVER, Capability.MEDIA_RENDERER, Capability.LOCAL_AUDIO_SINK);
         }
 
         @Override
@@ -163,11 +163,11 @@ public sealed interface Action {
         }
     }
 
-    /** Resume what a media renderer, or the server's own player on a local audio sink, paused. */
+    /** Resume what is paused there, whoever paused it. */
     record Resume() implements Action {
         @Override
         public Set<Capability> requires() {
-            return Set.of(Capability.MEDIA_RENDERER, Capability.LOCAL_AUDIO_SINK);
+            return Set.of(Capability.CAST_RECEIVER, Capability.MEDIA_RENDERER, Capability.LOCAL_AUDIO_SINK);
         }
 
         @Override

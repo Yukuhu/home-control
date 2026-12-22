@@ -12,11 +12,17 @@ import dev.andre.homecontrol.core.DeviceRegistry;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStateChangedEvent;
 import dev.andre.homecontrol.core.DeviceStatus;
+import dev.andre.homecontrol.core.NowPlaying;
+import dev.andre.homecontrol.core.PlaybackState;
 import dev.andre.homecontrol.core.UnsupportedActionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -25,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -118,6 +125,104 @@ class DevicesFallThroughTest {
                 .isInstanceOf(UnsupportedActionException.class)
                 .hasMessage("TV cannot stop playback");
         assertThat(remote.handles.get("tv").executed).isEmpty();
+    }
+
+    private static DeviceState playing(PlaybackState playback) {
+        return DeviceState.initial().withStatus(DeviceStatus.CONNECTED)
+                .withNowPlaying(new NowPlaying("Song", playback, 1.0, null));
+    }
+
+    static Stream<Action> pauseAndResume() {
+        return Stream.of(new Action.Pause(), new Action.Resume());
+    }
+
+    /** A TV that is both: the receiver has nothing to pause, so its renderer is asked. */
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void aReceiverWithNothingCastingHandsPauseAndResumeToTheRenderer(Action action) {
+        register("cast", "upnp");
+        devices.start();
+        cast.handles.get("tv").failure = new UnsupportedActionException("nothing is casting");
+
+        devices.commands().execute("tv", action);
+
+        assertThat(upnp.handles.get("tv").executed).containsExactly(action);
+    }
+
+    /** An idle renderer answers "no" itself, or starts its old title again: what plays is asked first. */
+    @ParameterizedTest
+    @MethodSource("pauseAndResume")
+    void pauseAndResumeGoToTheAdapterThatReportsSomethingPlaying(Action action) {
+        register("upnp", "cast");
+        devices.start();
+        cast.handles.get("tv").state = playing(PlaybackState.PAUSED);
+
+        devices.commands().execute("tv", action);
+
+        assertThat(cast.handles.get("tv").executed).containsExactly(action);
+        assertThat(upnp.handles.get("tv").executed).isEmpty();
+    }
+
+    /** A title left paused on one side says nothing about the other: pause is for what plays, resume for what waits. */
+    @ParameterizedTest
+    @CsvSource({"cast, upnp, PLAYING", "upnp, cast, PLAYING", "cast, upnp, BUFFERING", "upnp, cast, BUFFERING"})
+    void pauseGoesToTheSideThatPlaysAndResumeToTheSideThatIsPaused(String first, String second, PlaybackState active) {
+        var pause = new Action.Pause();
+        var resume = new Action.Resume();
+        register(first, second);
+        devices.start();
+        upnp.handles.get("tv").state = playing(PlaybackState.PAUSED);
+        cast.handles.get("tv").state = playing(active);
+
+        devices.commands().execute("tv", pause);
+        devices.commands().execute("tv", resume);
+
+        assertThat(cast.handles.get("tv").executed).containsExactly(pause);
+        assertThat(upnp.handles.get("tv").executed).containsExactly(resume);
+    }
+
+    /** Resuming what plays already changes nothing; resuming the idle side would start its old title over it. */
+    @ParameterizedTest
+    @EnumSource(value = PlaybackState.class, names = {"PLAYING", "BUFFERING"})
+    void resumeGoesToTheSideThatPlaysRatherThanToTheIdleOne(PlaybackState active) {
+        var resume = new Action.Resume();
+        register("upnp", "cast");
+        devices.start();
+        upnp.handles.get("tv").state = playing(PlaybackState.IDLE);
+        cast.handles.get("tv").state = playing(active);
+
+        devices.commands().execute("tv", resume);
+
+        assertThat(cast.handles.get("tv").executed).containsExactly(resume);
+        assertThat(upnp.handles.get("tv").executed).isEmpty();
+    }
+
+    @Test
+    void withNothingOrEverythingPlayingPauseKeepsTheAdaptersOrder() {
+        var pause = new Action.Pause();
+        register("upnp", "cast");
+        devices.start();
+
+        devices.commands().execute("tv", pause);
+        upnp.handles.get("tv").state = playing(PlaybackState.PLAYING);
+        cast.handles.get("tv").state = playing(PlaybackState.PLAYING);
+        devices.commands().execute("tv", pause);
+
+        assertThat(upnp.handles.get("tv").executed).containsExactly(pause, pause);
+        assertThat(cast.handles.get("tv").executed).isEmpty();
+    }
+
+    /** What plays is asked first; anything else about a command stays in the adapters' order. */
+    @Test
+    void theVolumeDoesNotFollowWhatPlays() {
+        register("upnp", "cast");
+        devices.start();
+        cast.handles.get("tv").state = playing(PlaybackState.PLAYING);
+
+        devices.commands().execute("tv", new Action.SetVolume(20));
+
+        assertThat(upnp.handles.get("tv").executed).containsExactly(new Action.SetVolume(20));
+        assertThat(cast.handles.get("tv").executed).isEmpty();
     }
 
     @Test

@@ -119,6 +119,45 @@ class CastAppsTest {
                 .hasMessage("LOAD_FAILED");
     }
 
+    /** An app somebody else started, with media in it, whose transport this sender has connected to. */
+    private String followedMedia() throws Exception {
+        receiver.runApp(FakeCastReceiver.DEFAULT_MEDIA_RECEIVER, "Default Media Receiver");
+        receiver.startMedia("Song", "PLAYING", 12.0);
+        String transport = apps.running(status(), FakeCastReceiver.DEFAULT_MEDIA_RECEIVER).transportId();
+        connection.connect(transport);
+        return transport;
+    }
+
+    @Test
+    void aMediaCommandIsAnsweredWithTheMediaStatus() throws Exception {
+        String transport = followedMedia();
+
+        apps.mediaCommand(transport, CastPayloads.pause(1));
+
+        assertThat(receiver.received(MEDIA, "PAUSE")).singleElement()
+                .returns(transport, CastIncoming::destinationId)
+                .returns(1L, sent -> sent.payload().path("mediaSessionId").asLong(0));
+    }
+
+    @Test
+    void aMediaCommandForMediaThatIsGoneIsARefusal() throws Exception {
+        String transport = followedMedia();
+        ObjectNode stale = CastPayloads.pause(7);
+
+        assertThatThrownBy(() -> apps.mediaCommand(transport, stale))
+                .isInstanceOf(CastRefusedException.class)
+                .hasMessage("INVALID_PLAYER_STATE");
+    }
+
+    @Test
+    void aMediaCommandThatIsNeverAnsweredTimesOut() throws Exception {
+        String transport = followedMedia();
+        receiver.ignore("PLAY");
+        ObjectNode play = CastPayloads.play(1);
+
+        assertThatThrownBy(() -> apps.mediaCommand(transport, play)).isInstanceOf(DeviceTimeoutException.class);
+    }
+
     @Test
     void aStaleStopIsARefusalWithTheReceiversReason() {
         assertThatThrownBy(() -> apps.receiverCommand(CastPayloads.stop("no-such-session")))

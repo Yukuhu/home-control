@@ -241,7 +241,7 @@ class DashboardPageTest extends WebSliceTest {
     }
 
     @Test
-    void aCastReceiverThatIsAlsoARendererGetsOneStopButton() throws Exception {
+    void aCastReceiverThatIsAlsoARendererGetsEachPlaybackButtonOnce() throws Exception {
         Device tv = new Device("tv", "TV", DeviceKind.CAST, "10.0.0.31",
                 Map.of("cast", Map.of("port", "8009"), "upnp", Map.of("udn", "uuid:tv")), Instant.now());
         given(devices.devices()).willReturn(List.of(tv));
@@ -255,7 +255,8 @@ class DashboardPageTest extends WebSliceTest {
         String page = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         assertThat(page.split("/devices/tv/stop", -1)).hasSize(2);
-        assertThat(page).contains("/devices/tv/pause").contains("/devices/tv/resume");
+        assertThat(page.split("/devices/tv/pause", -1)).hasSize(2);
+        assertThat(page.split("/devices/tv/resume", -1)).hasSize(2);
     }
 
     @Test
@@ -275,8 +276,9 @@ class DashboardPageTest extends WebSliceTest {
                 .andExpect(content().string(containsString("id=\"volume-cast-10-0-0-9\"")))
                 .andExpect(content().string(containsString("/devices/cast-10-0-0-9/mute")))
                 .andExpect(content().string(containsString("/devices/cast-10-0-0-9/stop")))
-                .andExpect(content().string(not(containsString(remoteKeysOf("cast-10-0-0-9")))))
-                .andExpect(content().string(not(containsString("/devices/cast-10-0-0-9/pause"))));
+                .andExpect(content().string(containsString("/devices/cast-10-0-0-9/pause")))
+                .andExpect(content().string(containsString("/devices/cast-10-0-0-9/resume")))
+                .andExpect(content().string(not(containsString(remoteKeysOf("cast-10-0-0-9")))));
     }
 
     @Test

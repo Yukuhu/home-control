@@ -100,8 +100,14 @@ class ActionTest {
     void streamActionsRequireARendererOrALocalSink() {
         assertThat(new Action.PlayMedia(URI.create("http://nas/a.flac"), "audio/flac", "A", null).requires())
                 .containsExactlyInAnyOrder(MEDIA_RENDERER, LOCAL_AUDIO_SINK);
-        assertThat(new Action.Pause().requires()).containsExactlyInAnyOrder(MEDIA_RENDERER, LOCAL_AUDIO_SINK);
-        assertThat(new Action.Resume().requires()).containsExactlyInAnyOrder(MEDIA_RENDERER, LOCAL_AUDIO_SINK);
+    }
+
+    @Test
+    void pauseAndResumeReachWhateverStopReaches() {
+        assertThat(new Action.Pause().requires()).containsExactlyInAnyOrder(CAST_RECEIVER, MEDIA_RENDERER, LOCAL_AUDIO_SINK);
+        assertThat(new Action.Resume().requires()).isEqualTo(new Action.Pause().requires());
+        assertThat(new Action.Stop().requires()).isEqualTo(new Action.Pause().requires());
+        assertThat(new Action.Pause().acceptedBy(EnumSet.of(VOLUME, REMOTE_KEYS))).isFalse();
     }
 
     @Test

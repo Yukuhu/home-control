@@ -19,7 +19,7 @@ public enum Capability {
     GROUPING,
     /** Is switched on with a Wake-on-LAN magic packet to the MAC in the adapter's settings. */
     WAKE_ON_LAN,
-    /** Runs Cast receiver apps: loads, messages and receiver-app questions. */
+    /** Runs Cast receiver apps: loads, messages and receiver-app questions; pauses, resumes and stops what is casting. */
     CAST_RECEIVER,
     /** Plays a stream it fetches itself (UPnP, Sonos). */
     MEDIA_RENDERER,

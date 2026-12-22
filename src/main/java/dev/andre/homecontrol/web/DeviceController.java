@@ -101,13 +101,13 @@ public class DeviceController {
         return command(id, new Action.Stop());
     }
 
-    /** Pause what a media renderer plays. */
+    /** Pause what the device plays, a cast from a phone included. */
     @PostMapping("/devices/{id}/pause")
     public ResponseEntity<String> pause(@PathVariable String id) {
         return command(id, new Action.Pause());
     }
 
-    /** Resume what a media renderer paused. */
+    /** Resume what is paused on the device. */
     @PostMapping("/devices/{id}/resume")
     public ResponseEntity<String> resume(@PathVariable String id) {
         return command(id, new Action.Resume());

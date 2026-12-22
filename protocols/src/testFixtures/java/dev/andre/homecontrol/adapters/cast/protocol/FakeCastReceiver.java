@@ -61,6 +61,7 @@ public class FakeCastReceiver implements AutoCloseable {
     private volatile boolean muted;
     private volatile App app = backdrop();
     private volatile Media media;
+    private volatile long supportedMediaCommands = 274447;
     private volatile boolean silent;
     private volatile boolean failNextLoad;
     private volatile boolean refusingLoads;
@@ -102,7 +103,17 @@ public class FakeCastReceiver implements AutoCloseable {
 
     /** Media loaded by someone else; requires {@link #runApp}. */
     public void startMedia(String title, String playerState, double currentTime) {
-        media = new Media(1, "http://media.invalid/" + title, "video/mp4", title, 596.5, playerState, currentTime);
+        media = new Media(nextMediaSessionId(), "http://media.invalid/" + title, "video/mp4", title, 596.5, playerState,
+                currentTime);
+    }
+
+    /** The bit mask every MEDIA_STATUS carries from now on: 1 pause, 2 seek, 4 stream volume, 8 stream mute, … */
+    public void supportMediaCommands(long commands) {
+        supportedMediaCommands = commands;
+    }
+
+    private long nextMediaSessionId() {
+        return media == null ? 1 : media.mediaSessionId() + 1;
     }
 
     /** Back to the idle screen without closing the app's virtual connection first, as some receivers do. */
@@ -384,28 +395,24 @@ public class FakeCastReceiver implements AutoCloseable {
                     reply(in, error("LOAD_FAILED", requestId, "cannot load " + loaded.path("contentId").asString("")));
                     return;
                 }
-                long id = media == null ? 1 : media.mediaSessionId() + 1;
                 String title = loaded.path("metadata").has("title")
                         ? loaded.path("metadata").path("title").asString("") : null;
-                media = new Media(id, loaded.path("contentId").asString(""), loaded.path("contentType").asString(""),
+                media = new Media(nextMediaSessionId(), loaded.path("contentId").asString(""), loaded.path("contentType").asString(""),
                         title, 596.5, "PLAYING", payload.path("currentTime").asDouble(0.0));
                 reply(in, mediaStatus(requestId, true));
             }
             case "GET_STATUS" -> reply(in, mediaStatus(requestId, true));
-            case "PAUSE" -> {
-                if (media != null) {
-                    media = media.with("PAUSED", media.currentTime());
+            case "PAUSE", "PLAY", "STOP" -> {
+                Media playing = media;
+                if (playing == null || playing.mediaSessionId() != payload.path("mediaSessionId").asLong(-1)) {
+                    reply(in, error("INVALID_PLAYER_STATE", requestId, null));
+                    return;
                 }
-                reply(in, mediaStatus(requestId, false));
-            }
-            case "PLAY" -> {
-                if (media != null) {
-                    media = media.with("PLAYING", media.currentTime());
-                }
-                reply(in, mediaStatus(requestId, false));
-            }
-            case "STOP" -> {
-                media = null;
+                media = switch (type) {
+                    case "PAUSE" -> playing.with("PAUSED", playing.currentTime());
+                    case "PLAY" -> playing.with("PLAYING", playing.currentTime());
+                    default -> null;
+                };
                 reply(in, mediaStatus(requestId, false));
             }
             default -> reply(in, error("INVALID_REQUEST", requestId, "INVALID_COMMAND"));
@@ -449,7 +456,7 @@ public class FakeCastReceiver implements AutoCloseable {
             entry.put("playbackRate", 1);
             entry.put("playerState", current.playerState());
             entry.put("currentTime", current.currentTime());
-            entry.put("supportedMediaCommands", 274447);
+            entry.put("supportedMediaCommands", supportedMediaCommands);
             if ("IDLE".equals(current.playerState())) {
                 entry.put("idleReason", "FINISHED");
             }
