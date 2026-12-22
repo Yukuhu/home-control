@@ -223,6 +223,8 @@ tasks.named<Test>("test") {
         "build.gradle.kts",
         ".github/workflows/ci.yml",
         ".github/workflows/dependency-checksums.yml",
+        ".github/actions/browser-tests/action.yml",
+        ".github/actions/shared-dependencies/action.yml",
         ".github/actions/smoke-image/action.yml",
         "Dockerfile",
         "compose.yaml",

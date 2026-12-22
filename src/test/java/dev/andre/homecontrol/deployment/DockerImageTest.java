@@ -57,7 +57,15 @@ class DockerImageTest {
         String dockerfile = Files.readString(Path.of("Dockerfile"));
 
         assertThat(dockerfile).contains("\nENV GRADLE_USER_HOME=/gradle-home\n")
-                .contains("\nRUN --mount=type=cache,target=/gradle-home ./gradlew --no-daemon bootJar\n");
+                .contains("""
+
+                        RUN --mount=type=cache,target=/gradle-home \\
+                            --mount=type=bind,from=dependencies,target=/dependencies,rw \\
+                            if [ -d /dependencies/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/dependencies; fi \\
+                            && ./gradlew --no-daemon bootJar
+                        """)
+                // Nothing is there unless CI brings it, so a build from source downloads and verifies its dependencies.
+                .contains("\nFROM scratch AS dependencies\n\n");
     }
 
     @Test

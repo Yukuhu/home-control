@@ -4,12 +4,20 @@
 # - From a jar CI built once, natively: `--build-context jar=<a directory holding only that jar>` replaces the jar
 #   stage, so the build stage never runs. Java bytecode is architecture-independent, so only the JRE layer differs
 #   between linux/amd64 and linux/arm64, and the multi-arch build takes seconds instead of a Gradle build under QEMU.
+
+# Dependencies the build stage need not download: none here. CI replaces this stage with a directory that holds a
+# Gradle dependency cache, `--build-context dependencies=<directory>` (.github/actions/shared-dependencies).
+FROM scratch AS dependencies
+
 FROM gradle:jdk25@sha256:252142bf1c383d09281569bafad41e4cd4e5bb1e08f275fe3e735adb761e20e4 AS build
 # Gradle and the dependencies it downloads stay in a cache mount, so a rebuild from a changed checkout reuses them.
 ENV GRADLE_USER_HOME=/gradle-home
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/gradle-home ./gradlew --no-daemon bootJar
+RUN --mount=type=cache,target=/gradle-home \
+    --mount=type=bind,from=dependencies,target=/dependencies,rw \
+    if [ -d /dependencies/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/dependencies; fi \
+    && ./gradlew --no-daemon bootJar
 
 # The jar the runtime takes; see the top of this file.
 FROM scratch AS jar

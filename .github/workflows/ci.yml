@@ -120,6 +120,10 @@ jobs:
         if: env.IS_DEPENDABOT == 'true'
         run: echo "GRADLE_USER_HOME=$RUNNER_TEMP/gradle-checksum-review" >> "$GITHUB_ENV"
 
+      # Not for Dependabot's updates, whose new checksums are generated from an empty cache.
+      - uses: ./.github/actions/shared-dependencies
+        if: env.IS_DEPENDABOT != 'true'
+
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: ${{ env.IS_DEPENDABOT == 'true' }}
@@ -273,6 +277,67 @@ jobs:
           path: ${{ runner.temp }}/checksum-verified/
           retention-days: 14
 
+  shared-dependencies:
+    name: Share the dependencies with the other jobs
+    # Downloads every dependency of the build once, checks it, and saves it for all jobs of later runs, which
+    # read it with .github/actions/shared-dependencies. It does nothing unless a dependency or Gradle has
+    # changed since the last time, or GitHub has removed the copy, as it does after a week without use. It
+    # starts from nothing, so what is saved is what this build needs and no more.
+    # Only main saves, like the caches of setup-gradle: nothing a pull request brings reaches another run.
+    # No other job waits for it, and a download that fails does not fail the run: the next push to main tries
+    # again, and until then the jobs download what has changed. A checksum that is missing or wrong fails it.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/shared-dependencies
+        id: shared
+        with:
+          lookup-only: true
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.shared.outputs.complete != 'true'
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # No other job of the run waits for this one, only the next run on main, so it can wait longer for a rate
+      # limit than gradle.properties has the others do: about four minutes a file. The lock and gc.properties
+      # belong to the Gradle home the files were downloaded to.
+      - name: Download and verify every dependency
+        id: download
+        if: steps.shared.outputs.complete != 'true'
+        shell: bash
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/shared-dependencies-home
+          SHARED: ${{ steps.shared.outputs.path }}
+        run: |
+          log="$RUNNER_TEMP/shared-dependencies.log"
+          if ./gradlew --no-daemon --dependency-verification strict \
+              -Dorg.gradle.internal.repository.max.tentatives=8 verifyDependencyChecksums 2>&1 | tee "$log"; then
+            mv "$GRADLE_USER_HOME/caches/modules-2" "$SHARED/modules-2"
+            rm -f "$SHARED/modules-2/modules-2.lock" "$SHARED/modules-2/gc.properties"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          elif grep -Fq 'Dependency verification failed' "$log"; then
+            exit 1
+          else
+            echo '::warning::Not every dependency could be downloaded. The next push to main tries again.'
+          fi
+
+      - name: Save them for the other jobs
+        if: steps.download.outputs.done == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          # Written as in the action that restores it: the path is part of what a cache is found by.
+          path: ~/.gradle-shared-dependencies
+          key: ${{ steps.shared.outputs.key }}
+
   jar:
     name: Build the jar
     # The one jar of this run: the images that are tested and the images that are published are
@@ -362,6 +427,8 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - uses: ./.github/actions/shared-dependencies
+
       # Also validates the Gradle wrapper checksums, which is on by default.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
@@ -413,6 +480,8 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - uses: ./.github/actions/shared-dependencies
+
       # Also validates the Gradle wrapper checksums, which is on by default.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
@@ -459,12 +528,19 @@ jobs:
 
       # Proves `docker compose up --build` works from a clean checkout: the same Dockerfile the
       # published images come from, with its build stage instead of CI's jar. amd64 only: this job
-      # is a correctness check, not a release artifact. Without a cache, which could hold
+      # is a correctness check, not a release artifact. Without a layer cache, which could hold
       # nothing of use: the build stage copies the whole checkout, so every commit rebuilds it.
+      # The build stage takes the dependencies the other jobs use, instead of downloading them all, if main has
+      # verified exactly these from nothing. If a dependency or its checksum has changed since, it downloads and
+      # verifies them all, as a household's build would: a cache can hide that a checksum is missing.
+      - uses: ./.github/actions/shared-dependencies
+        id: shared
+
       - name: Build Dockerfile
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
+          build-contexts: ${{ steps.shared.outputs.complete == 'true' && format('dependencies={0}', steps.shared.outputs.path) || '' }}
           platforms: linux/amd64
           push: false
 
@@ -625,6 +701,8 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - uses: ./.github/actions/shared-dependencies
+
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -695,6 +773,8 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - uses: ./.github/actions/shared-dependencies
+
       - name: Generate the dependency graph
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
@@ -762,9 +842,22 @@ jobs:
         with:
           persist-credentials: false
 
-      # Java is read from its source, without a build. CodeQL still fetches the dependencies, to
-      # know the types the code uses, but keeps none of them: kept, they took half a gigabyte
-      # of the cache for every scan.
+      # Java is read from its source, without a build. CodeQL still has Gradle fetch the dependencies, to know the
+      # types the code uses. It finds them only in Gradle's own cache, so the shared ones are put there as well. A
+      # rate limit would not fail the scan, it would make it blind to most of those types.
+      - uses: ./.github/actions/shared-dependencies
+        id: shared
+        if: matrix.language == 'java-kotlin'
+
+      - name: Put the dependencies where CodeQL looks for them
+        if: matrix.language == 'java-kotlin'
+        env:
+          SHARED: ${{ steps.shared.outputs.path }}
+        run: |
+          mkdir -p ~/.gradle/caches
+          if [[ -d "$SHARED/modules-2" ]]; then cp -al "$SHARED/modules-2" ~/.gradle/caches/; fi
+
+      # Without a cache of its own: kept, the dependencies took half a gigabyte of the cache for every scan.
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}

@@ -1,0 +1,49 @@
+name: Shared Gradle dependencies
+description: >-
+  Gives a job every dependency of the build that the last run on main downloaded and verified, so that Gradle
+  asks Maven Central and the plugin portal only for what has changed since. Use it before Gradle runs.
+
+inputs:
+  lookup-only:
+    description: Whether to only find out if the dependencies are there, without downloading them.
+    default: 'false'
+
+outputs:
+  complete:
+    description: >-
+      Whether main verified exactly the dependencies of this build, true or false. False as well if there are none.
+    value: ${{ steps.restore.outputs.cache-hit == 'true' }}
+  key:
+    description: The key to save this build's dependencies under.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  path:
+    description: The directory they are in. It always exists, and is empty if there are none.
+    value: ${{ steps.use.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    # The versions, the checksum of every file Gradle may download, and Gradle's own version, which decides the
+    # format. Without an exact match, the last dependencies saved still hold most files.
+    - name: Restore the dependencies
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.gradle-shared-dependencies
+        key: gradle-shared-dependencies-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/verification-metadata.xml', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: gradle-shared-dependencies-${{ runner.os }}-
+        lookup-only: ${{ inputs.lookup-only }}
+
+    # Gradle reads this cache and never adds to it, and setup-gradle does not clean it up. Unless the job's tool
+    # switches verification off, Gradle checks the files it uses from it against gradle/verification-metadata.xml, as
+    # after a download, but not what it has already read from them and keeps in a form of its own.
+    - name: Have Gradle use them
+      id: use
+      shell: bash
+      run: |
+        directory="$HOME/.gradle-shared-dependencies"
+        mkdir -p "$directory"
+        echo "path=$directory" >> "$GITHUB_OUTPUT"
+        if [[ -d "$directory/modules-2" ]]; then
+          echo "GRADLE_RO_DEP_CACHE=$directory" >> "$GITHUB_ENV"
+        fi
