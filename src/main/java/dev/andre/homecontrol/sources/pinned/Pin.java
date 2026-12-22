@@ -10,11 +10,26 @@ import java.util.Objects;
 public record Pin(String id, URI url, String service, String title, String subtitle, URI artwork,
                   ContentKind kind, String upgradeOf, Instant createdAt) {
 
+    /** The longest title a pin is saved with. */
+    static final int MAX_TITLE = 120;
+
     public Pin {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(url, "url");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(createdAt, "createdAt");
+    }
+
+    /** A title nobody typed, cut to {@link #MAX_TITLE} with "…" when it is longer. */
+    static String shortened(String title) {
+        if (title.length() <= MAX_TITLE) {
+            return title;
+        }
+        int end = MAX_TITLE - 1;
+        if (Character.isHighSurrogate(title.charAt(end - 1))) {
+            end--;
+        }
+        return title.substring(0, end) + "…";
     }
 }

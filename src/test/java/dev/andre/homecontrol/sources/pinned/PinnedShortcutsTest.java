@@ -111,6 +111,16 @@ class PinnedShortcutsTest {
         assertThat(pin.service()).isEqualTo("web");
     }
 
+    @Test
+    void aLongHostAsTheTitleIsShortened() {
+        String host = "a".repeat(60) + "." + "b".repeat(60) + ".example.org";
+
+        Pin pin = shortcuts.add("https://" + host + "/x", "");
+
+        assertThat(pin.title()).isEqualTo(host.substring(0, 119) + "…");
+        assertThat(reloaded()).containsExactly(pin);
+    }
+
     @ParameterizedTest
     @CsvSource(value = {
             "'', , Enter a link to pin",
@@ -240,6 +250,74 @@ class PinnedShortcutsTest {
         assertThat(second.id()).isEqualTo(first.id());
         assertThat(second.url()).isEqualTo(URI.create("https://app.primevideo.com/detail?gti=amzn1.dv.gti.8eb3c4a1-1b2c-4d5e-9f60-718293a4b5c6"));
         assertThat(shortcuts.all()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "121, 119",
+            "200, 119",
+            "120, 120",
+    })
+    void anUpgradeOfAnItemWithALongTitleSurvivesARestart(int length, int kept) {
+        givenItemTitled("t".repeat(length));
+
+        Pin pin = shortcuts.addUpgrade("https://www.netflix.com/title/1", "tmdb/tv-79");
+
+        assertThat(pin.title()).isEqualTo("t".repeat(kept) + (kept < length ? "…" : "")).hasSizeLessThanOrEqualTo(120);
+        assertThat(reloaded()).containsExactly(pin);
+    }
+
+    @Test
+    void aLongTitleIsNotCutInsideASurrogatePair() {
+        givenItemTitled("t".repeat(118) + "📺📺");
+
+        Pin pin = shortcuts.addUpgrade("https://www.netflix.com/title/1", "tmdb/tv-79");
+
+        assertThat(pin.title()).isEqualTo("t".repeat(118) + "…");
+        assertThat(reloaded()).containsExactly(pin);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "https://www.netflix.com/title/1, ' ', Netflix link",
+            "https://www.netflix.com/title/1, '', Netflix link",
+            "https://www.netflix.com/title/1, , Netflix link",
+            "https://example.org/x, ' ', example.org",
+            "https://example.org/x, ' Padded ', Padded",
+    })
+    void anUpgradeOfAnItemWithABlankTitleIsTitledLikeAnyLinkAndSurvivesARestart(String url, String title,
+                                                                                String expected) {
+        givenItemTitled(title);
+
+        Pin pin = shortcuts.addUpgrade(url, "tmdb/tv-79");
+
+        assertThat(pin.title()).isEqualTo(expected);
+        assertThat(reloaded()).containsExactly(pin);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"200", "0"})
+    void replacingAnUpgradeKeepsItAcrossARestartWhateverTheNewTitle(int length) {
+        givenItemTitled("Short");
+        Pin first = shortcuts.addUpgrade("https://www.netflix.com/title/1", "tmdb/tv-79");
+        givenItemTitled("t".repeat(length));
+
+        Pin second = shortcuts.addUpgrade("https://www.netflix.com/title/2", "tmdb/tv-79");
+
+        assertThat(second.id()).isEqualTo(first.id());
+        assertThat(reloaded()).containsExactly(second);
+    }
+
+    /** An item the source can only open at the app level, under the id {@code tmdb/tv-79}. */
+    private void givenItemTitled(String title) {
+        given(tmdbSource.item("tv-79")).willReturn(Optional.of(new ContentItem("tv-79", "tmdb", ContentKind.VIDEO,
+                title, null, null,
+                List.of(new PlayableRef.AppLink(ServiceLinks.appHome("netflix").orElseThrow(), "netflix")))));
+    }
+
+    /** What a restart finds: the file, read by a store that has nothing in memory. */
+    private List<Pin> reloaded() {
+        return new JsonFilePinStore(dir.resolve("pinned.json")).load();
     }
 
     @Test

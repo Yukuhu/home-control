@@ -37,7 +37,6 @@ public class JsonFilePinStore {
     private static final Pattern ID = Pattern.compile("^p-[0-9a-f]{12}$");
     private static final Pattern UPGRADE_OF =
             Pattern.compile("^[a-z0-9][a-z0-9._-]{0,63}/[A-Za-z0-9._:-]{1,128}$");
-    private static final int MAX_TITLE = 120;
 
     private static final JsonMapper MAPPER = Json.MAPPER;
 
@@ -100,9 +99,10 @@ public class JsonFilePinStore {
             log.warn("Skipping pinned shortcut at index {}: {}", index, e.getMessage());
             return null;
         }
-        String title = entry.path("title").asString("").strip();
-        if (title.isEmpty() || title.length() > MAX_TITLE) {
-            log.warn("Skipping pinned shortcut at index {}: invalid title", index);
+        // An older version saved the title of a source's item uncut.
+        String title = Pin.shortened(entry.path("title").asString("").strip());
+        if (title.isEmpty()) {
+            log.warn("Skipping pinned shortcut at index {}: missing title", index);
             return null;
         }
         JsonNode kindNode = entry.path("kind");

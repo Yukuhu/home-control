@@ -169,13 +169,12 @@ class JsonFilePinStoreTest {
                 {"version":1,"pins":[
                   {"id":"not-an-id","url":"https://example.org/1","title":"No id"},
                   {"id":"p-00000000000a","url":"https://example.org/2","title":" "},
-                  {"id":"p-00000000000b","url":"https://example.org/3","title":"%s"},
                   {"id":"p-00000000000c","url":"https://example.org/4","title":"Odd kind","kind":"PODCAST"},
                   {"id":"p-00000000000d","url":"https://example.org/5","title":"Kept","kind":null,
                    "artwork":"https://bad host/a.png","subtitle":42,"upgradeOf":7,"createdAt":"yesterday"},
                   {"id":"p-00000000000e","url":"https://example.org/6","title":"Local art","artwork":"/sources/x.png"}
                 ]}
-                """.formatted("t".repeat(121)));
+                """);
 
         List<Pin> pins = new JsonFilePinStore(file).load();
 
@@ -224,6 +223,23 @@ class JsonFilePinStoreTest {
         store.save(List.of());
 
         assertThat(rejectedCopies()).isEmpty();
+    }
+
+    /** An older version saved a source's title uncut when a link was pinned for its item. */
+    @Test
+    void aTitleSavedTooLongIsShortenedInsteadOfLosingThePin() throws IOException {
+        Path file = dir.resolve("pinned.json");
+        Files.writeString(file, """
+                {"version":1,"pins":[
+                  {"id":"p-00000000000a","url":"https://example.org/1","title":"%s","upgradeOf":"tmdb/tv-1"},
+                  {"id":"p-00000000000b","url":"https://example.org/2","title":"%s"}
+                ]}
+                """.formatted("t".repeat(121), "t".repeat(120)));
+
+        List<Pin> pins = new JsonFilePinStore(file).load();
+
+        assertThat(pins).extracting(Pin::title).containsExactly("t".repeat(119) + "…", "t".repeat(120));
+        assertThat(pins.getFirst().upgradeOf()).isEqualTo("tmdb/tv-1");
     }
 
     private List<Path> rejectedCopies() throws IOException {
