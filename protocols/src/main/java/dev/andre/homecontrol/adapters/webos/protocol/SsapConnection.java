@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
@@ -65,9 +66,9 @@ public final class SsapConnection implements AutoCloseable {
     }
 
     /**
-     * wss://host:securePort first, so the client key in the registration crosses the LAN encrypted to a TV that
-     * answers there; ws://host:port only when that fails, as on older firmware without the TLS port. A TLS port that
-     * drops packets instead of refusing costs up to twice the connect timeout before the plain one is tried.
+     * wss://host:securePort, so the client key in the registration crosses the LAN encrypted; ws://host:port only for
+     * a TV that refuses that connection, as older firmware without the TLS port does. A TLS port that does not answer,
+     * or does not finish the handshake, fails the attempt: whoever keeps it from answering would get the key in clear.
      */
     public static SsapConnection open(HttpClient http, String host, SsapOptions options, Consumer<String> onClosed)
             throws IOException {
@@ -88,6 +89,9 @@ public final class SsapConnection implements AutoCloseable {
             connection.socket = TextWebSocket.connect(http, DeviceUris.of("wss", host, options.securePort(), ""),
                     options.connectTimeout(), listener);
         } catch (IOException secureFailed) {
+            if (!refused(secureFailed)) {
+                throw secureFailed;
+            }
             try {
                 connection.socket = TextWebSocket.connect(http, DeviceUris.of("ws", host, options.port(), ""),
                         options.connectTimeout(), listener);
@@ -97,6 +101,15 @@ public final class SsapConnection implements AutoCloseable {
             }
         }
         return connection;
+    }
+
+    /**
+     * Whether nothing took the connection. The JDK reports a timeout as an {@code HttpTimeoutException} and a handshake
+     * that failed as an {@code SSLException}; it does not tell a refusal from a host there is no way to, but then the
+     * plain port cannot be reached either.
+     */
+    private static boolean refused(IOException failed) {
+        return failed.getCause() instanceof ConnectException;
     }
 
     /** {@link #register(String, Duration, Runnable)} for a caller that shows nothing while the TV asks. */

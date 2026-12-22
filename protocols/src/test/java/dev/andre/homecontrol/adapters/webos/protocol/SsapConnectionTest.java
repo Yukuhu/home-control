@@ -456,6 +456,32 @@ class SsapConnectionTest {
         assertThat(server.connections()).isEqualTo(1);
     }
 
+    /** Whoever can keep the TLS port from answering must not get the client key in clear for it. */
+    @Test
+    void aTlsPortThatDoesNotAnswerIsNoReasonToGoOnInClear() throws IOException {
+        // Takes connections and never says a word, as when something on the way swallows the handshake.
+        try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            SsapOptions options = new SsapOptions(server.port(), silent.getLocalPort(), Duration.ofMillis(300),
+                    Duration.ofSeconds(2));
+
+            assertThatThrownBy(() -> SsapConnection.open(http, "127.0.0.1", options, reason -> { }))
+                    .isInstanceOf(IOException.class).hasMessageContaining("wss://127.0.0.1:" + silent.getLocalPort());
+        }
+        assertThat(server.connections()).isZero();
+    }
+
+    @Test
+    void aTlsPortThatHangsUpIsNoReasonToGoOnInClear() throws IOException {
+        try (FakeSsapServer tls = new FakeSsapServer(true)) {
+            tls.refuseConnections(true);
+            SsapOptions options = options(server.port(), tls.port());
+
+            assertThatThrownBy(() -> SsapConnection.open(http, "127.0.0.1", options, reason -> { }))
+                    .isInstanceOf(IOException.class).hasMessageContaining("wss://127.0.0.1:" + tls.port());
+        }
+        assertThat(server.connections()).isZero();
+    }
+
     @Test
     void connectsOverTlsWhenThePlainPortIsClosed() throws IOException {
         try (FakeSsapServer tls = new FakeSsapServer(true)) {
