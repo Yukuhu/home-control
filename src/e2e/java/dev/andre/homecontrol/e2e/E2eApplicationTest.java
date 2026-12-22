@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -101,6 +102,32 @@ public abstract class E2eApplicationTest {
         Locator dialog = page.getByRole(AriaRole.DIALOG);
         PlaywrightAssertions.assertThat(dialog).containsText(question);
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(action).setExact(true)).click();
+    }
+
+    /** From here on the page's documents note each remote key as they send it, before any answer; see {@link #sentKeys}. */
+    protected static void noteSentKeys(Page page) {
+        page.addInitScript("""
+                window.sentKeys = [];
+                const send = window.fetch;
+                window.fetch = (url, options) => {
+                    const key = /\\/key\\/(\\w+)/.exec(String(url))?.[1];
+                    if (key) window.sentKeys.push(key);
+                    return send(url, options);
+                };
+                """);
+    }
+
+    /** The remote keys the page has sent since it opened, after {@link #noteSentKeys}. */
+    @SuppressWarnings("unchecked")
+    protected static List<String> sentKeys(Page page) {
+        return (List<String>) page.evaluate("() => window.sentKeys");
+    }
+
+    /** Keys that mean something to the TV, pressed where the focus is. */
+    protected static void pressTvKeys(Page page) {
+        for (String key : List.of("ArrowDown", "Enter", "Space", "Backspace", "m")) {
+            page.keyboard().press(key);
+        }
     }
 
     protected BrowserSession open(String browser) {

@@ -49,9 +49,11 @@ const PAST_A_REMOTE_BUTTON = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "Arro
 
 document.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    // The play sheet lies over the page: while it is open a key is meant for it, also when nothing in it has the focus.
+    if (document.querySelector("#play-sheet[open]")) return;
     const passedOn = PAST_A_REMOTE_BUTTON.has(event.key) && event.target.closest("[data-remote] button[data-key]");
     // Native activation and text editing take precedence over remote shortcuts.
-    if (!passedOn && event.target.closest("input, textarea, select, button, a, summary, #play-sheet, [contenteditable]:not([contenteditable=false]), #touchpad")) return;
+    if (!passedOn && event.target.closest("input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable=false]), #touchpad")) return;
     const key = KEYS[event.key];
     if (!key) return;
     event.preventDefault();

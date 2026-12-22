@@ -29,7 +29,10 @@ remote drawer to `remote-drawer.js`, its buttons to `remote-buttons.js`, the tou
 `key-presses.js` sends the keys of the buttons and of the keyboard: each press at once, and the repeats of a key that
 is held only while no press of it is unanswered, so that none waits its turn. `toast.js` shows the dashboard's
 messages and writes each one into a live region too, for screen readers; both move into an open modal dialog, which
-makes the rest of the page inert. `confirm.js` asks before a setup form that deletes something is sent: the form
+makes the rest of the page inert. A key that no control on the dashboard takes goes to the TV. So a script that
+disables, hides or replaces something that matches `:focus-visible`, as what someone at the keyboard is on does, hands
+the focus on, with `focus.js` where only a message or a section can take it. After a click or a tap it does not, and
+the keys stay the TV's. `confirm.js` asks before a setup form that deletes something is sent: the form
 names the item in `data-confirm`, and without the script it is sent at once. `pending.js` sends a form that waits for a
 device or a service once (`data-submit-once`) and shows on its button what it waits for (`data-pending`), which it also
 writes into a live region; until the answer arrives a link to a section only scrolls there, as WebKit would forget the
