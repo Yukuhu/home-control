@@ -4,6 +4,7 @@ import dev.andre.homecontrol.storage.DataDirectory;
 import dev.andre.homecontrol.storage.LoginCredential;
 import dev.andre.homecontrol.storage.SecretStore;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.RefusedWrites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,7 +37,14 @@ class LoginResetTest {
         before.putFirstSecrets(Map.of("jellyfin.token", "t", "workflow.w-0123456789ab", "w"),
                 new LoginCredential("h", "v1"));
 
-        SecretStore after = start(true);
+        SecretStore after;
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            after = start(true);
+            start(true); // left in place: resets nothing more
+
+            assertThat(lines.all()).containsExactly(
+                    "Login reset applied at startup, by home-control.security.reset-login");
+        }
 
         assertThat(after.login()).isEmpty();
         assertThat(after.names()).containsExactly("device.webos.0123456789abcdef.client-key");

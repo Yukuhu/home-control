@@ -3,7 +3,10 @@ package dev.andre.homecontrol.sources.youtube;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +40,18 @@ class YouTubeSetupControllerTest extends WebSliceTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    private LoggedLines lines;
+
+    @BeforeEach
+    void listen() {
+        lines = LoggedLines.ofTheSecurityLog();
+    }
+
+    @AfterEach
+    void stopListening() {
+        lines.close();
+    }
 
     @Test
     void connectRedirectsWithTheCodeHint() throws Exception {
@@ -97,7 +112,7 @@ class YouTubeSetupControllerTest extends WebSliceTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/setup#youtube"))
                 .andExpect(flash().attribute("youtubeMessage", "Enter the code on your phone"));
-        verify(youTubeSetup).authorize();
+        verify(youTubeSetup).authorize(any());
 
         mockMvc.perform(post("/setup/sources/youtube/cancel"))
                 .andExpect(flash().attribute("youtubeMessage", "Cancelled"));
@@ -107,11 +122,14 @@ class YouTubeSetupControllerTest extends WebSliceTest {
         mockMvc.perform(post("/setup/sources/youtube/test"))
                 .andExpect(flash().attribute("youtubeMessage", "Google accepted the saved authorization"));
 
-        mockMvc.perform(post("/setup/sources/youtube/disconnect"))
-                .andExpect(flash().attribute("youtubeMessage", "YouTube disconnected"));
-        verify(youTubeSetup).disconnect();
+        given(youTubeSetup.disconnect()).willReturn(true, false);
+        for (int click = 0; click < 2; click++) {
+            mockMvc.perform(post("/setup/sources/youtube/disconnect"))
+                    .andExpect(flash().attribute("youtubeMessage", "YouTube disconnected"));
+        }
+        assertThat(lines.all()).containsExactly("Source disconnected: YouTube, from 127.0.0.1");
 
-        willThrow(new YouTubeException(ContentSourceException.Kind.UNREACHABLE, "Could not reach Google")).given(youTubeSetup).authorize();
+        willThrow(new YouTubeException(ContentSourceException.Kind.UNREACHABLE, "Could not reach Google")).given(youTubeSetup).authorize(any());
         mockMvc.perform(post("/setup/sources/youtube/authorize"))
                 .andExpect(flash().attribute("youtubeError", "Could not reach Google"));
     }

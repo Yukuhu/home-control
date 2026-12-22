@@ -10,8 +10,9 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Everything one class logs while this is open, at DEBUG too, for tests that say how much a session logs or that a
+ * Everything one class, or one logger, logs while this is open, at DEBUG too, for tests that say how much a session logs or that a
  * secret is in none of it. See {@link UnreachableLines} for the lines about a device that cannot be reached.
+ * With a Spring context, open it in {@code @BeforeEach} or later: the first context to start in a JVM resets every logger.
  */
 public final class LoggedLines extends AppenderBase<ILoggingEvent> implements AutoCloseable {
 
@@ -20,12 +21,22 @@ public final class LoggedLines extends AppenderBase<ILoggingEvent> implements Au
     private final List<ILoggingEvent> events = new CopyOnWriteArrayList<>();
 
     public LoggedLines(Class<?> logging) {
-        this.logger = (Logger) LoggerFactory.getLogger(logging);
+        this(logging.getName());
+    }
+
+    /** For a logger that is not named after a class. */
+    public LoggedLines(String loggerName) {
+        this.logger = (Logger) LoggerFactory.getLogger(loggerName);
         this.levelBefore = logger.getLevel();
         setContext(logger.getLoggerContext());
         start();
         logger.setLevel(Level.DEBUG);
         logger.addAppender(this);
+    }
+
+    /** The security log, by the name the guides give its logger. */
+    public static LoggedLines ofTheSecurityLog() {
+        return new LoggedLines("dev.andre.homecontrol.security.audit");
     }
 
     @Override

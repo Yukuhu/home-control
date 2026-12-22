@@ -9,6 +9,7 @@ import dev.andre.homecontrol.core.DeviceNotFoundException;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -152,11 +153,20 @@ class SetupControllerTest extends WebSliceTest {
 
     @Test
     void theRightPairingCodeFinishesOnTheDashboard() throws Exception {
-        given(pairing.submit("A1B2C3")).willReturn(new CodePairingOutcome.Paired());
+        Device shield = deviceNamed("Living Room Shield", "androidtv");
+        given(pairing.submit("A1B2C3")).willReturn(new CodePairingOutcome.Paired(shield, true),
+                new CodePairingOutcome.Paired(shield, false));
 
-        mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/"));
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            for (int click = 0; click < 2; click++) {
+                mockMvc.perform(post("/setup/code").param("code", "A1B2C3"))
+                        .andExpect(status().is3xxRedirection())
+                        .andExpect(redirectedUrl("/"));
+            }
+
+            assertThat(lines.all()).as("a double click pairs once").containsExactly(
+                    "Device paired: \"Living Room Shield\" (" + shield.id() + "), from 127.0.0.1");
+        }
     }
 
     @Test
@@ -392,10 +402,15 @@ class SetupControllerTest extends WebSliceTest {
         given(devices.device("kitchen")).willReturn(Optional.of(deviceNamed("Kitchen", "cast")));
         given(devices.devices()).willReturn(List.of(deviceNamed("Living Room TV", "androidtv")));
 
-        mockMvc.perform(post("/setup/forget").param("id", "kitchen"))
-                .andExpect(status().isFound())
-                .andExpect(redirectedUrl(PAIRED_DEVICES))
-                .andExpect(flash().attribute("pairedDevicesMessage", "Forgot Kitchen"));
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            mockMvc.perform(post("/setup/forget").param("id", "kitchen"))
+                    .andExpect(status().isFound())
+                    .andExpect(redirectedUrl(PAIRED_DEVICES))
+                    .andExpect(flash().attribute("pairedDevicesMessage", "Forgot Kitchen"));
+
+            assertThat(lines.all()).singleElement().asString()
+                    .startsWith("Device forgotten: \"Kitchen\" (").endsWith("), from 127.0.0.1");
+        }
 
         verify(enrollment).forget("kitchen");
     }
@@ -412,9 +427,13 @@ class SetupControllerTest extends WebSliceTest {
 
     @Test
     void forgettingADeviceThatIsAlreadyGoneSaysSo() throws Exception {
-        mockMvc.perform(post("/setup/forget").param("id", "ghost"))
-                .andExpect(redirectedUrl(DEVICES))
-                .andExpect(flash().attribute("devicesMessage", "That device was already forgotten"));
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            mockMvc.perform(post("/setup/forget").param("id", "ghost"))
+                    .andExpect(redirectedUrl(DEVICES))
+                    .andExpect(flash().attribute("devicesMessage", "That device was already forgotten"));
+
+            assertThat(lines.all()).isEmpty();
+        }
 
         verify(enrollment).forget("ghost");
     }

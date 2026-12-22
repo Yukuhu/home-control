@@ -6,6 +6,7 @@ import dev.andre.homecontrol.storage.SecretKeySource;
 import dev.andre.homecontrol.storage.SecretStore;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.Argon2PasswordHasher;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.MutableClock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +41,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.anyString;
 
 class YouTubeBrowserAuthorizationTest {
+    static final String ADDRESS = "192.168.1.20";
     @TempDir Path directory;
     FakeGoogleServer google;
     MutableClock clock;
@@ -69,7 +71,7 @@ class YouTubeBrowserAuthorizationTest {
     void close() { google.close(); }
 
     String start() {
-        URI url = authorization.startBrowser(callback, "browser-session");
+        URI url = authorization.startBrowser(callback, "browser-session", ADDRESS);
         return Arrays.stream(url.getRawQuery().split("&")).filter(s -> s.startsWith("state="))
                 .map(s -> URLDecoder.decode(s.substring(6), StandardCharsets.UTF_8)).findFirst().orElseThrow();
     }
@@ -117,6 +119,17 @@ class YouTubeBrowserAuthorizationTest {
     }
 
     @Test
+    void aCompletedSignInIsLoggedAndARefusedOneIsNot() {
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            authorization.completeBrowser("browser-session", start(), null, "access_denied");
+            assertThat(lines.all()).isEmpty();
+
+            authorization.completeBrowser("browser-session", start(), "code", null);
+            assertThat(lines.all()).containsExactly("Source connected: YouTube, from 192.168.1.20");
+        }
+    }
+
+    @Test
     void providerErrorsDoNotEchoSubmittedSecrets() {
         google.respond("POST", "/oauth/token", FakeGoogleServer.Canned.json(400,
                 "{\"error\":\"code-secret\",\"error_description\":\"secret\"}"));
@@ -156,7 +169,7 @@ class YouTubeBrowserAuthorizationTest {
         assertThat(revoking.await(5, TimeUnit.SECONDS)).isTrue();
         var startResult = new AtomicReference<Object>();
         Thread start = Thread.ofPlatform().unstarted(() -> {
-            try { startResult.set(authorization.startBrowser(callback, "browser-session")); }
+            try { startResult.set(authorization.startBrowser(callback, "browser-session", ADDRESS)); }
             catch (YouTubeException failure) { startResult.set(failure); }
         });
         try {
@@ -272,12 +285,12 @@ class YouTubeBrowserAuthorizationTest {
     @Test
     void aBrowserSignInNeedsTheClientIdAndSecret() {
         secrets.removeSecrets(List.of(YouTubeSettings.CLIENT_SECRET));
-        assertThatThrownBy(() -> authorization.startBrowser(callback, "browser-session"))
+        assertThatThrownBy(() -> authorization.startBrowser(callback, "browser-session", ADDRESS))
                 .isInstanceOf(YouTubeException.class)
                 .hasMessage("Save the OAuth client ID and secret first");
 
         secrets.removeSecrets(List.of(YouTubeSettings.CLIENT_ID));
-        assertThatThrownBy(() -> authorization.startBrowser(callback, "browser-session"))
+        assertThatThrownBy(() -> authorization.startBrowser(callback, "browser-session", ADDRESS))
                 .hasMessage("Save the OAuth client ID and secret first");
         assertThat(authorization.status().state()).isEqualTo(YouTubeAuthorizationService.State.IDLE);
     }

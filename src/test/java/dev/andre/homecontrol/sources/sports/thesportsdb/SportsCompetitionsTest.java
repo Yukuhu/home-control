@@ -197,7 +197,7 @@ class SportsCompetitionsTest {
     void backToTheFreeKey() {
         competitions.usePersonalKey(new SportsCompetitions.PersonalKey("9876543210", "household password", "household password"), http);
 
-        competitions.useFreeKey();
+        assertThat(competitions.useFreeKey()).as("a personal key was removed").isTrue();
 
         verify(login).removeSecrets(List.of(TheSportsDbKeys.SECRET));
         assertThat(settingsService.current().keyKind()).isEqualTo(SportsSettings.KeyKind.FREE);
@@ -237,7 +237,7 @@ class SportsCompetitionsTest {
 
     @Test
     void theFreeKeyNeedsNoSecretRemoved() {
-        competitions.useFreeKey();
+        assertThat(competitions.useFreeKey()).as("a personal key was removed").isFalse();
 
         verify(login, never()).removeSecrets(any());
         assertThat(settingsService.current().keyKind()).isEqualTo(SportsSettings.KeyKind.FREE);

@@ -2,7 +2,10 @@ package dev.andre.homecontrol.sources.jellyfin;
 
 import dev.andre.homecontrol.core.Capability;
 import dev.andre.homecontrol.core.content.ContentSourceException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,6 +32,18 @@ class JellyfinSetupControllerTest extends WebSliceTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    private LoggedLines lines;
+
+    @BeforeEach
+    void listen() {
+        lines = LoggedLines.ofTheSecurityLog();
+    }
+
+    @AfterEach
+    void stopListening() {
+        lines.close();
+    }
 
     @Test
     void savesPlayerOnlyForAKnownAndroidTvAndRejectsUnknownPlayers() throws Exception {
@@ -75,6 +90,8 @@ class JellyfinSetupControllerTest extends WebSliceTest {
                         .param("apiKey", "key-1")
                         .param("loginPassword", "household pw 1")
                         .param("loginPasswordConfirmation", "household pw 1"));
+        assertThat(lines.all()).containsExactly("Source connected: Jellyfin, from 127.0.0.1",
+                "Source connected: Jellyfin, from 127.0.0.1");
         verify(jellyfinSetup, times(2)).connect(captor.capture(), any());
         assertThat(captor.getValue().mode()).isEqualTo(JellyfinSettings.AuthMode.API_KEY);
     }
@@ -123,12 +140,15 @@ class JellyfinSetupControllerTest extends WebSliceTest {
         mockMvc.perform(post("/setup/sources/jellyfin/test"))
                 .andExpect(flash().attribute("jellyfinError", "Could not reach Jellyfin"));
 
-        mockMvc.perform(post("/setup/sources/jellyfin/disconnect"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup#jellyfin"))
-                .andExpect(flash().attribute("jellyfinMessage", "Jellyfin disconnected"));
+        given(jellyfinSetup.disconnect()).willReturn(true, false);
+        for (int click = 0; click < 2; click++) {
+            mockMvc.perform(post("/setup/sources/jellyfin/disconnect"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/setup#jellyfin"))
+                    .andExpect(flash().attribute("jellyfinMessage", "Jellyfin disconnected"));
+        }
 
-        verify(jellyfinSetup).disconnect();
+        assertThat(lines.all()).containsExactly("Source disconnected: Jellyfin, from 127.0.0.1");
     }
 
     @Test

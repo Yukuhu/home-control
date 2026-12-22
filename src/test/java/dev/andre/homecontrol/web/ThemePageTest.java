@@ -3,6 +3,7 @@ package dev.andre.homecontrol.web;
 import dev.andre.homecontrol.config.Json;
 import dev.andre.homecontrol.testsupport.FullAppReset;
 import dev.andre.homecontrol.testsupport.FullAppTest;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.themes.ThemeTestPackages;
 import jakarta.servlet.MultipartConfigElement;
 import org.junit.jupiter.api.AfterEach;
@@ -78,8 +79,11 @@ class ThemePageTest extends FullAppTest {
         assertThat(review.getResponse().getContentAsString()).contains("src=\"data:image/png;base64,");
         mvc.perform(get("/themes/catalog.json"))
                 .andExpect(content().string(not(containsString("shared-neon"))));
-        mvc.perform(post("/setup/appearance/install").session(session).param("token", token(review)))
-                .andExpect(status().is3xxRedirection());
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            mvc.perform(post("/setup/appearance/install").session(session).param("token", token(review)))
+                    .andExpect(status().is3xxRedirection());
+            assertThat(lines.all()).containsExactly("Theme installed: \"Shared <Neon>\" (shared-neon), from 127.0.0.1");
+        }
         String catalog = mvc.perform(get("/themes/catalog.json")).andReturn().getResponse().getContentAsString();
         var descriptor = Json.MAPPER.readTree(catalog).path("themes").get(2);
         assertThat(descriptor.path("id").asText()).isEqualTo("shared-neon");
@@ -89,7 +93,10 @@ class ThemePageTest extends FullAppTest {
         assertThat(export("shared-neon")).isNotEmpty();
         mvc.perform(get("/setup/appearance"))
                 .andExpect(content().string(containsString("data-confirm=\"Remove Shared &lt;Neon&gt;? ")));
-        mvc.perform(post("/setup/appearance/shared-neon/remove")).andExpect(status().is3xxRedirection());
+        try (LoggedLines lines = LoggedLines.ofTheSecurityLog()) {
+            mvc.perform(post("/setup/appearance/shared-neon/remove")).andExpect(status().is3xxRedirection());
+            assertThat(lines.all()).containsExactly("Theme removed: shared-neon, from 127.0.0.1");
+        }
         mvc.perform(get("/themes/catalog.json"))
                 .andExpect(content().string(not(containsString("shared-neon"))));
     }

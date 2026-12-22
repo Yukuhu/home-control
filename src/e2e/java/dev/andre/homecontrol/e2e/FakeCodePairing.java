@@ -2,7 +2,11 @@ package dev.andre.homecontrol.e2e;
 
 import dev.andre.homecontrol.core.CodePairing;
 import dev.andre.homecontrol.core.CodePairingOutcome;
+import dev.andre.homecontrol.core.Device;
+import dev.andre.homecontrol.core.DeviceKind;
 
+import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -58,6 +62,7 @@ public class FakeCodePairing implements CodePairing {
             Thread.currentThread().interrupt();
         }
         inProgress = false;
-        return new CodePairingOutcome.Paired();
+        return new CodePairingOutcome.Paired(new Device("fake-tv", "Fake TV", DeviceKind.ANDROID_TV, "127.0.0.1",
+                Map.of(), Instant.EPOCH), true);
     }
 }

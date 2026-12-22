@@ -114,9 +114,11 @@ public class LoginService {
             return true;
         }
         if (!verify(password, login.get())) {
+            SecurityAudit.loginFailed(context.clientAddress());
             return false;
         }
         context.startSession(login.get().version());
+        SecurityAudit.loginSucceeded(context.clientAddress());
         return true;
     }
 
@@ -173,6 +175,7 @@ public class LoginService {
             checkNewPassword(newPassword, confirmation);
             LoginCredential credential = newCredential(newPassword);
             store.putFirstSecrets(secrets, credential);
+            SecurityAudit.passwordSet(context.clientAddress());
             context.startSession(credential.version());
         }
         changed();
@@ -223,6 +226,7 @@ public class LoginService {
                 throw passwordAlreadySet();
             }
             store.setLogin(credential);
+            SecurityAudit.passwordSet(context.clientAddress());
             context.startSession(credential.version());
         }
         changed();
@@ -234,11 +238,12 @@ public class LoginService {
      * account was connected meanwhile. Sessions need no ending: without a login every browser is let in, and a
      * session's version matches no later password.
      */
-    public void removePassword(String current) {
+    public void removePassword(String current, LoginContext context) {
         LoginCredential login = store.login()
                 .orElseThrow(() -> new PasswordRejectedException("There is no login password to remove"));
         refuseWhileAccountsAreConnected();
         if (!verify(current, login)) {
+            SecurityAudit.passwordChangeFailed(context.clientAddress());
             throw new WrongPasswordException("The current password is wrong");
         }
         synchronized (this) {
@@ -247,6 +252,7 @@ public class LoginService {
             }
             refuseWhileAccountsAreConnected();
             store.removeLogin();
+            SecurityAudit.passwordRemoved(context.clientAddress());
         }
         changed();
     }
@@ -272,6 +278,7 @@ public class LoginService {
                 .orElseThrow(() -> new PasswordRejectedException("There is no login password to change"));
         checkNewPassword(next, confirmation);
         if (!verify(current, login)) {
+            SecurityAudit.passwordChangeFailed(context.clientAddress());
             throw new WrongPasswordException("The current password is wrong");
         }
         LoginCredential credential = newCredential(next);
@@ -280,6 +287,7 @@ public class LoginService {
                 throw new PasswordRejectedException("The password was changed meanwhile; try again");
             }
             store.replaceLogin(credential);
+            SecurityAudit.passwordChanged(context.clientAddress());
             context.startSession(credential.version());
         }
         changed();

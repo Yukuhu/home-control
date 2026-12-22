@@ -6,6 +6,7 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginService;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
 import org.slf4j.Logger;
@@ -29,6 +30,8 @@ import java.util.regex.Pattern;
 public class YouTubeSetupService {
 
     private static final Logger log = LoggerFactory.getLogger(YouTubeSetupService.class);
+    /** The Google account in the security log. */
+    static final String SOURCE_NAME = "YouTube";
 
     private static final Pattern CLIENT_ID_PATTERN =
             Pattern.compile("^\\d{6,20}-[a-z0-9]{8,64}\\.apps\\.googleusercontent\\.com$", Pattern.CASE_INSENSITIVE);
@@ -139,7 +142,7 @@ public class YouTubeSetupService {
     public YouTubeAuthorizationService.Status connect(ConnectRequest request, LoginContext context) {
         synchronized (changes) {
             saveClient(request, context);
-            return authorization.start();
+            return authorization.start(context.clientAddress());
         }
     }
 
@@ -156,7 +159,7 @@ public class YouTubeSetupService {
     public URI authorizeBrowser(URI callback, LoginContext context) {
         YouTubeOAuthCallback.requireSupported(callback);
         synchronized (changes) {
-            return authorization.startBrowser(callback, context.sessionKey());
+            return authorization.startBrowser(callback, context.sessionKey(), context.clientAddress());
         }
     }
 
@@ -192,12 +195,13 @@ public class YouTubeSetupService {
                 && secrets.names().size() > 1) {
             login.removeSecrets(List.of(YouTubeSettings.REFRESH_TOKEN));
             tokens.reset();
+            SecurityAudit.sourceDisconnected(SOURCE_NAME, context.clientAddress());
         }
     }
 
-    public YouTubeAuthorizationService.Status authorize() {
+    public YouTubeAuthorizationService.Status authorize(LoginContext context) {
         synchronized (changes) {
-            return authorization.start();
+            return authorization.start(context.clientAddress());
         }
     }
 
@@ -293,9 +297,12 @@ public class YouTubeSetupService {
         update(current -> current.withLoungeDevice(deviceId, false));
     }
 
-    public void disconnect() {
+    /** True when an account was signed in, and not only an OAuth client saved. */
+    public boolean disconnect() {
         synchronized (changes) {
+            boolean connected = connected();
             disconnectAccount();
+            return connected;
         }
     }
 

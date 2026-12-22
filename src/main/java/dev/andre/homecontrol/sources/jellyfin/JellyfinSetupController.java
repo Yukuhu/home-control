@@ -7,6 +7,7 @@ import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +28,7 @@ public class JellyfinSetupController {
 
     private static final String MESSAGE = "jellyfinMessage";
     private static final String ERROR = "jellyfinError";
+    private static final String SOURCE = "Jellyfin";
     private static final String REDIRECT = "redirect:/setup#jellyfin";
 
     private final JellyfinSetupService setup;
@@ -61,6 +63,7 @@ public class JellyfinSetupController {
                 serverUrl, deviceServerUrl, authMode, userName, password, apiKey, loginPassword, loginPasswordConfirmation);
         try {
             JellyfinSettings connected = setup.connect(connectRequest, context);
+            SecurityAudit.sourceConnected(SOURCE, context.clientAddress());
             redirect.addFlashAttribute(MESSAGE, "Connected to " + connected.serverName() + " as " + connected.userName());
         } catch (JellyfinException | PasswordRejectedException | LoginRequiredException | IllegalStateException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());
@@ -85,8 +88,10 @@ public class JellyfinSetupController {
     }
 
     @PostMapping("/setup/sources/jellyfin/disconnect")
-    public String disconnect(RedirectAttributes redirect) {
-        setup.disconnect();
+    public String disconnect(LoginContext context, RedirectAttributes redirect) {
+        if (setup.disconnect()) {
+            SecurityAudit.sourceDisconnected(SOURCE, context.clientAddress());
+        }
         redirect.addFlashAttribute(MESSAGE, "Jellyfin disconnected");
         return REDIRECT;
     }

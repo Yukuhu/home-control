@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -17,6 +19,18 @@ import java.util.Optional;
  */
 public class LoginRateLimiter {
 
+    /**
+     * Why an address may not try for the time {@code remaining}: {@code everyone} when all addresses together failed
+     * too often, so that nobody may, and otherwise its own failures.
+     */
+    public record Lockout(Duration remaining, boolean everyone) {
+
+        /** The wait in whole minutes, rounded up: what a person is told. */
+        public long minutes() {
+            return Math.max(1, (remaining.toSeconds() + 59) / 60);
+        }
+    }
+
     private static final int MAX_TRACKED_ADDRESSES = 10_000;
     /** Sweeping every address on every call would make a flood of failures quadratic. */
     private static final Duration SWEEP_INTERVAL = Duration.ofSeconds(1);
@@ -27,6 +41,9 @@ public class LoginRateLimiter {
     private final Duration window;
     private final Map<String, Deque<Instant>> failuresByAddress = new HashMap<>();
     private final Deque<Instant> allFailures = new ArrayDeque<>();
+    /** When {@link #wrong} last named a lockout, of one address or of everyone. */
+    private final Map<String, Instant> reportedByAddress = new HashMap<>();
+    private Instant reportedForEveryone = Instant.MIN;
     private Instant lastSweep = Instant.MIN;
 
     public LoginRateLimiter(Clock clock, int perAddress, int total, Duration window) {
@@ -38,28 +55,60 @@ public class LoginRateLimiter {
 
     /** How long this address must wait before the next attempt, or empty if it may try now. */
     public synchronized Optional<Duration> blockedFor(String address) {
+        return lockoutOf(address).map(Lockout::remaining);
+    }
+
+    /** Under the monitor. Everyone's lockout comes first: it is the one that keeps this address waiting regardless. */
+    private Optional<Lockout> lockoutOf(String address) {
         Instant now = clock.instant();
         prune(now, address);
-        if (allFailures.size() >= total) {
-            return Optional.of(Duration.between(now, allFailures.peekFirst().plus(window)));
-        }
+        Optional<Lockout> everyone = everyonesLockout(now);
+        return everyone.isPresent() ? everyone : ownLockout(now, address);
+    }
+
+    private Optional<Lockout> everyonesLockout(Instant now) {
+        return allFailures.size() < total ? Optional.empty()
+                : Optional.of(new Lockout(Duration.between(now, allFailures.peekFirst().plus(window)), true));
+    }
+
+    private Optional<Lockout> ownLockout(Instant now, String address) {
         Deque<Instant> failures = failuresByAddress.get(address);
-        if (failures != null && failures.size() >= perAddress) {
-            return Optional.of(Duration.between(now, failures.peekFirst().plus(window)));
-        }
-        return Optional.empty();
+        return failures == null || failures.size() < perAddress ? Optional.empty()
+                : Optional.of(new Lockout(Duration.between(now, failures.peekFirst().plus(window)), false));
     }
 
     /**
      * Atomically checks the limit and, if the address may try, records the attempt as a failure.
-     * Returns how long to wait when it may not; nothing is recorded then.
+     * Returns the lockout when it may not; nothing is recorded then.
      */
-    public synchronized Optional<Duration> reserve(String address) {
-        Optional<Duration> blocked = blockedFor(address);
-        if (blocked.isEmpty()) {
+    public synchronized Optional<Lockout> reserve(String address) {
+        Optional<Lockout> locked = lockoutOf(address);
+        if (locked.isEmpty()) {
             failed(address);
         }
-        return blocked;
+        return locked;
+    }
+
+    /**
+     * The password of a reserved attempt was checked and wrong, so the attempt keeps counting. Returns the lockouts
+     * that hold now and were not returned within the last window: guessing that goes on for hours, one attempt for
+     * each failure that expires, is worth one report per window, not one per guess.
+     */
+    public synchronized List<Lockout> wrong(String address) {
+        Instant now = clock.instant();
+        prune(now, address);
+        Instant cutoff = now.minus(window);
+        reportedByAddress.values().removeIf(reported -> !reported.isAfter(cutoff));
+        List<Lockout> unreported = new ArrayList<>();
+        ownLockout(now, address).filter(_ -> !reportedByAddress.containsKey(address)).ifPresent(lockout -> {
+            reportedByAddress.put(address, now);
+            unreported.add(lockout);
+        });
+        everyonesLockout(now).filter(_ -> !reportedForEveryone.isAfter(cutoff)).ifPresent(lockout -> {
+            reportedForEveryone = now;
+            unreported.add(lockout);
+        });
+        return unreported;
     }
 
     /** Takes back a reservation whose password was never checked (the check was busy, or refused before it). */
@@ -91,11 +140,14 @@ public class LoginRateLimiter {
     public synchronized void reset() {
         failuresByAddress.clear();
         allFailures.clear();
+        reportedByAddress.clear();
+        reportedForEveryone = Instant.MIN;
         lastSweep = Instant.MIN;
     }
 
     /** Clears the address; its last attempt (the successful reservation) also stops counting in total. */
     public synchronized void succeeded(String address) {
+        reportedByAddress.remove(address);
         Deque<Instant> failures = failuresByAddress.remove(address);
         if (failures != null && !failures.isEmpty()) {
             allFailures.removeLastOccurrence(failures.peekLast());

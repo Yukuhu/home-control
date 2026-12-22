@@ -6,6 +6,7 @@ import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.storage.StorageException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -43,6 +44,8 @@ public final class WorkflowSetupController {
     private static final String VIEW = "workflow-editor";
     /** What a change did, on the page it goes back to: the editor after a save, otherwise the list on the setup page. */
     private static final String MESSAGE = "workflowMessage";
+    /** Not its name, which is the household's own text. */
+    private static final String SOURCE = "workflow";
     private static final String BASE = "/setup/workflows";
     private static final String ENABLED = "enabled";
     private static final Set<String> SCALARS = Set.of("name", ENABLED, "mode", "kind", "title", "subtitle", "artwork",
@@ -196,6 +199,7 @@ public final class WorkflowSetupController {
             WorkflowValidator.validate(draft);
             var changed = id == null ? store.create(draft, form.loginPassword, form.loginPasswordConfirmation, context)
                     : store.update(id, form.expectedRevision, draft, context);
+            if (id == null) SecurityAudit.sourceConnected(SOURCE, context.clientAddress());
             form.clearSecrets();
             RequestContextUtils.getOutputFlashMap(request).put(MESSAGE, "Workflow saved");
             return "redirect:" + BASE + "/" + changed.id();
@@ -294,6 +298,7 @@ public final class WorkflowSetupController {
                          HttpServletResponse response, Model model, RedirectAttributes redirect) {
         return mutate(id, context, response, model, redirect, () -> {
             store.remove(id, revision(request), context);
+            SecurityAudit.sourceDisconnected(SOURCE, context.clientAddress());
             return "Workflow removed";
         });
     }
@@ -303,6 +308,7 @@ public final class WorkflowSetupController {
                                 RedirectAttributes redirect) {
         return mutate(null, context, response, model, redirect, () -> {
             store.removeInvalid(WorkflowRecoveryToken.decodeRecorded(id, store.problems()), context);
+            SecurityAudit.sourceDisconnected(SOURCE, context.clientAddress());
             return "Unreadable workflow removed";
         });
     }

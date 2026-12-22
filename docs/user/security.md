@@ -56,7 +56,9 @@ another reset later. Then set a new password in **Setup → Account**, reconnect
 and create your workflows again. Do not delete `secrets.json` for this: it also holds the TV pairings.
 
 Wrong passwords are limited per address: after five within 15 minutes, that address must wait,
-even with the right password.
+even with the right password. After 50 from all addresses together everyone must wait, and the login
+page says that it is the whole network's attempts that keep you out, not your own. Browsers that are
+logged in stay logged in. The [security log](#the-security-log) names the addresses.
 
 ## Behind a reverse proxy
 
@@ -92,6 +94,40 @@ proxy's settings, or use another one:
 - A connection that breaks again and again: let an answer be quiet for longer than Home Control's heartbeat, which comes
   every 25 seconds (`home-control.events.heartbeat-interval`). In nginx that is `proxy_read_timeout`, 60 seconds unless
   you set it. The page reconnects by itself, but shows nothing new until it has.
+
+## The security log
+
+Home Control writes one line to its log for each of these events, with the address the request came from:
+
+| Event | Example |
+| --- | --- |
+| A login that succeeded | `Login succeeded, from 192.168.1.20` |
+| A wrong password, at the login or when changing or removing the password | `Login failed: wrong password, from 192.168.1.66` |
+| An address that must wait after too many wrong passwords | `Login locked for one address for 15 min: too many wrong passwords, from 192.168.1.66` |
+| Everyone who must wait, after too many from all addresses together | `Login locked for every address for 15 min: too many wrong passwords in total, the last from 192.168.1.66` |
+| The first password that was set; a password changed or removed | `First login password set, from 192.168.1.20` |
+| A [forgotten password](#secrets) that was reset | `Login reset applied at startup, by home-control.security.reset-login` |
+| A theme installed or removed | `Theme installed: "Neon" (shared-neon), from 192.168.1.20` |
+| A device paired or forgotten | `Device forgotten: "Bedroom TV" (tizen-192-168-1-30), from 192.168.1.20` |
+| A content source connected or disconnected: Jellyfin, TMDB, YouTube, a personal TheSportsDB key, a sports calendar, a workflow | `Source connected: Jellyfin, from 192.168.1.20` |
+
+To see only these lines, search the log for the name of their logger, on the machine that runs the container:
+
+```
+docker compose logs shield-remote | grep homecontrol.security.audit
+```
+
+A browser that is still logged in, or let back in by its cookie, leaves no line.
+
+The lines never hold a password, a code, a key or a link. Someone who guesses for hours cannot fill the log: once an
+address or the network must wait, nothing more is checked and no line is written, so there are at most 50 wrong
+passwords in 15 minutes, and a wait that keeps being renewed is logged once in 15 minutes. The log is all there is:
+Home Control keeps no list of its own, so the lines go when Docker removes old log files, or the container.
+
+Behind a reverse proxy the address is the browser's only once `HOME_CONTROL_TRUSTED_PROXIES` names the proxy (see
+[Behind a reverse proxy](#behind-a-reverse-proxy)); until then it is the proxy's.
+`LOGGING_LEVEL_DEV_ANDRE_HOMECONTROL_SECURITY_AUDIT=OFF` switches the lines off, and `WARN` keeps only wrong passwords,
+lockouts, a removed password and a reset.
 
 ## A paired Mac and Jellyfin
 

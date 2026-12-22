@@ -6,6 +6,7 @@ import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginContext;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,6 +19,7 @@ public class TmdbSetupController {
 
     private static final String MESSAGE = "tmdbMessage";
     private static final String ERROR = "tmdbError";
+    private static final String SOURCE = "TMDB";
     private static final String REDIRECT = "redirect:/setup#tmdb";
 
     private final TmdbSetupService setup;
@@ -33,6 +35,7 @@ public class TmdbSetupController {
                           LoginContext context, RedirectAttributes redirect) {
         try {
             setup.connect(new TmdbSetupService.ConnectRequest(credential, loginPassword, loginPasswordConfirmation), context);
+            SecurityAudit.sourceConnected(SOURCE, context.clientAddress());
             redirect.addFlashAttribute(MESSAGE, "TMDB connected");
         } catch (ContentSourceException | PasswordRejectedException e) {
             redirect.addFlashAttribute(ERROR, e.getMessage());
@@ -53,8 +56,10 @@ public class TmdbSetupController {
     }
 
     @PostMapping("/setup/sources/tmdb/disconnect")
-    public String disconnect(RedirectAttributes redirect) {
-        setup.disconnect();
+    public String disconnect(LoginContext context, RedirectAttributes redirect) {
+        if (setup.disconnect()) {
+            SecurityAudit.sourceDisconnected(SOURCE, context.clientAddress());
+        }
         redirect.addFlashAttribute(MESSAGE, "TMDB disconnected");
         return REDIRECT;
     }

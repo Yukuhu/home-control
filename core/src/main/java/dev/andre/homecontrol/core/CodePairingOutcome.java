@@ -3,8 +3,15 @@ package dev.andre.homecontrol.core;
 /** What {@link CodePairing#submit} reports: the adapter translates its protocol's result into this. */
 public sealed interface CodePairingOutcome {
 
-    /** The device accepted the secret; a credential now exists for it. */
-    record Paired() implements CodePairingOutcome {
+    /**
+     * The device accepted the secret; a credential now exists for it. {@code first} is false when the same code was
+     * sent again, as a double click does: this answer repeats the one that made the pairing.
+     */
+    record Paired(Device device, boolean first) implements CodePairingOutcome {
+
+        public Paired repeated() {
+            return new Paired(device, false);
+        }
     }
 
     /** The code did not match. The device will show a new one, so restart the flow. */

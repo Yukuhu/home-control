@@ -201,7 +201,8 @@ public class PairingService implements CodePairing {
     /** Waits for the submit that checks {@code current}'s code, if it still runs, and answers as it does. */
     private static CodePairingOutcome answerOf(Attempt current) {
         try {
-            return current.outcome().join();
+            CodePairingOutcome outcome = current.outcome().join();
+            return outcome instanceof CodePairingOutcome.Paired paired ? paired.repeated() : outcome;
         } catch (CompletionException e) {
             throw e.getCause() instanceof RuntimeException failure ? failure : e;
         }
@@ -215,7 +216,7 @@ public class PairingService implements CodePairing {
                 Address here = addressOf(current.host());
                 Device paired = enrollment.adoptPaired(registered -> land(registered, current, fingerprint, here));
                 log.info("Paired with {} at {}", paired.name(), paired.host());
-                yield new CodePairingOutcome.Paired();
+                yield new CodePairingOutcome.Paired(paired, true);
             }
             case PairingResult.WrongCode _ -> new CodePairingOutcome.WrongCode();
             case PairingResult.Failed(var reason) -> new CodePairingOutcome.Failed(reason);

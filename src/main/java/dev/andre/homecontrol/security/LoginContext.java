@@ -23,6 +23,9 @@ public interface LoginContext {
     /** The same check for work that outlives the request, such as an event stream; false once the session ends. */
     BooleanSupplier whileLoggedIn();
 
+    /** The address the browser's request came from, as the login limit counts it. For {@link SecurityAudit}. */
+    String clientAddress();
+
     /** A key that stays the same for this browser session, starting a session if there is none. */
     String sessionKey();
 

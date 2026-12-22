@@ -6,7 +6,9 @@ import dev.andre.homecontrol.security.PasswordRejectedException;
 import dev.andre.homecontrol.sources.sports.settings.SportsSettings;
 import dev.andre.homecontrol.sources.sports.feed.FeedStatus;
 import dev.andre.homecontrol.storage.StorageException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +35,18 @@ class TheSportsDbSetupControllerTest extends WebSliceTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    private LoggedLines lines;
+
+    @BeforeEach
+    void listen() {
+        lines = LoggedLines.ofTheSecurityLog();
+    }
+
+    @AfterEach
+    void stopListening() {
+        lines.close();
+    }
 
     @BeforeEach
     void defaults() {
@@ -100,8 +114,15 @@ class TheSportsDbSetupControllerTest extends WebSliceTest {
         var result = mockMvc.perform(post("/setup/sources/sports/thesportsdb/key").param("key", "9876543210")).andReturn();
         assertThat(result.getFlashMap().values().toString()).doesNotContain("9876543210");
 
-        mockMvc.perform(post("/setup/sources/sports/thesportsdb/free-key"))
-                .andExpect(flash().attribute("sportsMessage", "Using the free TheSportsDB key"));
+        given(sportsCompetitions.useFreeKey()).willReturn(true, false);
+        for (int click = 0; click < 2; click++) {
+            mockMvc.perform(post("/setup/sources/sports/thesportsdb/free-key"))
+                    .andExpect(flash().attribute("sportsMessage", "Using the free TheSportsDB key"));
+        }
+        assertThat(lines.all()).containsExactly(
+                "Source connected: TheSportsDB with a personal key, from 127.0.0.1",
+                "Source connected: TheSportsDB with a personal key, from 127.0.0.1",
+                "Source disconnected: TheSportsDB with a personal key, from 127.0.0.1");
     }
 
     @Test

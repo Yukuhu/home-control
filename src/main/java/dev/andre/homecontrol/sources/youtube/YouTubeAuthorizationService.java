@@ -1,6 +1,7 @@
 package dev.andre.homecontrol.sources.youtube;
 
 import dev.andre.homecontrol.core.content.ContentSourceException;
+import dev.andre.homecontrol.security.SecurityAudit;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
 import org.slf4j.Logger;
@@ -69,6 +70,8 @@ public class YouTubeAuthorizationService implements AutoCloseable {
     private Instant nextPollAt;
     private Status status = Status.of(State.IDLE, null);
     private long generation;
+    /** Who asked for the sign-in of this generation: a device code is granted later, with no request to tell. */
+    private String startedFrom;
 
     public YouTubeAuthorizationService(GoogleOAuthClient oauth, SecretStore secrets, GoogleTokens tokens,
                                        JsonFileSourceSettings settings, Clock clock, boolean backgroundPolling) {
@@ -109,7 +112,8 @@ public class YouTubeAuthorizationService implements AutoCloseable {
         }
     }
 
-    public Status start() {
+    /** {@code clientAddress} is where the request came from, for the security log's line once Google grants access. */
+    public Status start(String clientAddress) {
         String clientId = secrets.secret(YouTubeSettings.CLIENT_ID).orElse(null);
         if (clientId == null || secrets.secret(YouTubeSettings.CLIENT_SECRET).isEmpty()) {
             throw new YouTubeException(ContentSourceException.Kind.NOT_CONFIGURED, "Save the OAuth client ID and secret first");
@@ -118,6 +122,7 @@ public class YouTubeAuthorizationService implements AutoCloseable {
         synchronized (this) {
             // The sign-in this one replaces ends now, not once Google answers: its code can no longer be granted.
             requested = ++generation;
+            startedFrom = clientAddress;
             pending = null;
             browser = null;
             status = Status.of(State.IDLE, null);
@@ -142,7 +147,8 @@ public class YouTubeAuthorizationService implements AutoCloseable {
         return status;
     }
 
-    public synchronized URI startBrowser(URI redirectUri, String sessionId) {
+    /** See {@link #start} for {@code clientAddress}. */
+    public synchronized URI startBrowser(URI redirectUri, String sessionId, String clientAddress) {
         String clientId = secrets.secret(YouTubeSettings.CLIENT_ID).orElse(null);
         if (clientId == null || secrets.secret(YouTubeSettings.CLIENT_SECRET).isEmpty()) {
             throw new YouTubeException(ContentSourceException.Kind.NOT_CONFIGURED, "Save the OAuth client ID and secret first");
@@ -150,6 +156,7 @@ public class YouTubeAuthorizationService implements AutoCloseable {
         String state = randomToken();
         String verifier = randomToken();
         generation++;
+        startedFrom = clientAddress;
         browser = new BrowserRequest(sessionId, state, verifier, redirectUri, clock.instant().plusSeconds(600));
         pending = null;
         status = Status.of(State.BROWSER_PENDING, "Complete sign-in on Google, or start again below.");
@@ -339,6 +346,7 @@ public class YouTubeAuthorizationService implements AutoCloseable {
                 finish(State.FAILED, "Home Control could not keep the authorization: " + e.getMessage());
                 return;
             }
+            SecurityAudit.sourceConnected(YouTubeSetupService.SOURCE_NAME, startedFrom);
         }
         tell(connectedListeners, "post-connect");
         // Restore rail choices only after Google confirms this is still the same channel.

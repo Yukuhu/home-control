@@ -3,6 +3,7 @@ package dev.andre.homecontrol.web;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.security.RequestLoginContext;
 import dev.andre.homecontrol.storage.SecretStore;
+import dev.andre.homecontrol.testsupport.FakeLoginContext;
 import dev.andre.homecontrol.testsupport.FullAppTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ class LoginGateEndToEndTest extends FullAppTest {
     @AfterEach
     void removeTheSecretsAndTheLogin() {
         login.removeSecrets(store.accountCredentialNames());
-        login.removePassword(PASSWORD);
+        login.removePassword(PASSWORD, FakeLoginContext.loggedInBrowser());
     }
 
     private HttpRequest.Builder request(String path) {

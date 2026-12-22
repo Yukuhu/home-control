@@ -3,7 +3,9 @@ package dev.andre.homecontrol.sources.tmdb;
 import dev.andre.homecontrol.core.content.ContentSourceException;
 import dev.andre.homecontrol.security.LoginRequiredException;
 import dev.andre.homecontrol.security.PasswordRejectedException;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import dev.andre.homecontrol.testsupport.WebSliceTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,6 +30,18 @@ class TmdbSetupControllerTest extends WebSliceTest {
     @Autowired
     MockMvc mockMvc;
 
+    private LoggedLines lines;
+
+    @BeforeEach
+    void listen() {
+        lines = LoggedLines.ofTheSecurityLog();
+    }
+
+    @AfterEach
+    void stopListening() {
+        lines.close();
+    }
+
     @BeforeEach
     void defaults() {
         given(devices.devices()).willReturn(List.of());
@@ -47,6 +61,7 @@ class TmdbSetupControllerTest extends WebSliceTest {
                 .andExpect(redirectedUrl("/setup#tmdb"))
                 .andExpect(flash().attribute("tmdbMessage", "TMDB connected"));
 
+        assertThat(lines.all()).containsExactly("Source connected: TMDB, from 127.0.0.1");
         ArgumentCaptor<TmdbSetupService.ConnectRequest> captor = ArgumentCaptor.forClass(TmdbSetupService.ConnectRequest.class);
         verify(tmdbSetup).connect(captor.capture(), any());
         assertThat(captor.getValue().credential()).isEqualTo("x");
@@ -83,11 +98,14 @@ class TmdbSetupControllerTest extends WebSliceTest {
                 .andExpect(redirectedUrl("/setup#tmdb"))
                 .andExpect(flash().attribute("tmdbMessage", "TMDB accepted the read access token"));
 
-        mockMvc.perform(post("/setup/sources/tmdb/disconnect"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/setup#tmdb"))
-                .andExpect(flash().attribute("tmdbMessage", "TMDB disconnected"));
-        verify(tmdbSetup).disconnect();
+        given(tmdbSetup.disconnect()).willReturn(true, false);
+        for (int click = 0; click < 2; click++) {
+            mockMvc.perform(post("/setup/sources/tmdb/disconnect"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/setup#tmdb"))
+                    .andExpect(flash().attribute("tmdbMessage", "TMDB disconnected"));
+        }
+        assertThat(lines.all()).containsExactly("Source disconnected: TMDB, from 127.0.0.1");
     }
 
     @Test

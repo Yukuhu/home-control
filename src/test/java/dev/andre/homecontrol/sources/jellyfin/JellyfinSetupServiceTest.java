@@ -28,6 +28,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -253,12 +254,30 @@ class JellyfinSetupServiceTest {
     void disconnectRevokesAPasswordTokenAndKeepsTheLogin() {
         setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), new RequestLoginContext(new MockHttpServletRequest(), loginService));
 
-        setup.disconnect();
+        assertThat(setup.disconnect()).isTrue();
+        assertThat(setup.disconnect()).as("nothing is left to disconnect").isFalse();
 
         FakeJellyfinServer.Recorded logout = fake.last("POST", "/Sessions/Logout");
         assertThat(logout.header("authorization")).contains("Token=\"" + FakeJellyfinServer.ACCESS_TOKEN + "\"");
         assertThat(setup.settings()).isEmpty();
         assertThat(loginService.loginRequired()).isTrue();
+    }
+
+    /** Two tabs, or two people: the security log gets a line for every one that ended a connection. */
+    @Test
+    void onlyOneOfTwoDisconnectsAtOnceEndedTheConnection() {
+        setup.connect(passwordRequest(LOGIN_PASSWORD, LOGIN_PASSWORD), browser());
+        CountDownLatch release = new CountDownLatch(1);
+        fake.holdLogout(release);
+        Executor ownThread = Thread::startVirtualThread;
+        var first = CompletableFuture.supplyAsync(setup::disconnect, ownThread);
+        var second = CompletableFuture.supplyAsync(setup::disconnect, ownThread);
+        await().atMost(WAIT).until(() -> fake.requests("POST", "/Sessions/Logout").size() == 2);
+
+        release.countDown();
+
+        assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(true, false);
+        assertThat(setup.settings()).isEmpty();
     }
 
     @Test
