@@ -405,7 +405,8 @@ your quota and consent screen are yours alone. On the setup page, under **YouTub
 **LAN-only alternative:** Google does not accept a plain HTTP LAN address such as
 `http://192.168.1.10:8080` as a browser callback. Create an OAuth client of type **TVs and Limited
 Input devices**, paste that client's ID and secret, and press **Use a device code**. Enter the
-displayed code at [google.com/device](https://www.google.com/device) and grant access. The two
+displayed code at [google.com/device](https://www.google.com/device) and grant access. The page
+says until when the code is valid, in the time zone of the browser you read it in. The two
 buttons require their matching Google client type; a Web client cannot request device codes.
 
 **HTTPS reverse proxy:** open Setup at the same external address you will use to sign in.

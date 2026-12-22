@@ -147,7 +147,9 @@
                target="_blank" rel="noopener">https://www.google.com/device</a> and enter</p>
         <p class="user-code" th:text="${authorization.userCode()}">GQVQ-JKEC</p>
         <p class="hint">The code is valid until
-            <time th:text="${T(java.time.format.DateTimeFormatter).ofPattern('HH:mm').withZone(T(java.time.ZoneId).systemDefault()).format(authorization.expiresAt())}">10:30</time>.
+            <!--/* js/setup.js turns the instant into the browser's own time; without it, the server's names its zone. */-->
+            <time th:datetime="${authorization.expiresAt().truncatedTo(T(java.time.temporal.ChronoUnit).SECONDS)}"
+                  th:text="${T(java.time.format.DateTimeFormatter).ofPattern('HH:mm z', T(java.util.Locale).ENGLISH).withZone(T(java.time.ZoneId).systemDefault()).format(authorization.expiresAt())}">10:30 UTC</time>.
         </p>
         <p class="hint" th:if="${authorization.message()}" th:text="${authorization.message()}">Still trying</p>
         <form method="post" th:action="@{/setup/sources/youtube/cancel}">

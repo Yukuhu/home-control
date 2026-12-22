@@ -8,6 +8,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Tracing;
 
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -66,25 +67,33 @@ public final class Browsers {
     }
 
     public static BrowserSession open(String browser, String baseUrl, String traceName, boolean mobile) {
-        return openWithPointer(browser, baseUrl, traceName, mobile, true);
+        return start(browser, traceName, options(browser, baseUrl, mobile, true));
     }
 
     /** A desktop browser with a fine pointer, distinct from the touch-enabled default contexts. */
     public static BrowserSession openDesktop(String browser, String baseUrl, String traceName) {
-        return openWithPointer(browser, baseUrl, traceName, false, false);
+        return start(browser, traceName, options(browser, baseUrl, false, false));
     }
 
-    private static BrowserSession openWithPointer(String browser, String baseUrl, String traceName,
-                                                  boolean mobile, boolean touch) {
+    /** A browser in another time zone than the server. */
+    public static BrowserSession openIn(ZoneId timeZone, String browser, String baseUrl, String traceName) {
+        return start(browser, traceName, options(browser, baseUrl, false, true).setTimezoneId(timeZone.getId()));
+    }
+
+    private static Browser.NewContextOptions options(String browser, String baseUrl, boolean mobile, boolean touch) {
         // Playwright does not support isMobile in Firefox. It switches on Firefox's responsive design mode, which lays
         // out a page without a viewport meta tag, such as about:blank, 980px wide; a narrower setViewportSize then
         // waits forever for the window to match. Touch alone already gives Firefox the coarse pointer without hover
         // that the phone layout keys on.
-        BrowserContext context = browser(browser).newContext(new Browser.NewContextOptions()
+        return new Browser.NewContextOptions()
                 .setBaseURL(baseUrl).setIsMobile(mobile && !browser.equals("firefox"))
                 .setViewportSize(390, 844)
                 .setHasTouch(touch)
-                .setLocale("en-US"));
+                .setLocale("en-US");
+    }
+
+    private static BrowserSession start(String browser, String traceName, Browser.NewContextOptions options) {
+        BrowserContext context = browser(browser).newContext(options);
         context.setDefaultTimeout(10_000);
         context.tracing().start(new Tracing.StartOptions().setScreenshots(true).setSnapshots(true));
         Path trace = Path.of(System.getProperty("e2e.artifacts", "build/e2e-artifacts"),
