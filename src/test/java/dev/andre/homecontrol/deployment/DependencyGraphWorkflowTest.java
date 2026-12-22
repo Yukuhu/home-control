@@ -34,9 +34,9 @@ class DependencyGraphWorkflowTest {
 
         Map<String, Object> jobs = map(workflow, "jobs");
         List<String> writers = jobs.keySet().stream().filter(name -> mayWrite(map(jobs, name))).toList();
-        assertThat(writers).containsExactlyInAnyOrder(SUBMIT, "release");
-        assertThat(writers).allSatisfy(name ->
-                assertThat(steps(map(jobs, name))).noneMatch(DependencyGraphWorkflowTest::runsGradle));
+        assertThat(writers).containsExactlyInAnyOrder(SUBMIT, "release")
+                .allSatisfy(name ->
+                        assertThat(steps(map(jobs, name))).noneMatch(DependencyGraphWorkflowTest::runsGradle));
     }
 
     @Test

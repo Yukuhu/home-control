@@ -90,8 +90,8 @@ class DataDirectoryLockTest {
         DataDirectory data = new DataDirectory(dir.resolve("new"));
         data.lock();
         try {
-            assertThat(data.resolve(DataDirectory.LOCK)).isEmptyFile();
-            for (String file : List.of(DataDirectory.LOCK, DataDirectory.LOCK_OWNER)) {
+            assertThat(data.resolve(DataDirectory.LOCK_FILE)).isEmptyFile();
+            for (String file : List.of(DataDirectory.LOCK_FILE, DataDirectory.LOCK_OWNER)) {
                 assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(data.resolve(file))))
                         .as(file).isEqualTo("rw-------");
             }
@@ -145,7 +145,7 @@ class DataDirectoryLockTest {
             assertThatThrownBy(data::lock).isInstanceOf(DataDirectoryInUseException.class)
                     .hasMessage("Another Home Control is using the data directory " + dir);
         }
-        assertThat(files()).containsExactly(DataDirectory.LOCK);
+        assertThat(files()).containsExactly(DataDirectory.LOCK_FILE);
     }
 
     @Test

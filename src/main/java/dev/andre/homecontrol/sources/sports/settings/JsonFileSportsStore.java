@@ -34,6 +34,8 @@ public class JsonFileSportsStore {
     private static final String SPORT = "sport";
     private static final String COUNTRY = "country";
     private static final String BADGE = "badge";
+    private static final String CALENDARS = "calendars";
+    private static final String COMPETITIONS = "competitions";
 
     private static final Logger log = LoggerFactory.getLogger(JsonFileSportsStore.class);
 
@@ -68,18 +70,19 @@ public class JsonFileSportsStore {
             throw new IllegalArgumentException("document must be a JSON object");
         }
         String timeZone = timeZone(root.path(TIME_ZONE));
-        List<SportsSettings.CalendarEntry> calendars = calendars(list(root.path("calendars"), "calendars"));
+        List<SportsSettings.CalendarEntry> calendars = calendars(list(root, CALENDARS));
 
         JsonNode tsdb = root.path("theSportsDb");
         SportsSettings.KeyKind keyKind = "personal".equals(tsdb.path("key").asString(""))
                 ? SportsSettings.KeyKind.PERSONAL : SportsSettings.KeyKind.FREE;
-        List<SportsSettings.CompetitionEntry> competitions = competitions(list(tsdb.path("competitions"), "competitions"));
+        List<SportsSettings.CompetitionEntry> competitions = competitions(list(tsdb, COMPETITIONS));
 
         return new SportsSettings(timeZone, calendars, keyKind, competitions);
     }
 
     /** The entries under {@code name}: none when it is absent, and none of anything that is not a list of them. */
-    private JsonNode list(JsonNode node, String name) {
+    private JsonNode list(JsonNode parent, String name) {
+        JsonNode node = parent.path(name);
         if (node.isArray() || node.isMissingNode() || node.isNull()) {
             return node;
         }
@@ -231,13 +234,13 @@ public class JsonFileSportsStore {
     private static ObjectNode writeSettings(SportsSettings settings) {
         ObjectNode root = MAPPER.createObjectNode();
         putOrNull(root, TIME_ZONE, settings.timeZone());
-        ArrayNode calendarsNode = root.putArray("calendars");
+        ArrayNode calendarsNode = root.putArray(CALENDARS);
         for (SportsSettings.CalendarEntry entry : settings.calendars()) {
             writeCalendar(calendarsNode.addObject(), entry);
         }
         ObjectNode tsdb = root.putObject("theSportsDb");
         tsdb.put("key", settings.keyKind() == SportsSettings.KeyKind.PERSONAL ? "personal" : "free");
-        ArrayNode competitionsNode = tsdb.putArray("competitions");
+        ArrayNode competitionsNode = tsdb.putArray(COMPETITIONS);
         for (SportsSettings.CompetitionEntry entry : settings.competitions()) {
             writeCompetition(competitionsNode.addObject(), entry);
         }

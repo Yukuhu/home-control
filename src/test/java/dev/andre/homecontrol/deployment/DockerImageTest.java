@@ -125,8 +125,8 @@ class DockerImageTest {
         // A change that needs a capability, or a write outside /data and /tmp, must fail in CI and not on a server.
         String script = Files.readString(Path.of("scripts/smoke-test-image.sh"));
 
-        assertThat(script).contains("\n  confinement=(--cap-drop ALL --security-opt no-new-privileges:true "
-                + "--read-only --tmpfs /tmp)\n");
+        assertThat(script.lines()).contains(
+                "  confinement=(--cap-drop ALL --security-opt no-new-privileges:true --read-only --tmpfs /tmp)");
         assertThat(script.lines().filter(line -> line.contains("docker run") && !line.contains("--entrypoint")
                 && !line.startsWith("#")))
                 .as("every start of the app").isNotEmpty()

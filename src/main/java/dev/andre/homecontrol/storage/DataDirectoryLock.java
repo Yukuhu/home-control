@@ -68,7 +68,7 @@ final class DataDirectoryLock implements AutoCloseable {
     }
 
     private static FileLock lock(Path directory, Locking locking) throws IOException {
-        FileChannel channel = open(directory.resolve(DataDirectory.LOCK));
+        FileChannel channel = open(directory.resolve(DataDirectory.LOCK_FILE));
         FileLock lock = null;
         try {
             lock = locking.tryLock(channel);
