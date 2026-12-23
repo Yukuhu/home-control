@@ -307,9 +307,7 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      # No other job of the run waits for this one, only the next run on main, so it can wait longer for a rate
-      # limit than gradle.properties has the others do: about four minutes a file. The lock and gc.properties
-      # belong to the Gradle home the files were downloaded to.
+      # The lock and gc.properties belong to the Gradle home the files were downloaded to.
       - name: Download and verify every dependency
         id: download
         if: steps.shared.outputs.complete != 'true'
@@ -319,8 +317,8 @@ jobs:
           SHARED: ${{ steps.shared.outputs.path }}
         run: |
           log="$RUNNER_TEMP/shared-dependencies.log"
-          if ./gradlew --no-daemon --dependency-verification strict \
-              -Dorg.gradle.internal.repository.max.tentatives=8 verifyDependencyChecksums 2>&1 | tee "$log"; then
+          if ./gradlew --no-daemon --dependency-verification strict verifyDependencyChecksums 2>&1 \
+              | tee "$log"; then
             mv "$GRADLE_USER_HOME/caches/modules-2" "$SHARED/modules-2"
             rm -f "$SHARED/modules-2/modules-2.lock" "$SHARED/modules-2/gc.properties"
             echo "done=true" >> "$GITHUB_OUTPUT"
