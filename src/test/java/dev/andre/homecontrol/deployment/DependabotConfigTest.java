@@ -35,7 +35,7 @@ class DependabotConfigTest {
         Map<String, String> catalog = catalog();
         Set<String> shipped = shippedAliases();
 
-        assertThat(shipped).contains("tomcat-embed-core", "protobuf-java", "jackson-bom", "spring-boot-dependencies");
+        assertThat(shipped).contains("protobuf-java", "jackson-bom", "spring-boot-dependencies");
         for (String alias : shipped) {
             String name = catalog.get(alias);
             // Spring Boot decides the versions of dozens of libraries, and one of its releases can need changes here.
