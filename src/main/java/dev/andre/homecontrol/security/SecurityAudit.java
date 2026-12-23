@@ -84,8 +84,9 @@ public final class SecurityAudit {
     }
 
     public static void themeRemoved(String id, String clientAddress) {
+        String theme = FailureText.oneLine(id);
         String from = address(clientAddress);
-        log.info("Theme removed: {}, from {}", id, from);
+        log.info("Theme removed: {}, from {}", theme, from);
     }
 
     public static void devicePaired(Device device, String clientAddress) {

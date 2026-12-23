@@ -242,18 +242,22 @@ public final class WorkflowStore {
                 String stored = secrets.secret(key).orElseThrow();
                 if (WorkflowCodec.isFromNewerVersion(stored)) {
                     fromNewerVersion.add(id);
-                    continue;
+                } else {
+                    definitions.put(id, decode(id, key, stored));
                 }
-                if (!secretName(id).equals(key)) throw new IllegalArgumentException("Invalid key");
-                WorkflowDefinition definition = codec.decode(stored);
-                if (!definition.id().equals(id)) throw new IllegalArgumentException("ID mismatch");
-                definitions.put(id, definition);
             } catch (RuntimeException _) {
                 problems.put(id, INVALID);
                 invalidKeys.put(id, key);
             }
         }
         return new Snapshot(definitions, problems, invalidKeys, fromNewerVersion, keys);
+    }
+
+    private WorkflowDefinition decode(String id, String key, String stored) {
+        if (!secretName(id).equals(key)) throw new IllegalArgumentException("Invalid key");
+        WorkflowDefinition definition = codec.decode(stored);
+        if (!definition.id().equals(id)) throw new IllegalArgumentException("ID mismatch");
+        return definition;
     }
 
     private String newId(Set<String> keys) {
