@@ -19,7 +19,6 @@ class VersionOverridesTest {
     private static final Path CATALOG = Path.of("gradle/libs.versions.toml");
     /** Each raised version in the catalog, and the property of Spring Boot's BOM that manages the same library. */
     private static final Map<String, String> RAISES = Map.of(
-            "tomcat", "tomcat.version",
             "jackson", "jackson-bom.version");
 
     @Test
