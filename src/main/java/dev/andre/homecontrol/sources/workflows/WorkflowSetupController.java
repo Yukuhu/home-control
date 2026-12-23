@@ -189,11 +189,7 @@ public final class WorkflowSetupController {
         try {
             context.requireLogin();
             WorkflowDefinition saved = id == null ? null : store.find(id).orElse(null);
-            if (id != null && saved == null) {
-                response.setStatus(404); binding.reject("missing", "This workflow no longer exists.");
-            } else if (saved != null && saved.revision() != form.expectedRevision) {
-                response.setStatus(409); binding.reject(CHANGED, "Workflow changed; reopen this item before saving.");
-            }
+            if (id != null) rejectUnlessCurrent(saved, form, binding, response);
             if (binding.hasErrors()) return editor(id, form, binding, model);
             var draft = form.toDraft(saved);
             WorkflowValidator.validate(draft);
@@ -215,6 +211,16 @@ public final class WorkflowSetupController {
             binding.reject("save", "Could not save the workflow. Check the settings and try again.");
         }
         return editor(id, form, binding, model);
+    }
+
+    /** The workflow someone edits may have been deleted or saved elsewhere since they opened it. */
+    private static void rejectUnlessCurrent(WorkflowDefinition saved, WorkflowForm form, BindingResult binding,
+                                            HttpServletResponse response) {
+        if (saved == null) {
+            response.setStatus(404); binding.reject("missing", "This workflow no longer exists.");
+        } else if (saved.revision() != form.expectedRevision) {
+            response.setStatus(409); binding.reject(CHANGED, "Workflow changed; reopen this item before saving.");
+        }
     }
 
     /** Nothing in the form is wrong: says what to do about the disk, and leaves the file's name to the log. */

@@ -99,4 +99,12 @@ class SecurityAuditTest {
         assertThat(lines.at(Level.INFO)).containsExactly("Source connected: Jellyfin, from 192.168.1.20",
                 "Source disconnected: Jellyfin, from 192.168.1.20", "Theme removed: shared-neon, from 192.168.1.20");
     }
+
+    /** The id comes with the request. The catalog removes only a theme it has, and the line does not rely on that. */
+    @Test
+    void aThemesIdCannotStartALineOfItsOwn() {
+        SecurityAudit.themeRemoved("neon\nLogin succeeded", ADDRESS);
+
+        assertThat(lines.all()).containsExactly("Theme removed: neon Login succeeded, from 192.168.1.20");
+    }
 }
