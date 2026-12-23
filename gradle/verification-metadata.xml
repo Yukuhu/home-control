@@ -5238,5 +5238,58 @@
             <sha256 value="fa68451ea830572ed43ffe51d75b6a05f7a5e665a602a51f49d6be02063a65f3" origin="Verified against Maven Central" />
          </artifact>
       </component>
+      <component group="com.google.protobuf" name="protobuf-bom" version="4.37.1">
+         <artifact name="protobuf-bom-4.37.1.pom">
+            <sha256 value="fb8ea1f34bc12b7f69a3fbd75a0af3d1a7f29f1b785d0911798cd2df0f1e71d7" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protobuf-java" version="4.37.1">
+         <artifact name="protobuf-java-4.37.1.jar">
+            <sha256 value="fd095d0dfc1823c6278def082433c7d644def7518d81f033f13592b1e3c143b3" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protobuf-java-4.37.1.pom">
+            <sha256 value="7dfe41d141c70e4d5ea6952d3f6fd63a309f4a4ba31d0c22247d8237cc2ca1e0" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protobuf-parent" version="4.37.1">
+         <artifact name="protobuf-parent-4.37.1.pom">
+            <sha256 value="af5441f6ed7d31ef32f3f8abaf44a01f25498612c587ccfbce7af2ad8930bfdf" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
+      <component group="com.google.protobuf" name="protoc" version="4.37.1">
+         <artifact name="protoc-4.37.1-linux-aarch_64.exe">
+            <sha256 value="b129840895083b9bfab2eaca8f1b49b3927fb98e69f6e76c8b1860477fb045d3" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-linux-ppcle_64.exe">
+            <sha256 value="81ecf2b3fa859b017812a474394e4edabfc3fa7a3597d1544d469143d1fc92d2" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-linux-s390_64.exe">
+            <sha256 value="c4e73991d0ea8204a8a0b7e112349984d6a437f01d1a808da78f694060694c7a" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-linux-x86_32.exe">
+            <sha256 value="9991323a1a84119d9c6f7a8b2017da194eaf8b99bf62624cf582ed9e939ab6f8" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-linux-x86_64.exe">
+            <sha256 value="81ed849a47bbf00636edd51aa447f1d339a1683b61168fe6573abe163b3ce4dc" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-osx-aarch_64.exe">
+            <sha256 value="d7a29ae3552b7b3760de52aeb8f51c2c907a74812c87cb240d86bb64ce8fbaf7" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-osx-universal_binary.exe">
+            <sha256 value="69d120bba0cbbfbf7a5989c8a60f6a97294594be3851710f45b7aa45b0cf1810" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-osx-x86_64.exe">
+            <sha256 value="90e4d691e19325a36f4ed77a44ed65afefb10b5f8e97a525cb18a938aff865a7" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-windows-x86_32.exe">
+            <sha256 value="c95d692e526a71d7f2cbdaa0d5c78375255d66af149867c641e07c7fb84bd685" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1-windows-x86_64.exe">
+            <sha256 value="cbc01dc80d1e9435b2f1e9e4faafa89c1b001807b46eae5f3ebe0e876f7ef344" origin="Verified against Maven Central" />
+         </artifact>
+         <artifact name="protoc-4.37.1.pom">
+            <sha256 value="3dfa2d4b8c9c695c303677e383e6cdb0c6dc07db995bef3b05d8749c46e13e3a" origin="Verified against Maven Central" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
