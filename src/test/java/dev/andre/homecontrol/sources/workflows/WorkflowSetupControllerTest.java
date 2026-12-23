@@ -32,19 +32,16 @@ class WorkflowSetupControllerTest extends WebSliceTest {
 
     private LoggedLines lines;
 
-    @BeforeEach
-    void listen() {
-        lines = LoggedLines.ofTheSecurityLog();
-    }
-
     @AfterEach
     void stopListening() {
         lines.close();
     }
+
     final String id = "w-0123456789ab";
     WorkflowDefinition saved;
 
     @BeforeEach void setup() {
+        lines = LoggedLines.ofTheSecurityLog();
         saved = new WorkflowDefinition(WorkflowDefinition.SCHEMA_VERSION, id, 3, WorkflowFixtures.single(URI.create("https://api.example/saved-secret")));
         when(workflowStore.find(id)).thenReturn(Optional.of(saved));
         when(workflowStore.all()).thenReturn(List.of(saved));

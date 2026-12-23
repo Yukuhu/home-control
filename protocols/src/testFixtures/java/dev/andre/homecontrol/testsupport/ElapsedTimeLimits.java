@@ -26,7 +26,7 @@ public final class ElapsedTimeLimits {
     private static final Pattern AT_MOST = Pattern.compile("\\.is(?:Less|Between|StrictlyBetween|CloseTo|Negative)");
     private static final Pattern AT_LEAST =
             Pattern.compile("\\.is(?:Greater|Between|StrictlyBetween|CloseTo|Positive|NotNegative)");
-    private static final Pattern ASSIGNED = Pattern.compile("(\\w+) = ");
+    private static final Pattern ASSIGNED = Pattern.compile("\\b(\\w++) = ");
     private static final Pattern ASSERTED = Pattern.compile("assertThat\\((\\w+)[).]");
     private static final String ASSERT_TIMEOUT = "assertTimeout(";
     private static final String SHORT_WAIT = "atMost(Duration.ofMillis(";
