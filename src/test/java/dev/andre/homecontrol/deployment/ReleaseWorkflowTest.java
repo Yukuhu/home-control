@@ -295,7 +295,7 @@ class ReleaseWorkflowTest {
 
     /** A test tool is on Gradle's other classpaths, and a list of one of those would release the app for it. */
     @Test
-    void onlyWhatTheJarPacksCounts() throws Exception {
+    void onlyWhatTheJarPacksCounts() {
         assertThat(Path.of("scripts/shipped-libraries.init.gradle.kts")).content()
                 .contains("configurations.named(\"productionRuntimeClasspath\")").doesNotContain("runtimeClasspath");
     }

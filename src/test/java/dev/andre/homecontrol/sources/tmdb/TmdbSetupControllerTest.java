@@ -32,11 +32,6 @@ class TmdbSetupControllerTest extends WebSliceTest {
 
     private LoggedLines lines;
 
-    @BeforeEach
-    void listen() {
-        lines = LoggedLines.ofTheSecurityLog();
-    }
-
     @AfterEach
     void stopListening() {
         lines.close();
@@ -44,6 +39,7 @@ class TmdbSetupControllerTest extends WebSliceTest {
 
     @BeforeEach
     void defaults() {
+        lines = LoggedLines.ofTheSecurityLog();
         given(devices.devices()).willReturn(List.of());
         given(enrollment.pairable()).willReturn(List.of());
         given(enrollment.addable()).willReturn(List.of());

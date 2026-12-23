@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
-import java.net.Socket;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -363,7 +362,7 @@ class SsapConnectionTest {
             opened.register(FakeSsapServer.CLIENT_KEY, Duration.ofSeconds(1));
             Press first = Press.of(opened, "UP");
             silent.setSoTimeout(5000);
-            try (Socket _ = silent.accept()) { // the TV took the connection and says nothing: the handshake hangs
+            try (var _ = silent.accept()) { // the TV took the connection and says nothing: the handshake hangs
                 Press second = Press.of(opened, "UP").waiting();
 
                 opened.close();
