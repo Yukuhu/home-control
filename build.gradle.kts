@@ -183,12 +183,6 @@ dependencies {
     implementation(platform(libs.spring.boot.dependencies))
     // Raises Jackson above the version Spring Boot manages; gradle/libs.versions.toml says why.
     implementation(platform(libs.jackson.bom))
-    // Raises Tomcat above the version Spring Boot manages; gradle/libs.versions.toml says why.
-    constraints {
-        implementation(libs.tomcat.embed.core)
-        implementation(libs.tomcat.embed.el)
-        implementation(libs.tomcat.embed.websocket)
-    }
     implementation(project(":core"))
     implementation(project(":protocols"))
     implementation("org.springframework.boot:spring-boot-starter-web")
