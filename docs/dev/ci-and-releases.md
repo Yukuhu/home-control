@@ -72,9 +72,10 @@ not use in that job, and Gradle does not count the POM and module files, which i
 of its own. Verification needs the originals, so the jobs of the next runs downloaded some 400 of them each. That
 cache still keeps what the build produces: compiled scripts, transformed jars and task outputs.
 
-What is left to download can still meet a 429. Gradle retries it, doubling its wait, and after its last try disables
-the repository for the rest of the build. `gradle.properties` gives it six tries from two seconds, about a minute in
-all, instead of three tries within three seconds.
+What is left to download can still meet a 429, above all a library that a pull request adds: it is in no copy until
+`main` has saved it, so all jobs ask for it at the same moment. Gradle retries, doubling its wait, and after its last
+try disables the repository for the rest of the build. `gradle.properties` gives it eight tries from two seconds, about
+four minutes in all, instead of three tries within three seconds.
 
 ## CI quality gate
 

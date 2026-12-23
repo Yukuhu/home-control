@@ -122,6 +122,19 @@ class SharedDependenciesTest {
                 .contains("echo \"GRADLE_RO_DEP_CACHE=$directory\" >> \"$GITHUB_ENV\"\n");
     }
 
+    /**
+     * What a pull request adds is in no copy yet, and a minute was too short once. The project's own properties reach
+     * every job, also those whose Gradle has a home of its own, as in the image built from source.
+     */
+    @Test
+    void gradleWaitsFourMinutesForARateLimitInEveryJob() throws IOException {
+        String retries = "org.gradle.internal.repository.";
+
+        assertThat(Files.readAllLines(Path.of("gradle.properties"))).contains(
+                "systemProp." + retries + "max.tentatives=8", "systemProp." + retries + "initial.backoff=2000");
+        assertThat(Files.readString(Path.of(CI))).doesNotContain(retries);
+    }
+
     @Test
     void theyAreFoundUnderTheKeyAndPathTheyAreSavedUnder() throws IOException {
         Map<String, Object> action = load(".github/actions/shared-dependencies/action.yml");
