@@ -21,7 +21,6 @@ updates:
           - "com.github.hypfvieh:*"
           - "com.google.protobuf:*"
           - "com.helger:*"
-          - "org.apache.tomcat.embed:*"
           - "org.bouncycastle:*"
           - "org.jmdns:*"
           - "tools.jackson:*"
@@ -60,11 +59,6 @@ updates:
       dbus-java:
         patterns:
           - "com.github.hypfvieh:dbus-java-*"
-        update-types:
-          - major
-      tomcat:
-        patterns:
-          - "org.apache.tomcat.embed:*"
         update-types:
           - major
 

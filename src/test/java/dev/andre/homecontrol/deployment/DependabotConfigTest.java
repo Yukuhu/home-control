@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,12 +65,21 @@ class DependabotConfigTest {
 
         assertThat(groupsOf("com.helger:ph-css", major)).isEmpty();
         assertThat(groupsOf("com.google.errorprone:error_prone_core", major)).isEmpty();
-        assertThat(groupsOf("org.apache.tomcat.embed:tomcat-embed-core", major))
-                .isEqualTo(groupsOf("org.apache.tomcat.embed:tomcat-embed-el", major)).hasSize(1);
         assertThat(groupsOf("com.google.protobuf:protobuf-java", major))
                 .isEqualTo(groupsOf("com.google.protobuf:protoc", major)).hasSize(1);
         assertThat(groupsOf("org.bouncycastle:bcprov-jdk18on", major)).hasSize(1);
         assertThat(groupsOf("com.github.hypfvieh:dbus-java-core", major)).hasSize(1);
+    }
+
+    /** One that is left over from a library the build no longer names itself updates nothing, but reads as if it did. */
+    @Test
+    void everyPatternNamesSomethingInTheCatalog() throws Exception {
+        List<String> patterns = groups(ecosystem("gradle")).values().stream()
+                .flatMap(group -> objects(group, "patterns").stream()).map(Object::toString).toList();
+        Collection<String> names = catalog().values();
+
+        assertThat(patterns).isNotEmpty().allSatisfy(pattern ->
+                assertThat(names).as("what %s names", pattern).anyMatch(name -> matches(pattern, name)));
     }
 
     @Test
