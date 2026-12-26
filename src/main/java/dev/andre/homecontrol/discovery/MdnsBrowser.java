@@ -17,9 +17,11 @@ import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
@@ -29,6 +31,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * The application's one jmDNS instance (spec §7: discovery is one service). Adapters register
@@ -37,6 +43,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>jmDNS listens on one address, which {@link #chooseBinding} picks and the start log names. With a loopback
  * address its queries never leave this host, so a host name that resolves to 127.0.1.1 (Debian, Ubuntu and
  * Raspberry Pi OS) must not decide it.
+ *
+ * <p>After a power cut this host is often up before its network. While there is nothing to listen on, or only a
+ * network kept for containers or an address a card gave itself, the browser looks again until it listens on the
+ * household's.
  *
  * <p>Multicast does not cross a Docker bridge network, so the UI always offers manual entry too.
  */
@@ -67,6 +77,9 @@ public class MdnsBrowser implements AutoCloseable {
     private static final String INTERFACE_SETTING = "home-control.discovery.interface";
     /** jmDNS's own JVM setting for its address, older than {@link #INTERFACE_SETTING}: an address or a host name. */
     private static final String LEGACY_INTERFACE_SETTING = "net.mdns.interface";
+    private static final String UNKNOWN_INTERFACE = "unknown interface";
+    /** How long until the browser looks again for a network to listen on. */
+    private static final Duration RETRY_INTERVAL = Duration.ofSeconds(30);
 
     private static final Logger log = LoggerFactory.getLogger(MdnsBrowser.class);
     /** Private networks first and link-local last: a household's TVs are on its private network. */
@@ -74,14 +87,29 @@ public class MdnsBrowser implements AutoCloseable {
             Comparator.comparingInt(candidate -> preference(candidate.address()));
 
     private final boolean enabled;
-    private final String networkInterface;
+    private final Choice choice;
+    private final Opener opener;
+    private final Duration retryInterval;
     private final Map<String, List<Listener>> listeners = new ConcurrentHashMap<>();
 
     private JmDNS jmdns;
+    /** Looks for a better network to listen on; null when there is no need. */
+    private ScheduledExecutorService retries;
 
     @FunctionalInterface
     interface AddressLookup {
         InetAddress resolve() throws IOException;
+    }
+
+    /** Where to listen, as {@link #chooseBinding} decides from what this host's interfaces are at that moment. */
+    @FunctionalInterface
+    interface Choice {
+        MdnsBinding choose() throws IOException;
+    }
+
+    @FunctionalInterface
+    interface Opener {
+        JmDNS open(InetAddress address) throws IOException;
     }
 
     /** One address of one of this host's network interfaces, with what the interface says about itself. */
@@ -89,7 +117,9 @@ public class MdnsBrowser implements AutoCloseable {
                             boolean pointToPoint) {
 
         private static final List<String> GUEST_NETWORK_PREFIXES = List.of(
-                "docker", "br-", "veth", "virbr", "podman", "cni", "flannel", "lxcbr", "lxdbr", "incusbr");
+                "docker", "veth", "virbr", "podman", "cni", "flannel", "lxcbr", "lxdbr", "incusbr");
+        /** Docker names a network's bridge after the network's id; br-lan is a household's own, as OpenWrt names it. */
+        private static final Pattern DOCKER_BRIDGE = Pattern.compile("br-[0-9a-f]{12}");
 
         /**
          * Whether the automatic choice may listen here: an address jmDNS can listen on ({@link #listenable()}) that is
@@ -110,7 +140,11 @@ public class MdnsBrowser implements AutoCloseable {
          * Recognised by the names Docker, Podman, libvirt, LXC, LXD, Incus, CNI and flannel give such interfaces.
          */
         boolean guestNetwork() {
-            return GUEST_NETWORK_PREFIXES.stream().anyMatch(name::startsWith);
+            return isGuestNetwork(name);
+        }
+
+        private static boolean isGuestNetwork(String name) {
+            return GUEST_NETWORK_PREFIXES.stream().anyMatch(name::startsWith) || DOCKER_BRIDGE.matcher(name).matches();
         }
 
         MdnsBinding bindingAs(MdnsBinding.Chosen chosen) {
@@ -147,6 +181,22 @@ public class MdnsBrowser implements AutoCloseable {
                     : address;
         }
 
+        /**
+         * Whether a better one may come up: this is an interface kept for containers that was only the best there was,
+         * the address that {@code net.mdns.interface} gives is on no interface yet, or the interface the setting names
+         * has only a link-local address, as a card gives itself while no router answers. A setting that is such an
+         * address itself is not told apart: looking again then changes nothing. What the host routes multicast through
+         * is its network, whatever the name, and a route that is gone for a moment must not end discovery there.
+         */
+        boolean makeshift() {
+            return switch (chosen) {
+                case SETTING -> address.isLinkLocalAddress();
+                case LEGACY_SETTING -> interfaceName.equals(UNKNOWN_INTERFACE);
+                case ROUTE -> false;
+                case HOST_NAME, FIRST_INTERFACE -> InterfaceAddress.isGuestNetwork(interfaceName);
+            };
+        }
+
         /** The start log's line: the address, its interface, and how they were chosen. */
         String describe() {
             return "mDNS discovery on " + address.getHostAddress() + " (" + interfaceName + ", " + chosen.phrase + ")";
@@ -164,8 +214,15 @@ public class MdnsBrowser implements AutoCloseable {
      * @param networkInterface an interface name or an address of this host, or blank to leave the choice to the host
      */
     public MdnsBrowser(boolean enabled, String networkInterface) {
+        this(enabled, () -> chooseBinding(networkInterface, System.getProperty(LEGACY_INTERFACE_SETTING), interfaces(),
+                MdnsBrowser::routedSource, InetAddress::getLocalHost), MdnsBrowser::open, RETRY_INTERVAL);
+    }
+
+    MdnsBrowser(boolean enabled, Choice choice, Opener opener, Duration retryInterval) {
         this.enabled = enabled;
-        this.networkInterface = networkInterface == null ? "" : networkInterface;
+        this.choice = choice;
+        this.opener = opener;
+        this.retryInterval = retryInterval;
     }
 
     /** Safe before or after {@link #start()}. */
@@ -180,11 +237,12 @@ public class MdnsBrowser implements AutoCloseable {
 
     /**
      * Starts listening once the application is ready, so no discovery event reaches the context before its listeners
-     * exist. A standalone browser (the opt-in multicast test) calls it directly.
+     * exist. A standalone browser (the opt-in multicast test) calls it directly. Without a network to listen on it
+     * looks again every {@link #RETRY_INTERVAL}.
      */
     @EventListener(ApplicationReadyEvent.class)
     public synchronized void start() {
-        if (jmdns != null) {
+        if (jmdns != null || retries != null) {
             return;
         }
         if (!enabled) {
@@ -192,16 +250,69 @@ public class MdnsBrowser implements AutoCloseable {
             return;
         }
         try {
-            MdnsBinding binding = chooseBinding(networkInterface, System.getProperty(LEGACY_INTERFACE_SETTING),
-                    interfaces(), MdnsBrowser::routedSource, InetAddress::getLocalHost);
-            jmdns = JmDNS.create(binding.jmdnsAddress());
-            listeners.keySet().forEach(type -> jmdns.addServiceListener(type, new JmdnsListener(type)));
-            if (log.isInfoEnabled()) {
-                log.info("{}; listening for {}", binding.describe(), listeners.keySet());
+            MdnsBinding binding = choice.choose();
+            listenOn(binding);
+            if (!binding.makeshift()) {
+                return;
             }
         } catch (IOException e) {
-            log.warn("Could not start mDNS discovery ({}); use manual entry", e.getMessage());
+            log.warn("Could not start mDNS discovery ({}); use manual entry. Trying again every {} s", e.getMessage(),
+                    retryInterval.toSeconds());
         }
+        retries = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("mdns-retry").factory());
+        retries.scheduleWithFixedDelay(this::lookAgain, retryInterval.toMillis(), retryInterval.toMillis(),
+                TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * jmDNS at {@code address}. The two sockets it opens are tried first, because it leaves them open when one of them
+     * fails, and that would be more with every look: another program may hold the port, or this host may not have the
+     * address that {@code net.mdns.interface} gives.
+     */
+    static JmDNS open(InetAddress address) throws IOException {
+        new MulticastSocket(DNSConstants.MDNS_PORT).close();
+        new MulticastSocket(new InetSocketAddress(address, DNSConstants.MDNS_PORT)).close();
+        return JmDNS.create(address);
+    }
+
+    /** Opens jmDNS there with every registered listener; one that is open stays so when that fails. Under the lock. */
+    private void listenOn(MdnsBinding binding) throws IOException {
+        jmdns = opener.open(binding.jmdnsAddress());
+        listeners.keySet().forEach(type -> jmdns.addServiceListener(type, new JmdnsListener(type)));
+        if (log.isInfoEnabled()) {
+            log.info("{}; listening for {}", binding.describe(), listeners.keySet());
+        }
+    }
+
+    /**
+     * What the retry thread does each time. Choosing may wait for a DNS server and closing the old jmDNS takes seconds,
+     * so neither holds the lock, for which {@link #close()} would have to wait.
+     */
+    private void lookAgain() {
+        try {
+            Optional<JmDNS> left = moveTo(choice.choose());
+            if (left.isPresent()) {
+                left.get().close();
+            }
+        } catch (IOException | RuntimeException e) {
+            // Whatever it was, the next try may do better.
+            log.debug("No better network for mDNS discovery yet: {}", e.toString());
+        }
+    }
+
+    /** Listens at {@code binding} if that is better than now; returns the jmDNS this leaves behind, still open. */
+    private synchronized Optional<JmDNS> moveTo(MdnsBinding binding) throws IOException {
+        // Closed while the choice was made, or nothing better than what is open already.
+        if (retries == null || (jmdns != null && binding.makeshift())) {
+            return Optional.empty();
+        }
+        JmDNS left = jmdns;
+        listenOn(binding);
+        if (!binding.makeshift()) {
+            retries.shutdown();
+            retries = null;
+        }
+        return Optional.ofNullable(left);
     }
 
     /**
@@ -227,7 +338,7 @@ public class MdnsBrowser implements AutoCloseable {
         if (legacySetting != null && !legacySetting.isBlank()) {
             InetAddress address = InetAddress.getByName(legacySetting.strip());
             String name = interfaces.stream().filter(candidate -> candidate.address().equals(address))
-                    .map(InterfaceAddress::name).findFirst().orElse("unknown interface");
+                    .map(InterfaceAddress::name).findFirst().orElse(UNKNOWN_INTERFACE);
             return new MdnsBinding(address, name, MdnsBinding.Chosen.LEGACY_SETTING);
         }
         return onAUsableInterface(routed, interfaces, MdnsBinding.Chosen.ROUTE)
@@ -289,11 +400,13 @@ public class MdnsBrowser implements AutoCloseable {
 
     /**
      * The host's own networks before those it keeps for containers and virtual machines, then private networks first.
-     * Java lists the newest interface first, and Docker makes docker0 after the network card.
+     * Java lists the newest interface first, and Docker makes docker0 after the network card. A br-… that Docker did not
+     * name comes between: it may be the household's bridge, or that of a Docker network someone named.
      */
     private static Optional<InterfaceAddress> selectFallback(List<InterfaceAddress> addresses) {
         return addresses.stream().filter(InterfaceAddress::usable)
-                .min(Comparator.comparing(InterfaceAddress::guestNetwork).thenComparing(PRIVATE_FIRST));
+                .min(Comparator.comparing(InterfaceAddress::guestNetwork)
+                        .thenComparing(candidate -> candidate.name().startsWith("br-")).thenComparing(PRIVATE_FIRST));
     }
 
     private static int preference(InetAddress address) {
@@ -403,6 +516,10 @@ public class MdnsBrowser implements AutoCloseable {
     @Override
     @PreDestroy
     public synchronized void close() {
+        if (retries != null) {
+            retries.shutdownNow();
+            retries = null;
+        }
         if (jmdns != null) {
             try {
                 jmdns.close();

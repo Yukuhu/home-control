@@ -3,19 +3,39 @@ package dev.andre.homecontrol.discovery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import javax.jmdns.JmDNS;
+import javax.jmdns.ServiceEvent;
+import javax.jmdns.ServiceInfo;
+import javax.jmdns.ServiceListener;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.SocketException;
 import java.net.UnknownHostException;
+import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(OutputCaptureExtension.class)
 class MdnsBrowserTest {
@@ -63,11 +83,12 @@ class MdnsBrowserTest {
 
     /**
      * Java lists the newest interface first, and Docker makes docker0 after the network card: with nothing routed (no
-     * gateway, or a VPN holding the route) and the host name on 127.0.1.1, the bridge came first and won.
+     * gateway, or a VPN holding the route) and the host name on 127.0.1.1, the bridge came first and won. br-media is
+     * a Docker network's bridge that someone named.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"docker0", "br-3f9c2a7e1b04", "veth4e1d2c3", "virbr0", "podman0", "cni-podman0", "cni0",
-            "flannel.1", "lxcbr0", "lxdbr0", "incusbr0"})
+    @ValueSource(strings = {"docker0", "br-3f9c2a7e1b04", "br-media", "veth4e1d2c3", "virbr0", "podman0",
+            "cni-podman0", "cni0", "flannel.1", "lxcbr0", "lxdbr0", "incusbr0"})
     void aContainerOrVirtualMachineBridgeComesAfterTheHostsOwnNetwork(String bridge) throws Exception {
         assertThat(automatic(NO_ROUTE, at("127.0.1.1"),
                 lan(bridge, "172.17.0.1"), lan("eth0", "192.168.1.42"), loopback()))
@@ -219,6 +240,178 @@ class MdnsBrowserTest {
 
         assertThat(output).contains("Could not start mDNS discovery (home-control.discovery.interface=no-such-nic0 is"
                 + " neither an interface of this host nor an address); use manual entry");
+    }
+
+    /** A host whose interfaces come up while the browser runs, with a mock for every jmDNS opened on one of them. */
+    private static final class LateHost {
+
+        final List<MdnsBrowser.InterfaceAddress> interfaces = new CopyOnWriteArrayList<>();
+        final AtomicInteger looks = new AtomicInteger();
+        /** The addresses listened on, in order, and the jmDNS of each. */
+        final List<String> addresses = new CopyOnWriteArrayList<>();
+        final List<JmDNS> opened = new CopyOnWriteArrayList<>();
+        /** What a look at the interfaces waits for, as a DNS server that does not answer makes it wait. */
+        final Semaphore answers = new Semaphore(Integer.MAX_VALUE);
+
+        MdnsBrowser browser(String setting) {
+            return new MdnsBrowser(true, () -> {
+                looks.incrementAndGet();
+                answers.acquireUninterruptibly();
+                return MdnsBrowser.chooseBinding(setting, null, List.copyOf(interfaces), NO_ROUTE, UNRESOLVED);
+            }, address -> {
+                JmDNS jmdns = mock(JmDNS.class);
+                opened.add(jmdns);
+                addresses.add(address.getHostAddress());
+                return jmdns;
+            }, Duration.ofMillis(20));
+        }
+
+        void looksAgain(int times) {
+            int before = looks.get();
+            await().until(() -> looks.get() >= before + times);
+        }
+
+        void looksNoMore() {
+            int before = looks.get();
+            await().during(Duration.ofMillis(200)).atMost(Duration.ofSeconds(2)).until(() -> looks.get() == before);
+        }
+    }
+
+    private static final String CAST = "_googlecast._tcp.local.";
+
+    /** What jmDNS tells the listener it was given when it resolved a receiver. */
+    private static void resolveOn(JmDNS jmdns, String name) {
+        ArgumentCaptor<ServiceListener> listening = ArgumentCaptor.forClass(ServiceListener.class);
+        verify(jmdns, timeout(5_000)).addServiceListener(eq(CAST), listening.capture());
+        ServiceInfo info = mock(ServiceInfo.class);
+        given(info.getName()).willReturn(name);
+        given(info.getPort()).willReturn(8009);
+        given(info.getInetAddresses()).willReturn(new InetAddress[]{InetAddress.ofLiteral("192.168.1.60")});
+        given(info.getPropertyNames()).willReturn(Collections.emptyEnumeration());
+        ServiceEvent event = mock(ServiceEvent.class);
+        given(event.getInfo()).willReturn(info);
+        listening.getValue().serviceResolved(event);
+    }
+
+    /** After a power cut this host is up before the router gives it an address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "eth0"})
+    void aNetworkThatComesUpAfterTheStartIsListenedOn(String setting, CapturedOutput output) {
+        LateHost host = new LateHost();
+        List<String> seen = new CopyOnWriteArrayList<>();
+        try (MdnsBrowser browser = host.browser(setting)) {
+            browser.browse(CAST, listener(seen));
+            browser.start();
+            host.looksAgain(3);
+            assertThat(host.addresses).isEmpty();
+
+            host.interfaces.add(lan("eth0", "192.168.1.20"));
+
+            await().until(() -> host.opened.size() == 1);
+            resolveOn(host.opened.getFirst(), "Kitchen");
+            assertThat(seen).containsExactly("resolved Kitchen");
+            assertThat(host.addresses).containsExactly("192.168.1.20");
+            host.looksNoMore();
+        }
+        assertThat(output.getOut()).containsOnlyOnce("Could not start mDNS discovery")
+                .containsOnlyOnce("mDNS discovery on 192.168.1.20 (eth0, ");
+    }
+
+    /**
+     * The start found nothing better: only Docker's bridge was up, or the card the setting names had given itself an
+     * address, as many do while no router answers.
+     */
+    @ParameterizedTest
+    @CsvSource({"'', docker0, 172.17.0.1", "eth0, eth0, 169.254.9.9"})
+    void theHouseholdsNetworkIsListenedOnInPlaceOfAMakeshiftOnceItIsUp(String setting, String name, String address)
+            throws Exception {
+        LateHost host = new LateHost();
+        host.interfaces.add(lan(name, address));
+        List<String> seen = new CopyOnWriteArrayList<>();
+        try (MdnsBrowser browser = host.browser(setting)) {
+            browser.browse(CAST, listener(seen));
+            browser.start();
+            host.looksAgain(3);
+            assertThat(host.addresses).as("it is not opened again and again").containsExactly(address);
+
+            host.interfaces.add(lan("eth0", "192.168.1.20"));
+
+            await().until(() -> host.opened.size() == 2);
+            verify(host.opened.getFirst(), timeout(5_000)).close();
+            resolveOn(host.opened.getLast(), "Kitchen");
+            assertThat(seen).containsExactly("resolved Kitchen");
+            assertThat(host.addresses).containsExactly(address, "192.168.1.20");
+            host.looksNoMore();
+            verify(host.opened.getLast(), never()).close();
+        }
+        verify(host.opened.getLast()).close();
+    }
+
+    /** Whatever comes up later. br-lan is what OpenWrt calls the bridge of the household's network. */
+    @ParameterizedTest
+    @ValueSource(strings = {"eth0", "br-lan"})
+    void aStartOnTheHouseholdsNetworkLooksForNoOther(String name) {
+        LateHost host = new LateHost();
+        host.interfaces.add(lan("docker0", "172.17.0.1"));
+        host.interfaces.add(lan(name, "192.168.1.20"));
+        try (MdnsBrowser browser = host.browser("")) {
+            browser.start();
+            host.interfaces.add(lan("zt0", "10.147.17.5"));
+
+            host.looksNoMore();
+            assertThat(host.looks).hasValue(1);
+            assertThat(host.addresses).containsExactly("192.168.1.20");
+        }
+    }
+
+    /** Also when it closes while a look at the interfaces is under way, for which it does not wait. */
+    @Test
+    void closingEndsTheLookingForANetwork() {
+        LateHost host = new LateHost();
+        try (MdnsBrowser browser = host.browser("")) {
+            browser.start();
+            host.answers.drainPermits();
+            host.looksAgain(1);
+        }
+
+        host.interfaces.add(lan("eth0", "192.168.1.20"));
+        host.answers.release(Integer.MAX_VALUE);
+
+        host.looksNoMore();
+        assertThat(host.addresses).isEmpty();
+    }
+
+    /**
+     * jmDNS opens one socket on every address and then one on this address, and leaves both open when the second fails.
+     * net.mdns.interface may give such an address, and then every look would leave two more.
+     */
+    @Test
+    void jmdnsIsNotOpenedOnAnAddressThisHostDoesNotHave() {
+        InetAddress elsewhere = InetAddress.ofLiteral("192.0.2.1");
+        try (MockedStatic<JmDNS> jmdns = mockStatic(JmDNS.class)) {
+            assertThatThrownBy(() -> MdnsBrowser.open(elsewhere)).isInstanceOf(BindException.class);
+
+            jmdns.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void onlyWhatABetterChoiceMayReplaceIsMakeshift() {
+        assertThat(binding("172.17.0.1", "docker0", MdnsBrowser.MdnsBinding.Chosen.HOST_NAME).makeshift()).isTrue();
+        assertThat(binding("172.18.0.1", "br-3f9c2a7e1b04", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE).makeshift())
+                .isTrue();
+        assertThat(binding("192.168.1.20", "br-lan", MdnsBrowser.MdnsBinding.Chosen.FIRST_INTERFACE).makeshift())
+                .as("Docker gives no bridge of its own such a name").isFalse();
+        assertThat(binding("192.168.1.20", "eth0", MdnsBrowser.MdnsBinding.Chosen.ROUTE).makeshift()).isFalse();
+        assertThat(binding("192.168.1.20", "virbr1", MdnsBrowser.MdnsBinding.Chosen.ROUTE).makeshift())
+                .as("the host's traffic leaves by it, whatever its name").isFalse();
+        assertThat(binding("172.17.0.1", "docker0", MdnsBrowser.MdnsBinding.Chosen.SETTING).makeshift()).isFalse();
+        assertThat(binding("169.254.9.9", "eth0", MdnsBrowser.MdnsBinding.Chosen.SETTING).makeshift())
+                .as("the router has not given the interface an address yet").isTrue();
+        assertThat(binding("172.17.0.1", "docker0", MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING).makeshift())
+                .isFalse();
+        assertThat(binding("10.0.0.7", "unknown interface", MdnsBrowser.MdnsBinding.Chosen.LEGACY_SETTING).makeshift())
+                .as("the address is on no interface yet").isTrue();
     }
 
     @Test

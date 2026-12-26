@@ -17,13 +17,14 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,11 +56,22 @@ public class SsdpDiscovery implements AutoCloseable {
     static final int MAX_SERVICES_PER_HOST = 32;
     /** Description fetches at once; a service announced meanwhile is fetched at a later announcement. */
     static final int MAX_FETCHES = 4;
+    /** Stands in {@link #joined} for the network the host chose; an interface's index is greater. */
+    private static final int HOSTS_CHOICE = 0;
+
+    /** The interfaces that announcements can come in on at this moment. */
+    @FunctionalInterface
+    interface Networks {
+        List<NetworkInterface> now() throws SocketException;
+    }
 
     private final SsdpProperties properties;
     private final SsdpTimings timings;
     private final Clock clock;
     private final HttpClient http;
+    private final Networks networks;
+    /** The indexes of the interfaces announcements are heard on. Only start() and then the search thread use it. */
+    private final Set<Integer> joined = new HashSet<>();
     private final Set<String> watched = ConcurrentHashMap.newKeySet();
     private final Map<String, SsdpService> services = new ConcurrentHashMap<>();
     /** When each kept service was last heard: what a full discovery makes room by, not a lifetime its sender chose. */
@@ -91,10 +103,15 @@ public class SsdpDiscovery implements AutoCloseable {
     }
 
     SsdpDiscovery(SsdpProperties properties, SsdpTimings timings, Clock clock, HttpClient http) {
+        this(properties, timings, clock, http, SsdpDiscovery::multicastInterfaces);
+    }
+
+    SsdpDiscovery(SsdpProperties properties, SsdpTimings timings, Clock clock, HttpClient http, Networks networks) {
         this.properties = properties;
         this.timings = timings;
         this.clock = clock;
         this.http = http;
+        this.networks = networks;
     }
 
     /** Starts listening once the application is ready, so no discovery event reaches the context before its listeners exist. */
@@ -113,13 +130,19 @@ public class SsdpDiscovery implements AutoCloseable {
         } catch (IOException e) {
             log.warn("SSDP search is unavailable ({}); add smart TVs by address", e.getMessage());
         }
+        Runnable everyInterval = this::searchAll;
         try {
-            MulticastSocket socket = new MulticastSocket(null);
-            socket.setReuseAddress(true);
-            socket.bind(new InetSocketAddress(properties.listenPort()));
             InetAddress group = InetAddress.getByName(properties.multicastAddress());
+            // Shares the port with programs that share it too, and is closed again when another one holds it.
+            MulticastSocket socket = new MulticastSocket(properties.listenPort());
             if (group.isMulticastAddress()) {
-                joinEverywhere(socket, group);
+                if (!joinNewNetworks(socket, group)) {
+                    log.warn("No network to hear SSDP announcements on yet; looking again with every search");
+                }
+                everyInterval = () -> {
+                    joinLateNetworks(socket, group);
+                    searchAll();
+                };
             }
             notifySocket = socket;
             Thread.ofVirtual().name("ssdp-notify").start(() -> receive(socket));
@@ -127,7 +150,7 @@ public class SsdpDiscovery implements AutoCloseable {
             log.warn("Not listening for SSDP announcements ({}); periodic searches still run", e.getMessage());
         }
         scheduler = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("ssdp-search").factory());
-        scheduler.scheduleWithFixedDelay(this::searchAll, 0, timings.searchInterval().toMillis(), TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(everyInterval, 0, timings.searchInterval().toMillis(), TimeUnit.MILLISECONDS);
     }
 
     /** Start looking for {@code searchTarget}; searches for it at once if discovery is running. */
@@ -192,20 +215,56 @@ public class SsdpDiscovery implements AutoCloseable {
         }
     }
 
-    private void joinEverywhere(MulticastSocket socket, InetAddress group) throws IOException {
-        int joined = 0;
-        for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-            try {
-                if (nic.isUp() && nic.supportsMulticast() && !nic.isLoopback()) {
-                    socket.joinGroup(new InetSocketAddress(group, 0), nic);
-                    joined++;
-                }
-            } catch (IOException e) {
-                log.debug("Cannot join {} on {}: {}", group, nic.getName(), e.getMessage());
-            }
+    /** The socket hears only the networks it joined, and after a power cut this host is often up before its network. */
+    private void joinLateNetworks(MulticastSocket socket, InetAddress group) {
+        boolean deaf = joined.isEmpty();
+        if (joinNewNetworks(socket, group) && deaf) {
+            log.info("Listening for SSDP announcements now");
         }
-        if (joined == 0) {
-            socket.joinGroup(new InetSocketAddress(group, 0), null);
+    }
+
+    /**
+     * Joins {@code group} on every network it is not joined on yet; where the host chooses, when it is joined on none.
+     *
+     * @return whether announcements can be heard on any network
+     */
+    private boolean joinNewNetworks(MulticastSocket socket, InetAddress group) {
+        try {
+            for (NetworkInterface nic : networks.now()) {
+                // An interface without an address of the group's kind, such as a container's link, cannot be joined.
+                if (!joined.contains(nic.getIndex())
+                        && nic.inetAddresses().anyMatch(address -> address.getClass() == group.getClass())) {
+                    join(socket, group, nic, nic.getIndex());
+                }
+            }
+        } catch (SocketException e) {
+            log.debug("Cannot read this host's interfaces: {}", e.getMessage());
+        }
+        if (joined.isEmpty()) {
+            join(socket, group, null, HOSTS_CHOICE);
+        }
+        return !joined.isEmpty();
+    }
+
+    private void join(MulticastSocket socket, InetAddress group, NetworkInterface nic, int index) {
+        try {
+            socket.joinGroup(new InetSocketAddress(group, 0), nic);
+            joined.add(index);
+        } catch (IOException e) {
+            log.debug("Cannot join {} on {}: {}", group, nic == null ? "any network" : nic.getName(), e.getMessage());
+        }
+    }
+
+    private static List<NetworkInterface> multicastInterfaces() throws SocketException {
+        return NetworkInterface.networkInterfaces().filter(SsdpDiscovery::carriesMulticast).toList();
+    }
+
+    private static boolean carriesMulticast(NetworkInterface nic) {
+        try {
+            return nic.isUp() && nic.supportsMulticast() && !nic.isLoopback();
+        } catch (SocketException e) {
+            log.debug("Cannot read {}: {}", nic.getName(), e.getMessage());
+            return false;
         }
     }
 

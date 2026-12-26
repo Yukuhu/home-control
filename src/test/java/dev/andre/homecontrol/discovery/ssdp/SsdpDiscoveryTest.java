@@ -14,6 +14,8 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.MulticastSocket;
+import java.net.NetworkInterface;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -185,6 +187,32 @@ class SsdpDiscoveryTest {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                 assertThat(discovery.services(LG_TARGET)).extracting(SsdpService::usn)
                         .containsExactly("uuid:after-garbage::" + LG_TARGET));
+    }
+
+    /** After a power cut this host may be up before its network, and a socket hears only the networks it joined. */
+    @Test
+    void announcementsAreHeardOnANetworkThatComesUpAfterTheStart() throws IOException {
+        NetworkInterface loopback = NetworkInterface.getByInetAddress(InetAddress.getLoopbackAddress());
+        List<NetworkInterface> up = new CopyOnWriteArrayList<>();
+        try (SsdpDiscovery early = new SsdpDiscovery(new SsdpProperties(true, "239.255.255.250", responder.port(), 0,
+                Duration.ofSeconds(1), 1), new SsdpTimings(Duration.ofMillis(100)), clock, HttpClient.newHttpClient(),
+                () -> List.copyOf(up));
+             MulticastSocket tv = new MulticastSocket()) {
+            tv.setNetworkInterface(loopback);
+            early.watch("urn:x:1");
+            early.start();
+            byte[] alive = ("NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: urn:x:1\r\nNTS: ssdp:alive\r\n"
+                    + "USN: uuid:tv::urn:x:1\r\nCACHE-CONTROL: max-age=120\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+            DatagramPacket announcement = new DatagramPacket(alive, alive.length,
+                    new InetSocketAddress("239.255.255.250", early.listenPort()));
+
+            up.add(loopback);
+
+            await().untilAsserted(() -> {
+                tv.send(announcement);
+                assertThat(early.services("urn:x:1")).hasSize(1);
+            });
+        }
     }
 
     /** One datagram, from any host on the LAN, must never end discovery until the next restart. */
