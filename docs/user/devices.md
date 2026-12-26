@@ -205,8 +205,9 @@ no pairing.
 - A receiver whose address changed (DHCP renewal, a new access point) is picked up
   automatically the next time it announces itself over mDNS: the paired device is reconnected
   at the new address, with nothing to redo in Setup, also when another receiver has its old
-  address now. One that comes back after an outage is reconnected as soon as it announces
-  itself, instead of at the next retry.
+  address now. **Setup** then shows the new address; a device that has other connections as well,
+  or was added by host name, keeps what it has there. A receiver that comes back after an outage
+  is reconnected as soon as it announces itself, instead of at the next retry.
 - Switch the whole Cast module off with `HOME_CONTROL_CAST_ENABLED=false`. Timings live under
   `home-control.cast.*` in `application.yaml`.
 

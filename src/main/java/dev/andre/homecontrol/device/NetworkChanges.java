@@ -68,7 +68,7 @@ final class NetworkChanges {
         Optional<Device> carrier = registered.stream().filter(device -> discovery.identifies(device, found)).findFirst()
                 .or(() -> registered.stream().filter(device -> discovery.carries(device, found)).findFirst());
         if (carrier.isPresent()) {
-            reconnectIfMoved(carrier.get(), found.adapterId(), settings, after);
+            reconnectIfMoved(carrier.get(), found, settings, after);
         } else {
             DeviceMatching.owner(registered, found, discovery.remembersOwnHost()).ifPresent(target -> {
                 Device merged = target.withAdapter(found.adapterId(), settings);
@@ -81,20 +81,34 @@ final class NetworkChanges {
 
     /**
      * Re-points a device's adapter entry to a receiver's new address once mDNS says it moved,
-     * and reconnects it there. A no-op when the host and port the adapter already stored still
+     * and reconnects it there. It stays connected when the host and port the adapter already stored still
      * match, so a routine re-announcement at the same address never tears the connection down.
+     * A device that is nothing but the receiver moves with it, so that what has the old address next is not taken for
+     * a part of it; one with other connections keeps its address, as they may still work there. A host name stays: the
+     * household gave it, and it can follow the device by itself.
      * Under the registry lock.
      */
-    private void reconnectIfMoved(Device device, String adapterId, Map<String, String> newSettings, AfterLock after) {
+    private void reconnectIfMoved(Device device, DiscoveredDevice found, Map<String, String> newSettings,
+                                  AfterLock after) {
+        String adapterId = found.adapterId();
         Map<String, String> current = device.adapterSettings(adapterId);
-        if (Objects.equals(current.get("host"), newSettings.get("host"))
-                && Objects.equals(current.get("port"), newSettings.get("port"))) {
+        boolean moved = !Objects.equals(current.get("host"), newSettings.get("host"))
+                || !Objects.equals(current.get("port"), newSettings.get("port"));
+        boolean movesAlong = device.adapters().size() == 1 && HostAddresses.isLiteral(device.host());
+        String host = movesAlong ? found.host() : device.host();
+        if (!moved && host.equalsIgnoreCase(device.host())) {
             return;
         }
-        Device moved = device.withAdapter(adapterId, newSettings);
-        registry.save(moved);
-        after.connect(moved);
-        log.info("{} receiver for {} answered at a new address; reconnecting", adapterId, device.name());
+        Device updated = new Device(device.id(), device.name(), device.kind(), host,
+                moved ? device.withAdapter(adapterId, newSettings).adapters() : device.adapters(), device.lastSeen());
+        registry.save(updated);
+        if (moved) {
+            after.connect(updated);
+            log.info("{} receiver for {} answered at a new address; reconnecting", adapterId, device.name());
+        } else {
+            log.info("{} is registered at {} now, where its {} receiver answers, not at {}", device.name(), host,
+                    adapterId, device.host());
+        }
     }
 
     /**

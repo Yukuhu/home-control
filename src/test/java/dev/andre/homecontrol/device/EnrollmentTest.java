@@ -424,6 +424,77 @@ class EnrollmentTest {
     }
 
     @Test
+    void aDeviceThatIsOnlyAReceiverIsAtTheAddressTheReceiverMovedTo() {
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        StubAdapter upnp = new StubAdapter("upnp", DeviceKind.UPNP, true, false).dialingTheDeviceAddress();
+        StubAdapter webos = new StubAdapter("webos", DeviceKind.WEBOS, false, false);
+        Wiring wiring = wire(HostAddresses::lookup, cast, upnp, webos);
+        wiring.enrollment().adopt(receiver("kitchen", "X", "10.0.0.20"));
+
+        wiring.enrollment().onDiscovered(announced("Kitchen", "X", "10.0.0.99"));
+
+        assertThat(wiring.registry().findAll()).containsExactly(receiver("kitchen", "X", "10.0.0.99"));
+
+        // What has the old address now is another device, whether it announces itself or is paired there.
+        wiring.enrollment().onDiscovered(new DeviceDiscoveredEvent(
+                new DiscoveredDevice("upnp", "Office Speaker", "10.0.0.20", 1400, Map.of())));
+        Device office = wiring.enrollment().attach("10.0.0.20", "Office TV", DeviceKind.WEBOS, "webos", _ -> Map.of());
+        assertThat(office).extracting(Device::name, Device::host).containsExactly("Office TV", "10.0.0.20");
+        assertThat(wiring.registry().findById("kitchen").orElseThrow().adapters()).containsOnlyKeys("cast");
+
+        // The renderer in the same TV is where the receiver is.
+        wiring.enrollment().onDiscovered(new DeviceDiscoveredEvent(
+                new DiscoveredDevice("upnp", "Kitchen DLNA", "10.0.0.99", 1400, Map.of())));
+        assertThat(wiring.registry().findById("kitchen").orElseThrow().adapters()).containsOnlyKeys("cast", "upnp");
+    }
+
+    @Test
+    void aDeviceWithAnotherConnectionKeepsItsAddressWhenItsReceiverMoves() {
+        StubAdapter webos = new StubAdapter("webos", DeviceKind.WEBOS, false, false);
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, webos, cast);
+        wiring.enrollment().adopt(device("tv", "webos", "10.0.0.20")
+                .withAdapter("cast", Map.of("host", "10.0.0.20", "port", "8009", "stableId", "X")));
+
+        wiring.enrollment().onDiscovered(announced("Living Room", "X", "10.0.0.99"));
+
+        assertThat(wiring.registry().findById("tv").orElseThrow().host()).isEqualTo("10.0.0.20");
+        assertThat(castHost(wiring, "tv")).isEqualTo("10.0.0.99");
+    }
+
+    /** Such as what is left of a TV paired by its name once its other connection was split off. */
+    @Test
+    void aDeviceRegisteredByHostNameKeepsTheNameWhereverItsReceiverIs() {
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, cast);
+        wiring.enrollment().adopt(new Device("tv", "tv", DeviceKind.CAST, "tv.lan",
+                receiver("tv", "X", "10.0.0.20").adapters(), Instant.EPOCH));
+
+        wiring.enrollment().onDiscovered(announced("Living Room", "X", "10.0.0.20"));
+        assertThat(wiring.registry().findById("tv").orElseThrow().host()).isEqualTo("tv.lan");
+
+        wiring.enrollment().onDiscovered(announced("Living Room", "X", "10.0.0.99"));
+        assertThat(wiring.registry().findById("tv").orElseThrow().host()).isEqualTo("tv.lan");
+        assertThat(castHost(wiring, "tv")).isEqualTo("10.0.0.99");
+    }
+
+    @Test
+    void anAddressTheReceiverLeftEarlierIsCorrectedWithoutAReconnect() {
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, cast);
+        // As saved by a version that followed only the receiver.
+        wiring.enrollment().adopt(new Device("kitchen", "kitchen", DeviceKind.CAST, "10.0.0.20",
+                receiver("kitchen", "X", "10.0.0.99").adapters(), Instant.EPOCH));
+        StubAdapter.StubHandle connected = cast.handles.get("kitchen");
+
+        wiring.enrollment().onDiscovered(announced("Kitchen", "X", "10.0.0.99"));
+
+        assertThat(wiring.registry().findAll()).containsExactly(receiver("kitchen", "X", "10.0.0.99"));
+        assertThat(cast.handles).containsValue(connected);
+        assertThat(connected.closed).isFalse();
+    }
+
+    @Test
     void addingAReceiverWhoseNameBelongsToTwoDevicesRegistersANewOne() {
         StubAdapter androidtv = new StubAdapter("androidtv", DeviceKind.ANDROID_TV, false, false);
         StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
