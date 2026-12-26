@@ -279,4 +279,28 @@ class StreamingLaunchersEndToEndTest extends FullAppTest {
 
         assertThat(sources.find("tmdb").orElseThrow().available()).isTrue();
     }
+
+    /** After a few failures the row's next try is hours away, and a new key that seems to change nothing looks wrong too. */
+    @Test
+    @Order(3)
+    void aNewKeyBringsBackTheRowTheOldOneFailedWithoutARetry() throws Exception {
+        TMDB.respond("GET", "/3/trending/all/week", 401, "authentication-invalid.json");
+        assertThat(send(browser, post("/rails/tmdb/trending/refresh", Map.of())).statusCode()).isEqualTo(200);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(RailHtml.status(trending())).isEqualTo("FAILED"));
+        TMDB.withStandardResponses();
+
+        assertThat(send(browser, post("/setup/sources/tmdb", Map.of("credential", FakeTmdbServer.READ_TOKEN))).statusCode())
+                .isEqualTo(302);
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            String row = trending();
+            assertThat(RailHtml.status(row)).isEqualTo("READY");
+            assertThat(row).contains("Stranger Things");
+        });
+    }
+
+    private String trending() throws Exception {
+        return send(browser, get("/rails/tmdb/trending")).body();
+    }
 }
