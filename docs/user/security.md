@@ -52,8 +52,9 @@ Each guess costs 64 MiB of memory and three passes over it. A `secrets.json` fro
 re-encrypted once, at the first start of this one with the [384 MB of memory](configuration.md#java-options) that
 needs. That cannot save a short value: the log warns at each start about one with fewer than 16 characters. It warns
 about an empty one too, because the app then uses `secret.key`. A value in use cannot be exchanged for another. To move
-to a better one, stop the app, delete `secrets.json` and `keystore.p12` from `/data`, and start it with the new value.
-Then set the login password, pair the TVs again, reconnect your content sources and create your workflows again.
+to a better one, stop the app, delete `secrets.json` from `/data`, and `keystore.p12` too unless you set its password
+yourself (`HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD`), and start it with the new value. Then set the login password,
+pair the TVs again, reconnect your content sources and create your workflows again.
 
 **Keep the value out of `compose.yaml`.** That file usually sits next to `./data`, so a copy of the folder would hold
 both the secrets and what opens them, and `docker inspect` shows every variable. Give the value to the container as a

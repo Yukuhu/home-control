@@ -56,6 +56,9 @@ public class SecretStore implements DeviceSecrets {
     private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9.-]{0,63}");
     private static final int MAX_VALUE_CHARS = 16_384;
     private static final int MAX_KDF_MEMORY_KIB = 262_144;
+    /** What to do about a damaged file; it goes with its key, so the backup's key is restored too. */
+    static final String RESTORE = "; restore it from a backup, and secret.key with it if the backup has one. Without a"
+            + " backup " + SecretKeySource.startOver("secrets.json");
 
     private static final JsonMapper MAPPER = Json.MAPPER;
     private final Path file;
@@ -252,18 +255,15 @@ public class SecretStore implements DeviceSecrets {
         byte[] ciphertext;
         try {
             JsonNode root = MAPPER.readTree(Files.readAllBytes(file));
-            if (root == null || !FORMAT.equals(root.path("format").asString(""))
-                    || root.path(VERSION_KEY).asInt(0) != VERSION || !CIPHER.equals(root.path("cipher").asString(""))) {
-                throw new StorageException(file + " is not a version " + VERSION + " Home Control secrets file", null);
-            }
+            requireFormat(root);
             parsed = parseHeader(root.path("key"));
             nonce = Base64.getDecoder().decode(root.path("nonce").asString(""));
             ciphertext = Base64.getDecoder().decode(root.path("ciphertext").asString(""));
         } catch (IOException | JacksonException | IllegalArgumentException e) {
-            throw new StorageException("Could not read " + file + "; it is not a readable Home Control secrets file", e);
+            throw damaged("is not a readable Home Control secrets file", e);
         }
         if (nonce.length != NONCE_BYTES) {
-            throw new StorageException(file + " has an invalid nonce", null);
+            throw damaged("has an invalid nonce", null);
         }
         byte[] plaintext = decrypt(keys.keyFor(parsed), nonce, ciphertext, parsed);
         try {
@@ -279,10 +279,30 @@ public class SecretStore implements DeviceSecrets {
             secrets = Map.copyOf(values);
         } catch (JacksonException _) {
             // no cause: a parser message could quote the decrypted content
-            throw new StorageException(file + " was decrypted but its content is not valid", null);
+            throw damaged("was decrypted but its content is not valid", null);
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }
+    }
+
+    private void requireFormat(JsonNode root) {
+        if (root.isMissingNode()) {
+            throw damaged("is empty", null);
+        }
+        boolean secretsFile = FORMAT.equals(root.path("format").asString(""));
+        int version = root.path(VERSION_KEY).asInt(0);
+        if (secretsFile && version > VERSION) {
+            // Whole, so nothing here may tell anyone to delete it.
+            throw new StorageException(file + " was written by a newer Home Control (version " + version
+                    + "); upgrade Home Control or restore a backup");
+        }
+        if (!secretsFile || version != VERSION || !CIPHER.equals(root.path("cipher").asString(""))) {
+            throw damaged("is not a version " + VERSION + " Home Control secrets file", null);
+        }
+    }
+
+    private StorageException damaged(String how, Exception cause) {
+        return new StorageException(file + " " + how + RESTORE, cause);
     }
 
     private SecretKeySource.KeyHeader parseHeader(JsonNode key) {
@@ -297,7 +317,7 @@ public class SecretStore implements DeviceSecrets {
         if (!"argon2id".equals(key.path("kdf").asString("")) || memory < 8 * Math.max(1, parallelism)
                 || memory > MAX_KDF_MEMORY_KIB || iterations < 1 || iterations > 10
                 || parallelism < 1 || parallelism > 8 || salt.length < 16) {
-            throw new StorageException(file + " has invalid key derivation parameters", null);
+            throw damaged("has invalid key derivation parameters", null);
         }
         return new SecretKeySource.KeyHeader(source, salt, memory, iterations, parallelism);
     }
@@ -310,8 +330,10 @@ public class SecretStore implements DeviceSecrets {
             return cipher.doFinal(ciphertext);
         } catch (AEADBadTagException e) {
             throw new StorageException(SecretKeySource.SOURCE_PASSPHRASE.equals(parsed.source())
-                    ? file + " could not be decrypted: HOME_CONTROL_SECRET is not the value the secrets were saved with"
-                    : file + " could not be decrypted with secret.key; the key file belongs to a different secrets.json", e);
+                    ? file + " could not be decrypted: HOME_CONTROL_SECRET is not the value the secrets were saved with;"
+                            + " set it to that value again"
+                    : file + " could not be decrypted with secret.key: the key file belongs to a different secrets.json;"
+                            + " restore both from the same backup", e);
         } catch (GeneralSecurityException e) {
             throw new StorageException("Could not decrypt " + file, e);
         }

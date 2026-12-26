@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.Cipher;
@@ -30,6 +31,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SecretStoreTest {
 
     private static final String PASSPHRASE = "correct horse battery staple";
+    private static final String WHAT_TO_DO = "; restore it from a backup, and secret.key with it if the backup has one."
+            + " Without a backup every stored secret is lost, the login password and the TVs' pairing keys included. To"
+            + " start over, delete secrets.json, and keystore.p12 too unless you set its password yourself"
+            + " (HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD). Then set the login password again, pair the TVs, reconnect"
+            + " your content sources and create your workflows again";
 
     @TempDir
     Path dir;
@@ -237,7 +243,8 @@ class SecretStoreTest {
         // Without the key the keystore's password and the TV pairing keys are lost too, not only the sources.
         assertThatThrownBy(() -> store(null)).isInstanceOf(StorageException.class)
                 .hasMessageContaining("secret.key").hasMessageContaining("missing")
-                .hasMessageContaining("delete secrets.json and keystore.p12").hasMessageContaining("pair the TVs again");
+                .hasMessageContaining("delete secrets.json, and keystore.p12 too unless you set its password yourself")
+                .hasMessageContaining("set the login password again, pair the TVs");
     }
 
     @Test
@@ -402,7 +409,7 @@ class SecretStoreTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "\"format\" : \"home-control-secrets\"|\"format\" : \"something-else\"",
-            "\"version\" : 1|\"version\" : 2",
+            "\"version\" : 1|\"version\" : 0",
             "\"cipher\" : \"AES-256-GCM\"|\"cipher\" : \"AES-128-CBC\""})
     void aFileFromAnotherFormatVersionOrCipherIsNamed(String original, String replacement) throws Exception {
         copyFixture("secret.key", "secret.key");
@@ -411,7 +418,28 @@ class SecretStoreTest {
         Files.writeString(dir.resolve("secrets.json"), json.replace(original, replacement));
 
         assertThatThrownBy(() -> store(null)).isInstanceOf(StorageException.class)
-                .hasMessage(dir.resolve("secrets.json") + " is not a version 1 Home Control secrets file");
+                .hasMessage(dir.resolve("secrets.json") + " is not a version 1 Home Control secrets file" + WHAT_TO_DO);
+    }
+
+    /** Such a file is whole: to delete it, as the advice about a damaged one says, would lose everything for nothing. */
+    @Test
+    void aFileOfANewerVersionIsNotCalledDamaged() throws Exception {
+        String json = Files.readString(fixture("secrets-keyfile-v1.json"));
+        Files.writeString(dir.resolve("secrets.json"), json.replace("\"version\" : 1", "\"version\" : 2"));
+
+        assertThatThrownBy(() -> store(null)).isInstanceOf(StorageException.class)
+                .hasMessage(dir.resolve("secrets.json") + " was written by a newer Home Control (version 2);"
+                        + " upgrade Home Control or restore a backup");
+    }
+
+    /** What a disk that was full, or a restore that broke off, leaves behind. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\n"})
+    void anEmptyFileIsCalledEmpty(String nothing) throws Exception {
+        Files.writeString(dir.resolve("secrets.json"), nothing);
+
+        assertThatThrownBy(() -> store(null)).isInstanceOf(StorageException.class)
+                .hasMessage(dir.resolve("secrets.json") + " is empty" + WHAT_TO_DO);
     }
 
     @Test
@@ -423,8 +451,8 @@ class SecretStoreTest {
             Files.writeString(dir.resolve("secrets.json"), json);
 
             assertThatThrownBy(() -> store(null)).as(json).isInstanceOf(StorageException.class)
-                    .hasMessageContaining(dir.resolve("secrets.json").toString())
-                    .hasMessageContaining("Home Control secrets file");
+                    .hasMessageStartingWith(dir.resolve("secrets.json").toString())
+                    .hasMessageEndingWith(" Home Control secrets file" + WHAT_TO_DO);
         }
     }
 
@@ -435,7 +463,7 @@ class SecretStoreTest {
         Files.writeString(dir.resolve("secrets.json"), json);
 
         assertThatThrownBy(() -> store(null)).isInstanceOf(StorageException.class)
-                .hasMessage(dir.resolve("secrets.json") + " has an invalid nonce");
+                .hasMessage(dir.resolve("secrets.json") + " has an invalid nonce" + WHAT_TO_DO);
     }
 
     @ParameterizedTest
@@ -454,7 +482,7 @@ class SecretStoreTest {
         Files.writeString(dir.resolve("secrets.json"), json.replace(original, replacement));
 
         assertThatThrownBy(() -> store(PASSPHRASE)).isInstanceOf(StorageException.class)
-                .hasMessage(dir.resolve("secrets.json") + " has invalid key derivation parameters");
+                .hasMessage(dir.resolve("secrets.json") + " has invalid key derivation parameters" + WHAT_TO_DO);
     }
 
     @Test
@@ -472,7 +500,7 @@ class SecretStoreTest {
                 """.formatted(Base64.getEncoder().encodeToString(nonce), Base64.getEncoder().encodeToString(ciphertext)));
 
         assertThatThrownBy(() -> store(null)).isInstanceOf(StorageException.class)
-                .hasMessage(dir.resolve("secrets.json") + " was decrypted but its content is not valid")
+                .hasMessage(dir.resolve("secrets.json") + " was decrypted but its content is not valid" + WHAT_TO_DO)
                 .hasNoCause();
     }
 

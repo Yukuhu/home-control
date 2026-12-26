@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
-import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -144,24 +144,25 @@ class SecretKeySourceTest {
         return new SecretKeySource.KeyHeader(SecretKeySource.SOURCE_PASSPHRASE, new byte[16], memoryKiB, iterations, 1);
     }
 
-    @Test
-    void aKeyFileOfTheWrongLengthIsRefused() throws Exception {
-        Files.writeString(dir.resolve("secret.key"), Base64.getEncoder().encodeToString(new byte[16]) + "\n");
-
+    /** Empty, too short, and not Base64: what the last one holds could be a password, so it is not quoted. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "AAAAAAAAAAAAAAAAAAAAAA==\n", "pasted-by-mistake: hunter2 %%%\n"})
+    void aDamagedKeyFileSaysWhatToDoAndNotWhatItHolds(String content) throws Exception {
+        Path file = Files.writeString(dir.resolve("secret.key"), content);
         var keySource = source(null);
-        assertThatThrownBy(() -> keySource.forWriting(null))
-                .isInstanceOf(StorageException.class)
-                .hasMessageContaining("secret.key");
-    }
+        var header = new SecretKeySource.KeyHeader(SecretKeySource.SOURCE_KEY_FILE, null, 0, 0, 0);
 
-    @Test
-    void aKeyFileThatIsNotBase64IsRefusedWithoutQuotingIt() throws Exception {
-        Files.writeString(dir.resolve("secret.key"), "pasted-by-mistake: hunter2 %%%\n");
-
-        var keySource = source(null);
-        assertThatThrownBy(() -> keySource.forWriting(null))
+        assertThatThrownBy(() -> keySource.keyFor(header)).as("secrets.json needs this key")
                 .isInstanceOf(StorageException.class)
-                .hasMessage("Could not read " + dir.resolve("secret.key") + "; it must hold 32 base64-encoded bytes")
+                .hasMessage(file + " does not hold 32 base64-encoded bytes; restore that file from a backup. Without it"
+                        + " every stored secret is lost, the login password and the TVs' pairing keys included. To start"
+                        + " over, delete secret.key and secrets.json, and keystore.p12 too unless you set its password"
+                        + " yourself (HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD). Then set the login password again, pair"
+                        + " the TVs, reconnect your content sources and create your workflows again")
+                .hasNoCause();
+        assertThatThrownBy(() -> keySource.forWriting(null)).as("everything is encrypted anew")
+                .isInstanceOf(StorageException.class)
+                .hasMessage(file + " does not hold 32 base64-encoded bytes; delete it, and a new one is made")
                 .hasNoCause();
     }
 
@@ -172,7 +173,7 @@ class SecretKeySourceTest {
         var keySource = source(PASSPHRASE);
         assertThatThrownBy(() -> keySource.keyFor(header))
                 .isInstanceOf(StorageException.class)
-                .hasMessage("secrets.json names an unknown key source");
+                .hasMessageStartingWith("secrets.json names an unknown key source; restore it from a backup");
     }
 
     @Test

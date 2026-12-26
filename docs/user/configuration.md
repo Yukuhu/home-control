@@ -209,7 +209,7 @@ What the directory holds:
 | --- | --- |
 | `devices.json` | No device is registered |
 | `keystore.p12` | Every Android TV has to be paired again |
-| `secrets.json` | The LG, Samsung and Mac pairing keys, the keystore's password, the login password, the content sources' credentials and your workflows are gone, and the app does not start until `keystore.p12`, which needs that password, is gone too |
+| `secrets.json` | The LG, Samsung and Mac pairing keys, the keystore's password, the login password, the content sources' credentials and your workflows are gone. Unless you set the keystore's password yourself, the app does not start until `keystore.p12`, which needs it, is gone too |
 | `secret.key` | Nothing in `secrets.json` can be read, and the app does not start; not needed while `HOME_CONTROL_SECRET` is set |
 | `sources.json` | The content sources' settings and the dashboard preferences are gone |
 | `pinned.json`, `sports.json` | Your pins, and your calendars and competitions, are gone |
