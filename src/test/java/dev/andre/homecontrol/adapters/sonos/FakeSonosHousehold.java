@@ -16,6 +16,10 @@ public class FakeSonosHousehold implements AutoCloseable {
     private final List<FakeSonosPlayer> players = new CopyOnWriteArrayList<>();
     /** member uuid → coordinator uuid */
     private final Map<String, String> coordinatorOf = new ConcurrentHashMap<>();
+    /** member uuid → the player that answers at its address, where that is another one's */
+    private final Map<String, FakeSonosPlayer> traded = new ConcurrentHashMap<>();
+    /** surround speaker → the uuid of the room it belongs to; the topology lists it inside that room's speaker */
+    private final Map<FakeSonosPlayer, String> surrounds = new ConcurrentHashMap<>();
     /** Rooms the topology lists besides the players, each a group of its own at a LAN address no fake serves. */
     private volatile int extraRooms;
 
@@ -24,6 +28,13 @@ public class FakeSonosHousehold implements AutoCloseable {
         players.add(player);
         coordinatorOf.put(uuid, uuid);
         return player;
+    }
+
+    /** A surround speaker of {@code room}, which is no room of its own. */
+    public FakeSonosPlayer addSurround(String bindAddress, String uuid, FakeSonosPlayer room) throws IOException {
+        FakeSonosPlayer surround = new FakeSonosPlayer(this, bindAddress, uuid, room.zoneName());
+        surrounds.put(surround, room.uuid());
+        return surround;
     }
 
     public synchronized void removePlayer(FakeSonosPlayer player) {
@@ -44,6 +55,17 @@ public class FakeSonosHousehold implements AutoCloseable {
                 .map(Map.Entry::getKey).sorted().toList();
         coordinatorOf.put(member, member);
         followers.forEach(follower -> coordinatorOf.put(follower, followers.getFirst()));
+    }
+
+    /** The two speakers have each other's address now, as after a router dealt them out anew: each answers as the other. */
+    public synchronized void tradeAddresses(FakeSonosPlayer one, FakeSonosPlayer other) {
+        traded.put(one.uuid(), other);
+        traded.put(other.uuid(), one);
+    }
+
+    /** Every speaker is at its own address again. */
+    public synchronized void returnAddresses() {
+        traded.clear();
     }
 
     public String coordinatorOf(String uuid) {
@@ -69,9 +91,13 @@ public class FakeSonosHousehold implements AutoCloseable {
                     .append(coordinator.uuid()).append(":1\">");
             for (FakeSonosPlayer member : players) {
                 if (coordinatorOf(member.uuid()).equals(coordinator.uuid())) {
-                    xml.append("<ZoneGroupMember UUID=\"").append(member.uuid()).append("\" Location=\"")
-                            .append(member.location()).append("\" ZoneName=\"").append(UpnpXml.escape(member.zoneName()))
-                            .append("\" SoftwareVersion=\"85.0-65020\" BootSeq=\"98\"/>");
+                    xml.append("<ZoneGroupMember").append(attributes(member)).append('>');
+                    surrounds.forEach((surround, room) -> {
+                        if (room.equals(member.uuid())) {
+                            xml.append("<Satellite").append(attributes(surround)).append(" Invisible=\"1\"/>");
+                        }
+                    });
+                    xml.append("</ZoneGroupMember>");
                 }
             }
             xml.append("</ZoneGroup>");
@@ -86,8 +112,14 @@ public class FakeSonosHousehold implements AutoCloseable {
         return xml.append("</ZoneGroups><VanishedDevices></VanishedDevices></ZoneGroupState>").toString();
     }
 
+    private String attributes(FakeSonosPlayer speaker) {
+        return " UUID=\"" + speaker.uuid() + "\" Location=\"" + traded.getOrDefault(speaker.uuid(), speaker).location()
+                + "\" ZoneName=\"" + UpnpXml.escape(speaker.zoneName()) + "\" SoftwareVersion=\"85.0-65020\" BootSeq=\"98\"";
+    }
+
     @Override
     public void close() {
         players.forEach(FakeSonosPlayer::close);
+        surrounds.keySet().forEach(FakeSonosPlayer::close);
     }
 }

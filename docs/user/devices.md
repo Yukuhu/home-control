@@ -384,9 +384,10 @@ Limits:
   supported.
 - Two renderers on one IP address are not supported.
 - Device descriptions are only read from the registered speaker's own address (and must name
-  its UDN), and its control addresses must be on that same host. A renderer whose IP address
-  changed is added again from **Setup**. Of a Sonos household, only the announcing player itself
-  is merged automatically; the other rooms it lists wait for **Add**.
+  its UDN), and its control addresses must be on that same host. A renderer or Sonos room whose
+  IP address changed stays offline until you forget it and add it again on **Setup**, also when
+  another speaker answers at its old address. Of a Sonos household, only the announcing player
+  itself is merged automatically; the other rooms it lists wait for **Add**.
 
 Switch a module off with `HOME_CONTROL_UPNP_ENABLED=false` or `HOME_CONTROL_SONOS_ENABLED=false`
 (without the Sonos module, Sonos players show up as plain UPnP renderers).

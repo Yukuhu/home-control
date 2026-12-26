@@ -43,6 +43,14 @@ class ZoneGroupStateTest {
     }
 
     @Test
+    void hostsAreWhereAnySpeakerIsAlsoABondedOneOrASatellite() throws IOException {
+        ZoneGroupState state = ZoneGroupState.parse(fixture("zone-group-state.xml"));
+
+        assertThat(state.hosts()).containsExactlyInAnyOrder("192.168.1.70", "192.168.1.72", "192.168.1.71",
+                "192.168.1.73", "192.168.1.74");
+    }
+
+    @Test
     void groupOfFindsTheGroupOfAnyMember() throws IOException {
         ZoneGroupState state = ZoneGroupState.parse(fixture("zone-group-state.xml"));
 

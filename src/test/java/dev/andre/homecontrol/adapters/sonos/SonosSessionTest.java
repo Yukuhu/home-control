@@ -4,6 +4,8 @@ import ch.qos.logback.classic.Level;
 import dev.andre.homecontrol.adapters.upnp.protocol.SoapClient;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.ActionFailedException;
+import dev.andre.homecontrol.core.Device;
+import dev.andre.homecontrol.core.DeviceKind;
 import dev.andre.homecontrol.core.DeviceOfflineException;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
@@ -72,12 +74,23 @@ class SonosSessionTest {
     }
 
     private SonosSession connected(FakeSonosPlayer player, Consumer<DeviceState> onChange) {
-        SonosSession session = new SonosSession(player.device("sonos-" + player.uuid()), timings,
+        SonosSession session = started(player.device("sonos-" + player.uuid()), onChange);
+        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
+        return session;
+    }
+
+    private SonosSession started(Device device, Consumer<DeviceState> onChange) {
+        SonosSession session = new SonosSession(device, timings,
                 SoapClient.httpClient(Duration.ofSeconds(1)), onChange, () -> { }, Clock.systemUTC());
         sessions.add(session);
         session.start();
-        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
         return session;
+    }
+
+    /** The room {@code uuid}, registered at the address {@code player} has now. */
+    private static Device registeredAt(FakeSonosPlayer player, String uuid) {
+        return new Device("sonos-" + uuid, "Kitchen", DeviceKind.SONOS, player.host(),
+                Map.of("sonos", Map.of("uuid", uuid, "port", String.valueOf(player.port()))), Instant.EPOCH);
     }
 
     @Test
@@ -338,6 +351,84 @@ class SonosSessionTest {
         var pause = new Action.Pause();
         assertThatThrownBy(() -> session.execute(pause)).isInstanceOf(DeviceOfflineException.class);
         assertThat(session.speakerTopology()).isEmpty();
+    }
+
+    /** Any player answers for the whole household, so the kitchen's chip would play in the living room. */
+    @Test
+    void aRoomWhoseAddressAnotherRoomHasIsOfflineAndCommandsNeither() {
+        SonosSession session = started(registeredAt(living, KITCHEN), states);
+
+        await().atMost(WAIT).until(() -> living.calls("GetZoneGroupState").size() >= 2);
+
+        assertThat(states.all()).extracting(DeviceState::status).contains(DeviceStatus.DISCONNECTED)
+                .doesNotContain(DeviceStatus.CONNECTED);
+        assertThatThrownBy(() -> session.execute(song)).isInstanceOf(DeviceOfflineException.class);
+        assertThat(session.speakerTopology()).isEmpty();
+        assertThat(living.commandNames()).isEmpty();
+        assertThat(kitchen.commandNames()).isEmpty();
+    }
+
+    @Test
+    void aRoomThatLosesItsAddressToAnotherWhileConnectedIsOfflineUntilItHasItBack() {
+        SonosSession session = connected(kitchen);
+
+        household.tradeAddresses(kitchen, living);
+
+        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.DISCONNECTED);
+        var louder = new Action.SetVolume(77);
+        assertThatThrownBy(() -> session.execute(louder)).isInstanceOf(DeviceOfflineException.class);
+        assertThat(kitchen.volume()).isEqualTo(20);
+
+        household.returnAddresses();
+
+        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
+    }
+
+    /** The surrounds and the sub of a home cinema are listed inside its speaker, not as rooms. */
+    @Test
+    void aRoomThatLosesItsAddressToASurroundSpeakerIsOfflineToo() throws Exception {
+        FakeSonosPlayer surround = household.addSurround("127.0.0.4", "RINCON_SURROUND", living);
+        SonosSession session = connected(kitchen);
+
+        household.tradeAddresses(kitchen, surround);
+
+        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.DISCONNECTED);
+    }
+
+    @Test
+    void aCommandThatFindsAnotherRoomAtTheAddressTakesTheRoomOffline() {
+        SonosSession session = connectedReadingTheTopologyHourly(kitchen);
+        household.tradeAddresses(kitchen, living);
+
+        var join = new Action.JoinGroup(LIVING);
+        assertThatThrownBy(() -> session.execute(join)).isInstanceOf(DeviceOfflineException.class);
+
+        assertThat(kitchen.commandNames()).isEmpty();
+        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.DISCONNECTED);
+    }
+
+    /** Such as a speaker that was replaced and got the old one's address: only a room known elsewhere has lost its own. */
+    @Test
+    void aRoomTheHouseholdDoesNotListIsStillControlledAtItsAddress() {
+        SonosSession session = started(registeredAt(living, "RINCON_REPLACED"), states);
+
+        await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
+        session.execute(new Action.SetVolume(33));
+
+        assertThat(living.volume()).isEqualTo(33);
+    }
+
+    /** Such as a speaker on Wi-Fi and a cable: the household lists it at one of its addresses, and none at the other. */
+    @Test
+    void aRoomTheHouseholdListsAtItsOtherAddressIsControlledAtThisOne() throws Exception {
+        try (FakeSonosPlayer onItsCable = new FakeSonosPlayer(household, "127.0.0.4", KITCHEN, "Kitchen")) {
+            SonosSession session = started(onItsCable.device("sonos-kitchen"), states);
+
+            await().atMost(WAIT).until(() -> session.state().status() == DeviceStatus.CONNECTED);
+            session.execute(new Action.SetVolume(33));
+
+            assertThat(onItsCable.volume()).isEqualTo(33);
+        }
     }
 
     /** The log answers "why is it disconnected" once at INFO; the retries that follow are there only at DEBUG. */
