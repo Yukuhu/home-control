@@ -134,7 +134,10 @@ scrolls into view, so the keyboard goes on from there.
 Messages about what you pressed appear at the bottom of the page, or of the remote on a phone, and a
 screen reader reads them out. A message goes by itself after four seconds, but not while the mouse
 pointer or the keyboard focus is on it. One that offers another way to play something stays until
-you use it, close it with **✕**, or do something that brings the next message.
+you use it, close it with **✕**, or do something that brings the next message. If you have opened the next
+play sheet before the device has answered the last play, that sheet stays open: the message appears at the
+top of the sheet, and starts with the title it is about. On the page it starts with
+the title too if you have started another one by then.
 
 When the server restarts, the page reconnects by itself, waiting up to 30 seconds between tries,
 and stays logged in. If its login ended meanwhile (a new password set in another browser), it goes

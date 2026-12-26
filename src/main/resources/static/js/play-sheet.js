@@ -1,5 +1,5 @@
 import { stateOf } from "./state-view.js";
-import { announceToastsIn, toast } from "./toast.js";
+import { announceToastsIn, showToastsIn, toast } from "./toast.js";
 import { bindChoiceKeys } from "./choice-keys.js";
 import { failureText } from "./failure-text.js";
 import { giveFocusBack, holdFocus } from "./focus.js";
@@ -10,10 +10,12 @@ const UNREACHABLE = "Cannot reach the server";
 
 const sheet = () => document.getElementById("play-sheet");
 let current = null;   // { source, item, title }
+let openings = 0;     // how often the sheet was opened, which tells the sheet a play was started in from a later one
 let target = null;    // device id
 let previewSeq = 0;
 let pinOffer = null;
 let sheetKind = null; // the open item's ContentKind, e.g. "LIVE_EVENT"
+let latest = null;    // the play that was started last
 let opener = null;    // the tile that opened the sheet, and how: { tile, atKeyboard }
 
 function showPin(offer) {
@@ -158,7 +160,36 @@ async function preview() {
     showPin(data.pin);
 }
 
-function watchAppLink(deviceId, deviceName) {
+// Whether the sheet the play was started in is still open. Opened anew since, for whatever title, it is another one.
+function inItsSheet(play) {
+    return sheet().open && play.opening === openings;
+}
+
+// The sheet is a modal <dialog>: while it is open, everything outside it, a toast's buttons included, sits behind the
+// dialog's top layer and is inert (unclickable) in every browser. So a message about a play whose sheet is gone goes
+// into the sheet that is open now, unless the remote covers that one, as when the window got too narrow to have it
+// beside the page: the remote has the toast then (remote-drawer.js). With another title's sheet open, or another play
+// started since, the message says which title it is about.
+function tell(play, message, options) {
+    const sheetIsOpen = sheet().open;
+    if (sheetIsOpen && !document.querySelector("#remote-drawer:modal")) {
+        showToastsIn(document.getElementById("sheet-message"));
+    }
+    toast(sheetIsOpen || play !== latest ? `${play.title}: ${message}` : message, options);
+}
+
+// How a play went. A cast can take long enough to answer for someone to have the next title's sheet open by then, so
+// only the sheet the play was started in closes.
+function report(play, message, options) {
+    if (inItsSheet(play)) {
+        sheet().close();
+        allowPlay(true);
+    }
+    tell(play, message, options);
+}
+
+function watchAppLink(play, deviceName) {
+    const { deviceId } = play;
     const before = stateOf(deviceId);
     const snapshot = (s) => JSON.stringify([s?.currentApp ?? null, s?.nowPlaying?.title ?? null]);
     const initial = snapshot(before);
@@ -170,68 +201,59 @@ function watchAppLink(deviceId, deviceName) {
     setTimeout(() => {
         document.removeEventListener("homecontrol:state", listener);
         if (!changed) {
-            toast(`If nothing started on ${deviceName}, the app for this link may not be installed.`, { urgent: false });
+            tell(play, `If nothing started on ${deviceName}, the app for this link may not be installed.`,
+                { urgent: false });
         }
     }, APP_LINK_HINT_MS);
 }
 
-// fromStart plays the item from its beginning, also when a retry takes another route.
-async function attempt(deviceId, skip, fromStart) {
-    allowPlay(false);
-    document.getElementById("sheet-play").textContent = "Starting playback…";
-    const request = { ...current };
+// A play is { source, item, title, deviceId, fromStart, opening }: fromStart plays the item from its beginning, also
+// when a retry takes another route, and opening says which sheet it was started in.
+async function attempt(play, skip) {
+    if (inItsSheet(play)) {
+        allowPlay(false);
+        document.getElementById("sheet-play").textContent = "Starting playback…";
+    }
     let response;
     let data;
     try {
-        response = await fetch(`/devices/${encodeURIComponent(deviceId)}/play-attempt`, {
+        response = await fetch(`/devices/${encodeURIComponent(play.deviceId)}/play-attempt`, {
             method: "POST",
             headers: { Accept: "application/json" },
-            body: form({ source: request.source, item: request.item, skip, from: fromStart ? "start" : [] }),
+            body: form({ source: play.source, item: play.item, skip, from: play.fromStart ? "start" : [] }),
         });
         data = await readJsonOrText(response);
     } catch {
-        // Same reasoning as the outcome branches below: the modal sheet would otherwise sit in
-        // front of this toast too.
-        sheet().close();
-        toast(UNREACHABLE);
-        allowPlay(true);
+        report(play, UNREACHABLE);
         return;
     }
     if (response.ok && data.played) {
-        sheet().close();
-        toast(`${data.message} on ${data.deviceName}`, { ok: true });
-        if (data.route.optimistic) watchAppLink(deviceId, data.deviceName);
+        report(play, `${data.message} on ${data.deviceName}`, { ok: true });
+        if (data.route.optimistic) watchAppLink(play, data.deviceName);
         return;
     }
-    // The sheet is a modal <dialog>: while it stays open, everything outside it — including this
-    // toast and, worse, its own "Try …" retry button — sits behind the dialog's top layer and
-    // is inert (unclickable) in every browser. Close it before reporting any outcome, exactly
-    // like the success path above, so the retry toast is actually usable.
-    sheet().close();
-    allowPlay(true);
     if (!data.route) {
-        toast(data.message || "Cannot play this");
+        report(play, data.message || "Cannot play this");
         return;
     }
     const failed = `${data.route.description} failed: ${data.message}`;
     if (data.next) {
-        current = request;
-        toast(`${failed}. Next: ${data.next.description}`, {
+        report(play, `${failed}. Next: ${data.next.description}`, {
             action: `Try ${data.next.description}`,
-            onAction: () => {
-                current = request;
-                attempt(deviceId, [...skip, data.route.key], fromStart).catch(playbackFailed);
-            },
+            onAction: () => start(play, [...skip, data.route.key]),
         });
     } else {
-        toast(`${failed}. There is no other way to play this on ${data.deviceName}.`);
+        report(play, `${failed}. There is no other way to play this on ${data.deviceName}.`);
     }
 }
 
-function playbackFailed() {
-    sheet().close();
-    allowPlay(true);
-    toast("Cannot play this");
+function start(play, skip) {
+    latest = play;
+    attempt(play, skip).catch(() => report(play, "Cannot play this"));
+}
+
+function startFromSheet(fromStart) {
+    start({ ...current, deviceId: target, fromStart, opening: openings }, []);
 }
 
 // Closing the sheet gives focus back to the tile that opened it. A rail that changed while the sheet was open has
@@ -247,6 +269,7 @@ function focusOpener() {
 export function openPlaySheet(tile) {
     const d = tile.dataset;
     current = { source: d.source, item: d.item, title: d.title };
+    openings++;
     opener = { tile, atKeyboard: tile.matches(":focus-visible") };
     sheetKind = d.kind || null;
     document.getElementById("sheet-title").textContent = d.title || "";
@@ -277,10 +300,8 @@ export function initPlaySheet() {
         const tile = event.target.closest("button.tile");
         if (tile?.dataset.item) openPlaySheet(tile);
     });
-    document.getElementById("sheet-play")
-        .addEventListener("click", () => attempt(target, [], false).catch(playbackFailed));
-    document.getElementById("sheet-start-over")
-        .addEventListener("click", () => attempt(target, [], true).catch(playbackFailed));
+    document.getElementById("sheet-play").addEventListener("click", () => startFromSheet(false));
+    document.getElementById("sheet-start-over").addEventListener("click", () => startFromSheet(true));
     document.getElementById("sheet-pin")?.addEventListener("submit", submitPin);
     sheet().addEventListener("close", () => {
         previewSeq++;

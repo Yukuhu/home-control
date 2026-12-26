@@ -119,8 +119,14 @@ export function showToastsIn(host) {
     if (element.parentElement !== host) moveAnnouncer(() => host.append(announcer, element));
 }
 
-/** For a dialog that a toast would cover: it is only announced there, until the announcer is back with the toast. */
+/**
+ * For a dialog that a toast would cover: it is only announced there, until the announcer is back with the toast. One
+ * that showToastsIn has moved into the dialog all the same comes back to the page with it.
+ */
 export function announceToastsIn(dialog) {
     moveAnnouncer(() => dialog.append(announcer));
-    dialog.addEventListener("close", () => moveAnnouncer(() => element.before(announcer)), { once: true });
+    dialog.addEventListener("close", () => {
+        if (dialog.contains(element)) showToastsIn(document.body);
+        else moveAnnouncer(() => element.before(announcer));
+    }, { once: true });
 }
