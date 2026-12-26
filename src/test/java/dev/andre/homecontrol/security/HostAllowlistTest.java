@@ -1,5 +1,7 @@
 package dev.andre.homecontrol.security;
 
+import ch.qos.logback.classic.Level;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -55,6 +57,71 @@ class HostAllowlistTest {
 
         assertThat(odd.allows("evil.example")).isFalse();
         assertThat(odd.allows("tv.local")).isTrue();
+    }
+
+    /** The setting beside it takes origins, and an address bar gives a whole address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://home.example.org", "https://home.example.org:8443/", "HTTP://Home.Example.org/setup?tab=1",
+            "home.example.org:8443", " home.example.org:443 "})
+    void anEntryThatNamesTheHostInAnAddressOrWithAPortAllowsThatHostOnly(String entry) {
+        try (LoggedLines lines = new LoggedLines(HostAllowlist.class)) {
+            HostAllowlist named = new HostAllowlist(List.of(), List.of(entry));
+
+            assertThat(named.allows("home.example.org")).isTrue();
+            assertThat(named.allows("home.example.org:9000")).as("a port never mattered").isTrue();
+            assertThat(named.allows("a.home.example.org")).isFalse();
+            assertThat(named.allows("example.org")).isFalse();
+            assertThat(lines.all()).isEmpty();
+        }
+    }
+
+    @Test
+    void aPortAfterAWildcardIsLeftOutToo() {
+        HostAllowlist named = new HostAllowlist(List.of(), List.of("*.home.example.org:8443"));
+
+        assertThat(named.allows("a.home.example.org:8443")).isTrue();
+        assertThat(named.allows("home.example.org")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"*", "*.", "*.com", "*.com.", "https://*.example.org", "https://", "https:/home.example.org",
+            "home.example.org:https", "home.example.org:99999", "home.example.org/", "home.example.org other.example.org"})
+    void anEntryThatNamesNoHostAllowsNothingAndIsNamedInTheLog(String entry) {
+        try (LoggedLines lines = new LoggedLines(HostAllowlist.class)) {
+            HostAllowlist odd = new HostAllowlist(List.of(), List.of("", entry));
+
+            assertThat(List.of("home.example.org", "a.example.org", "other.example.org", "evil.com", "evil.example"))
+                    .noneMatch(odd::allows);
+            assertThat(lines.at(Level.WARN)).singleElement().asString()
+                    .startsWith("home-control.security.allowed-hosts (HOME_CONTROL_ALLOWED_HOSTS): \"" + entry + "\"")
+                    .contains("such as home.example.org");
+        }
+    }
+
+    /** To the eye the host stands before the @, to a browser after it, and what does stand there can be a password. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://home.example.org:swordfish@evil.example/", "https://me:sword?fish#@evil.example",
+            "https://home.example.org/?email=me@evil.example&token=swordfish"})
+    void anAddressWithAnAtSignAllowsNothingAndIsNotLogged(String entry) {
+        try (LoggedLines lines = new LoggedLines(HostAllowlist.class)) {
+            HostAllowlist odd = new HostAllowlist(List.of(), List.of(entry));
+
+            assertThat(odd.allows("home.example.org")).isFalse();
+            assertThat(odd.allows("evil.example")).isFalse();
+            assertThat(lines.at(Level.WARN)).singleElement().asString().contains(": \"…@…\" is not used")
+                    .doesNotContain("sword", "fish");
+        }
+    }
+
+    @Test
+    void whatIsAnsweredWithoutAnEntryNeedsNoWarning() {
+        try (LoggedLines lines = new LoggedLines(HostAllowlist.class)) {
+            HostAllowlist needless = new HostAllowlist(List.of(), List.of("192.168.1.10:8080",
+                    "http://192.168.1.10:8080/", "[::1]:8080", "http://[::1]:8080", "tv.local", "*.local"));
+
+            assertThat(List.of("192.168.1.10:8080", "[::1]:8080", "tv.local")).allMatch(needless::allows);
+            assertThat(lines.all()).isEmpty();
+        }
     }
 
     @Test
