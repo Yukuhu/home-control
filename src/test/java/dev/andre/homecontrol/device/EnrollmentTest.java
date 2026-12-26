@@ -19,6 +19,8 @@ import dev.andre.homecontrol.storage.StorageException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetAddress;
 import java.nio.file.Path;
@@ -355,6 +357,70 @@ class EnrollmentTest {
 
         assertThat(wiring.registry().findAll()).containsExactly(named);
         assertThat(connected.closed).isFalse();
+    }
+
+    /** A Cast receiver registered on its own; it is told apart by the {@code stableId} it announces. */
+    private static Device receiver(String id, String stableId, String host) {
+        return new Device(id, id, DeviceKind.CAST, host,
+                Map.of("cast", Map.of("host", host, "port", "8009", "stableId", stableId)), Instant.EPOCH);
+    }
+
+    private static DeviceDiscoveredEvent announced(String name, String stableId, String host) {
+        return new DeviceDiscoveredEvent(new DiscoveredDevice("cast", name, host, 8009, Map.of("id", stableId)));
+    }
+
+    /** Where the device's Cast connection dials. */
+    private static String castHost(Wiring wiring, String id) {
+        return wiring.registry().findById(id).orElseThrow().adapterSettings("cast").get("host");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void receiversThatTradedAddressesAreEachFollowedWhicheverAnnouncesItselfFirst(boolean kitchenFirst) {
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, cast);
+        wiring.enrollment().adopt(receiver("kitchen", "X", "10.0.0.20"));
+        wiring.enrollment().adopt(receiver("bedroom", "Y", "10.0.0.30"));
+        StubAdapter.StubHandle kitchen = cast.handles.get("kitchen");
+        StubAdapter.StubHandle bedroom = cast.handles.get("bedroom");
+        List<DeviceDiscoveredEvent> announcements = List.of(
+                announced("Kitchen", "X", "10.0.0.30"), announced("Bedroom", "Y", "10.0.0.20"));
+
+        // Each once: discovery does not repeat an announcement that says nothing new.
+        (kitchenFirst ? announcements : announcements.reversed()).forEach(wiring.enrollment()::onDiscovered);
+
+        assertThat(castHost(wiring, "kitchen")).isEqualTo("10.0.0.30");
+        assertThat(castHost(wiring, "bedroom")).isEqualTo("10.0.0.20");
+        assertThat(List.of(kitchen, bedroom)).as("the connections to the old addresses")
+                .allMatch(handle -> handle.closed);
+    }
+
+    @Test
+    void aReceiverThatTookAnothersAddressIsFollowedAlsoWhenTheOtherIsRegisteredFirst() {
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, cast);
+        wiring.enrollment().adopt(receiver("bedroom", "Y", "10.0.0.30"));
+        wiring.enrollment().adopt(receiver("kitchen", "X", "10.0.0.20"));
+
+        wiring.enrollment().onDiscovered(announced("Kitchen", "X", "10.0.0.30"));
+        wiring.enrollment().onDiscovered(announced("Bedroom", "Y", "10.0.0.40"));
+
+        assertThat(castHost(wiring, "kitchen")).isEqualTo("10.0.0.30");
+        assertThat(castHost(wiring, "bedroom")).isEqualTo("10.0.0.40");
+    }
+
+    @Test
+    void aReceiverWithANewIdAtItsOldAddressIsStillTheDeviceRegisteredThere() {
+        // A Chromecast that was reset; it answers at another port, so its entry is seen to be brought up to date.
+        StubAdapter cast = new StubAdapter("cast", DeviceKind.CAST, true, false);
+        Wiring wiring = wire(HostAddresses::lookup, cast);
+        wiring.enrollment().adopt(receiver("kitchen", "X", "10.0.0.20"));
+
+        wiring.enrollment().onDiscovered(new DeviceDiscoveredEvent(
+                new DiscoveredDevice("cast", "Kitchen", "10.0.0.20", 8010, Map.of("id", "Z"))));
+
+        assertThat(wiring.registry().findById("kitchen").orElseThrow().adapterSettings("cast"))
+                .isEqualTo(Map.of("host", "10.0.0.20", "port", "8010", "stableId", "Z"));
     }
 
     @Test

@@ -89,14 +89,10 @@ public class CastAdapter implements DeviceAdapter, AdapterDiscovery {
         }
     }
 
-    /** The mDNS {@code id} survives an address change; otherwise the receiver's own address decides. */
+    /** By the mDNS {@code id}, which survives an address change. */
     @Override
-    public boolean carries(Device device, DiscoveredDevice found) {
-        if (!device.hasAdapter(ADAPTER_ID)) {
-            return false;
-        }
-        return CastSettings.isReceiver(device.adapterSettings(ADAPTER_ID).get(CastSettings.CAST_ID), hostOf(device),
-                found);
+    public boolean identifies(Device device, DiscoveredDevice found) {
+        return CastSettings.hasId(device.adapterSettings(ADAPTER_ID).get(CastSettings.CAST_ID), found);
     }
 
     @Override

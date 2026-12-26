@@ -126,16 +126,12 @@ class StubAdapter implements DeviceAdapter, AdapterDiscovery {
 
     /**
      * Like Cast: a stored {@code stableId} survives an address change, so a registered device
-     * keeps carrying the receiver even after it moves; otherwise falls back to the address.
+     * keeps carrying the receiver even after it moves; otherwise the address decides.
      */
     @Override
-    public boolean carries(Device device, DiscoveredDevice found) {
-        if (!device.hasAdapter(id)) {
-            return false;
-        }
+    public boolean identifies(Device device, DiscoveredDevice found) {
         String storedId = device.adapterSettings(id).get("stableId");
-        String foundId = found.attributes().get("id");
-        return (storedId != null && storedId.equals(foundId)) || hostOf(device).equalsIgnoreCase(found.host());
+        return storedId != null && storedId.equals(found.attributes().get("id"));
     }
 
     @Override

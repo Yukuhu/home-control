@@ -118,6 +118,22 @@ class CastAdapterTest {
     }
 
     @Test
+    void identifiesItsReceiverByCastIdAlone() {
+        Device kitchen = new Device("cast-10-0-0-9", "Kitchen", DeviceKind.CAST, "10.0.0.9",
+                Map.of("cast", Map.of("host", "10.0.0.9", "port", "8009", "castId", "abc123")), Instant.EPOCH);
+        Device withoutId = new Device("cast-10-0-0-9", "Kitchen", DeviceKind.CAST, "10.0.0.9",
+                Map.of("cast", Map.of("host", "10.0.0.9", "port", "8009")), Instant.EPOCH);
+        DiscoveredDevice moved = new DiscoveredDevice("cast", "Kitchen", "10.0.0.99", 8009, Map.of("id", "abc123"));
+        DiscoveredDevice other = new DiscoveredDevice("cast", "Bedroom", "10.0.0.9", 8009, Map.of("id", "zzz"));
+        DiscoveredDevice unnamed = new DiscoveredDevice("cast", "Kitchen", "10.0.0.9", 8009, Map.of());
+
+        assertThat(adapter.identifies(kitchen, moved)).isTrue();
+        assertThat(adapter.identifies(kitchen, other)).as("another receiver at its address").isFalse();
+        assertThat(adapter.identifies(withoutId, unnamed)).as("neither has an id").isFalse();
+        assertThat(adapter.carries(withoutId, unnamed)).as("its address still decides then").isTrue();
+    }
+
+    @Test
     void connectStartsASessionThatReachesTheReceiver() throws Exception {
         try (FakeCastReceiver receiver = new FakeCastReceiver();
              DeviceHandle handle = adapter.connect(CastSessionTest.device(receiver.port()), state -> { })) {

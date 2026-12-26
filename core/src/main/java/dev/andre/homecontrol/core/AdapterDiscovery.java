@@ -33,9 +33,22 @@ public interface AdapterDiscovery {
         return device.host();
     }
 
-    /** True when {@code device} already carries the discovered {@code found} through this adapter. */
+    /**
+     * True when {@code found} says by an identity of its own, which survives an address change (Cast's mDNS
+     * {@code id}), that it is what this adapter reaches {@code device} at. Default false: the adapter knows its
+     * devices by address only.
+     */
+    default boolean identifies(Device device, DiscoveredDevice found) {
+        return false;
+    }
+
+    /**
+     * True when {@code device} already carries the discovered {@code found} through this adapter: by its identity, or
+     * by its address, which another device may have now. So a device that {@link #identifies} it is the better match.
+     */
     default boolean carries(Device device, DiscoveredDevice found) {
-        return device.hasAdapter(id()) && hostOf(device).equalsIgnoreCase(found.host());
+        return device.hasAdapter(id())
+                && (identifies(device, found) || hostOf(device).equalsIgnoreCase(found.host()));
     }
 
     /**
