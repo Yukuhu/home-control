@@ -2,12 +2,14 @@ package dev.andre.homecontrol.sources.tmdb;
 
 import dev.andre.homecontrol.config.ConditionalOnModule;
 import dev.andre.homecontrol.config.Module;
+import dev.andre.homecontrol.content.RailCache;
 import dev.andre.homecontrol.content.SourcePreferencesService;
 import dev.andre.homecontrol.core.content.PinnedLinks;
 import dev.andre.homecontrol.security.LoginService;
 import dev.andre.homecontrol.storage.JsonFileSourceSettings;
 import dev.andre.homecontrol.storage.SecretStore;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +32,15 @@ public class TmdbConfiguration {
     public TmdbSetupService tmdbSetupService(TmdbClient client, JsonFileSourceSettings sources,
                                              SecretStore secrets, LoginService login) {
         return new TmdbSetupService(client, sources, secrets, login, Clock.systemUTC());
+    }
+
+    /**
+     * A row that failed under the old key can wait hours for its next try, so a new one has it loaded at once; after a
+     * disconnect it goes at once.
+     */
+    @Bean
+    public ApplicationRunner tmdbChangeHook(TmdbSetupService setup, RailCache rails) {
+        return args -> setup.onChanged(() -> rails.accountChanged(TmdbSettings.SOURCE_ID));
     }
 
     @Bean

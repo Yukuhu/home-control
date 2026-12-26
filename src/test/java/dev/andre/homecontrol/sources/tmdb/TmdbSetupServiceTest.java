@@ -23,8 +23,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -201,6 +203,22 @@ class TmdbSetupServiceTest {
 
         assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(true, false);
         assertThat(setup.settings()).isEmpty();
+    }
+
+    @Test
+    void aConnectAndADisconnectAreToldOnceTheyCanBeSeenAndARejectedKeyIsNot() {
+        LoginContext browser = new RequestLoginContext(new MockHttpServletRequest(), loginService);
+        List<Optional<TmdbCredential>> seen = new ArrayList<>();
+        setup.onChanged(() -> seen.add(setup.credential()));
+
+        setup.connect(new TmdbSetupService.ConnectRequest(FakeTmdbServer.READ_TOKEN, LOGIN_PASSWORD, LOGIN_PASSWORD),
+                browser);
+        fake.respond("GET", "/3/authentication", 401, "authentication-invalid.json");
+        var rejected = new TmdbSetupService.ConnectRequest(FakeTmdbServer.API_KEY, null, null);
+        assertThatThrownBy(() -> setup.connect(rejected, browser)).isInstanceOf(TmdbException.class);
+        setup.disconnect();
+
+        assertThat(seen).containsExactly(Optional.of(TmdbCredential.parse(FakeTmdbServer.READ_TOKEN)), Optional.empty());
     }
 
     @Test

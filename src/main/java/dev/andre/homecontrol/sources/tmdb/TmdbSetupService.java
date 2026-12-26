@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Connects, checks and disconnects TMDB; the only writer of its settings and credential. */
 public class TmdbSetupService {
@@ -26,6 +27,7 @@ public class TmdbSetupService {
     private final SecretStore secrets;
     private final LoginService login;
     private final Clock clock;
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
     public TmdbSetupService(TmdbClient client, JsonFileSourceSettings sources, SecretStore secrets,
                             LoginService login, Clock clock) {
@@ -34,6 +36,11 @@ public class TmdbSetupService {
         this.secrets = secrets;
         this.login = login;
         this.clock = clock;
+    }
+
+    /** Runs {@code listener} after every connect and disconnect: TMDB answers another key now, or none. */
+    public void onChanged(Runnable listener) {
+        changeListeners.add(listener);
     }
 
     public Optional<TmdbSettings> settings() {
@@ -66,6 +73,7 @@ public class TmdbSetupService {
                 request.loginPassword(), request.loginPasswordConfirmation(), context);
         TmdbSettings settings = new TmdbSettings(credential.kind(), clock.instant());
         sources.put(TmdbSettings.SOURCE_ID, settings);
+        changeListeners.forEach(Runnable::run);
         return settings;
     }
 
@@ -79,7 +87,9 @@ public class TmdbSetupService {
     /** True when there was a connection to end: for one of two at once. */
     public boolean disconnect() {
         login.removeSecrets(List.of(TmdbSettings.CREDENTIAL_SECRET));
-        return sources.remove(TmdbSettings.SOURCE_ID);
+        boolean ended = sources.remove(TmdbSettings.SOURCE_ID);
+        changeListeners.forEach(Runnable::run);
+        return ended;
     }
 
     private void validate(TmdbCredential credential) {
