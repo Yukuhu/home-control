@@ -13,9 +13,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -210,10 +214,14 @@ class RailRefreshE2eTest extends E2eApplicationTest {
         }
     }
 
-    /** The page's next request to {@code path}, once it makes it; the test answers it. */
+    /** The page's next request to {@code path}, once it makes it; the test answers it. Later ones reach the server. */
     private static AtomicReference<Route> holdFetch(Page page, String path) {
         AtomicReference<Route> held = new AtomicReference<>();
-        page.route("**" + path, held::set);
+        page.route("**" + path, route -> {
+            if (!held.compareAndSet(null, route)) {
+                route.resume();
+            }
+        });
         return held;
     }
 
@@ -311,6 +319,79 @@ class RailRefreshE2eTest extends E2eApplicationTest {
         list.evaluate("el => { el.dataset.probe = 'the list from before'; }");
         change.run();
         assertThat(list).not().hasAttribute("data-probe", "the list from before");
+    }
+
+    private void hideRail(String rail) {
+        sourcePreferences.update(preferences -> preferences.withRailVisible("e2e/" + rail, false));
+    }
+
+    private static Locator railsIn(Page page, String... rails) {
+        return page.locator(Stream.of(rails).map(rail -> ".rail[data-rail='e2e/" + rail + "']")
+                .collect(Collectors.joining(", ")));
+    }
+
+    /** Someone hides two rails one after the other, and the page asks for the list before the second is hidden. */
+    @BrowserTest
+    void aSecondChangeToTheListOfRailsIsShownWhenItComesWhileTheFirstIsFetched(String browser) {
+        SourcePreferences original = sourcePreferences.current();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openDashboard(page);
+            page.evaluate("""
+                    async () => {
+                        window.lists = [];
+                        const { on } = await import("/js/events.js");
+                        on("rails", ({ rails }) => window.lists.push(rails));
+                    }
+                    """);
+            AtomicReference<Route> fetch = holdFetch(page, "/rails");
+            hideRail("flaky-4");
+            page.waitForCondition(() -> fetch.get() != null);
+            APIResponse afterTheFirst = fetch.get().fetch();
+            hideRail("flaky-5");
+            page.waitForFunction("() => window.lists.some((rails) => !rails.includes('e2e/flaky-5'))");
+
+            fetch.get().fulfill(new Route.FulfillOptions().setResponse(afterTheFirst));
+
+            assertThat(railsIn(page, "flaky-4", "flaky-5")).hasCount(0);
+            assertThat(railsIn(page, "flaky-3", "flaky-6")).hasCount(2);
+        } finally {
+            sourcePreferences.update(ignored -> original);
+        }
+    }
+
+    /** An answer that does not come, or does not show the change, is not asked for over and over. */
+    @BrowserTest
+    void theListOfRailsIsFetchedOnceForAChange(String browser) {
+        SourcePreferences original = sourcePreferences.current();
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openDashboard(page);
+            APIResponse before = page.request().get(baseUrl() + "/rails");
+            AtomicInteger fetches = new AtomicInteger();
+            AtomicBoolean down = new AtomicBoolean(true);
+            page.route("**/rails", route -> {
+                fetches.incrementAndGet();
+                if (down.get()) {
+                    route.abort();
+                } else {
+                    route.fulfill(new Route.FulfillOptions().setResponse(before));
+                }
+            });
+
+            hideRail("flaky-4");
+            page.waitForCondition(() -> fetches.get() == 1);
+            page.waitForTimeout(500);
+            org.assertj.core.api.Assertions.assertThat(fetches).as("after a fetch that failed").hasValue(1);
+
+            down.set(false);
+            hideRail("flaky-5");
+            page.waitForCondition(() -> fetches.get() == 2);
+            page.waitForTimeout(500);
+            org.assertj.core.api.Assertions.assertThat(fetches).as("after an old list").hasValue(2);
+        } finally {
+            sourcePreferences.update(ignored -> original);
+        }
     }
 
     /** One rail that changes, such as an edited workflow's, replaces them all. */

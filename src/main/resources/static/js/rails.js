@@ -22,6 +22,10 @@ function itemsIn(rail) {
 const newest = new Map();
 const inFlight = new Set();
 
+// The same for the whole list: the keys of the newest `rails` event, and whether a fetch of the list is in flight.
+let newestList = [];
+let listInFlight = false;
+
 // Rails whose Retry someone pressed, until the result is there. The rail does not say that it failed again: it stays as
 // it is when the reason is the same, and with items it never names the reason. So a toast tells whoever pressed it.
 const retried = new Set();
@@ -166,6 +170,23 @@ function refetch(el, key, sourceId, railId) {
     });
 }
 
+function updateList() {
+    if (listInFlight) return;
+    const shown = [...document.querySelectorAll("#rails > .rail")].map((el) => el.dataset.rail);
+    if (shown.join("|") === newestList.join("|")) return;
+    listInFlight = true;
+    const fetched = newestList;
+    const list = document.getElementById("rails");
+    replace(list, "/rails").then(() => {
+        listInFlight = false;
+        // A rail's event that arrived meanwhile may be newer than the list, or its rail was not in the page yet.
+        if (!list.isConnected) newest.forEach((event) => update(event.sourceId, event.railId));
+        // Only a newer event leads to another fetch: one that failed, or brought another list than the event named,
+        // would otherwise be repeated for ever.
+        if (newestList !== fetched) setTimeout(updateList, 0);
+    });
+}
+
 function retriedRail(event) {
     return event.target.closest(".rail .retry")?.closest(".rail").dataset.rail;
 }
@@ -194,12 +215,7 @@ export function watchRails() {
         update(event.sourceId, event.railId);
     });
     on("rails", ({ rails }) => {
-        const shown = [...document.querySelectorAll("#rails > .rail")].map((el) => el.dataset.rail);
-        if (shown.join("|") === rails.join("|")) return;
-        const list = document.getElementById("rails");
-        replace(list, "/rails").then(() => {
-            // A rail's event that arrived meanwhile may be newer than the list, or its rail was not in the page yet.
-            if (!list.isConnected) newest.forEach((event) => update(event.sourceId, event.railId));
-        });
+        newestList = rails;
+        updateList();
     });
 }
