@@ -1,5 +1,6 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
 dev.andre.homecontrol.storage.DataDirectoryInUseFailureAnalyzer,\
+dev.andre.homecontrol.storage.StorageFailureAnalyzer,\
 dev.andre.homecontrol.storage.UnusableDataDirectoryFailureAnalyzer
 
 org.springframework.boot.EnvironmentPostProcessor=\

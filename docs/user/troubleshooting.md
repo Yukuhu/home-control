@@ -199,5 +199,9 @@ Failed commands and plays are in the log, with more detail than the message on t
 [Logs and log levels](configuration.md#logs-and-log-levels) says how to read it, how to see more of one part and what
 is safe to paste. For a device that does not show up, set `LOGGING_LEVEL_DEV_ANDRE_HOMECONTROL_DISCOVERY=DEBUG`.
 
+If the container starts again and again, look at the end of its log. Below `APPLICATION FAILED TO START` it says what
+stops the start and what to do, for example that `HOME_CONTROL_SECRET` is not the value your passwords were saved with
+or that a file in the data directory is damaged.
+
 If none of this helps, open [a bug report](https://github.com/Yukuhu/home-control/issues/new/choose) with the status
 the device shows, the message on the page and the part of the log around it.

@@ -39,6 +39,7 @@ public final class SecretKeySource {
      * the first password was stored, a limit of 288 MiB just held it, and in 256 MiB the kernel killed it.
      */
     static final int CONTAINER_MIB = 384;
+    private static final String RESTORE_KEY = "; restore that file from a backup. Without it ";
 
     /** What {@code secrets.json} records about its key. Salt and costs are set for the passphrase source only. */
     public record KeyHeader(String source, byte[] salt, int memoryKiB, int iterations, int parallelism) {
@@ -122,15 +123,25 @@ public final class SecretKeySource {
             }
             case SOURCE_KEY_FILE -> {
                 if (!Files.exists(keyFile)) {
-                    throw new StorageException("secrets.json is encrypted with " + keyFile + ", which is missing;"
-                            + " restore that file from a backup. Without it every stored secret is lost, the TV"
-                            + " pairings and the keystore's password included: to start over, delete secrets.json and"
-                            + " keystore.p12, then pair the TVs again and reconnect your content sources", null);
+                    throw new StorageException("secrets.json is encrypted with " + keyFile + ", which is missing"
+                            + RESTORE_KEY + startOver("secrets.json"), null);
                 }
-                yield readKeyFile();
+                yield readKeyFile(RESTORE_KEY + startOver("secret.key and secrets.json"));
             }
-            default -> throw new StorageException("secrets.json names an unknown key source", null);
+            default -> throw new StorageException("secrets.json names an unknown key source" + SecretStore.RESTORE, null);
         };
+    }
+
+    /**
+     * What it costs when there is no backup, and how to go on without {@code files}. The Android TV keystore has to go
+     * with them only if its password was one of the lost secrets: under a configured one it still opens, and the
+     * pairings in it are good. The login comes first because without one the app lets everybody in.
+     */
+    static String startOver(String files) {
+        return "every stored secret is lost, the login password and the TVs' pairing keys included. To start over, delete "
+                + files + ", and keystore.p12 too unless you set its password yourself"
+                + " (HOME_CONTROL_ANDROIDTV_KEYSTORE_PASSWORD). Then set the login password again, pair the TVs, reconnect"
+                + " your content sources and create your workflows again";
     }
 
     /** The key for the next file: under {@code current}'s header where the passphrase made it, otherwise under a new one. */
@@ -140,7 +151,8 @@ public final class SecretKeySource {
                     ? current : newPassphraseHeader();
             return new Keyed(header, derive(header));
         }
-        SecretKey key = Files.exists(keyFile) ? readKeyFile() : createKeyFile();
+        // The next file holds every secret anew, so here a key that cannot be read costs nothing.
+        SecretKey key = Files.exists(keyFile) ? readKeyFile("; delete it, and a new one is made") : createKeyFile();
         return new Keyed(new KeyHeader(SOURCE_KEY_FILE, null, 0, 0, 0), key);
     }
 
@@ -186,18 +198,19 @@ public final class SecretKeySource {
         }
     }
 
-    private SecretKey readKeyFile() {
-        byte[] key = null;
+    /** {@code remedy} ends the message about a damaged file: what to do depends on what the key is needed for. */
+    private SecretKey readKeyFile(String remedy) {
+        String damaged = keyFile + " does not hold " + KEY_BYTES + " base64-encoded bytes" + remedy;
+        byte[] key;
         try {
             key = Base64.getDecoder().decode(Files.readString(keyFile, StandardCharsets.US_ASCII).strip());
         } catch (IOException | IllegalArgumentException _) {
             // no cause: a decoding error could quote the file's content
-            throw new StorageException("Could not read " + keyFile + "; it must hold " + KEY_BYTES
-                    + " base64-encoded bytes", null);
+            throw new StorageException(damaged, null);
         }
         try {
             if (key.length != KEY_BYTES) {
-                throw new StorageException(keyFile + " must hold " + KEY_BYTES + " base64-encoded bytes", null);
+                throw new StorageException(damaged, null);
             }
             return new SecretKeySpec(key, "AES");
         } finally {

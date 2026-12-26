@@ -178,7 +178,8 @@ public final class VersionedJsonFile<T> {
             for (int from = found; from < version; from++) {
                 UnaryOperator<JsonNode> step = steps.get(from);
                 if (step == null) {
-                    throw new IllegalArgumentException("no migration from version " + from);
+                    throw new IllegalArgumentException(from < 0
+                            ? "it is empty or names no version" : "no migration from version " + from);
                 }
                 migrated = step.apply(migrated);
             }
