@@ -4,16 +4,22 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.BoundingBox;
 import dev.andre.homecontrol.core.Action;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
+import dev.andre.homecontrol.core.DeviceState;
+import dev.andre.homecontrol.core.DeviceStatus;
 import dev.andre.homecontrol.core.KeyPress;
 import dev.andre.homecontrol.core.RemoteKey;
 import org.junit.jupiter.api.AfterEach;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -94,6 +100,169 @@ class DeviceControlsE2eTest extends E2eApplicationTest {
             await().until(() -> fakeDevices.recorded("den").contains(new Action.Mute(true)));
             button(cast, "Stop casting").click();
             await().until(() -> fakeDevices.recorded("den").contains(new Action.Stop()));
+        }
+    }
+
+    /** Opens the remote of a device on a page whose clock stands still, and focuses its volume slider. */
+    private Locator focusVolumeSliderAt(int percent, Page page) {
+        adoptDen("CAST_RECEIVER,VOLUME", "", Map.of());
+        navigateWithAStoppedClock(page, "/?device=den&remote=open");
+        assertThat(page.locator("#connection-status")).hasText("Live updates");
+        Locator slider = page.locator("#volume-den");
+        reportVolume(page, percent);
+        assertThat(slider).hasValue(String.valueOf(percent));
+        slider.focus();
+        return slider;
+    }
+
+    /** The device says how loud it is. Once this returns, the page knows, and the slider has taken it or put it off. */
+    private void reportVolume(Page page, int percent) {
+        fakeDevices.push("den", new DeviceState(DeviceStatus.CONNECTED, true, "com.example.launcher",
+                percent, 100, false, Instant.now()));
+        assertThat(page.locator("#vol-den")).hasText("vol " + percent + "%");
+    }
+
+    private void waitUntilTheDeviceGot(int level, Page page) {
+        page.waitForCondition(() -> fakeDevices.recorded("den").contains(new Action.SetVolume(level)));
+    }
+
+    private void stepUpTo(int level, Locator slider) {
+        slider.press("ArrowRight");
+        waitUntilTheDeviceGot(level, slider.page());
+        assertThat(slider).not().hasClass(Pattern.compile("htmx-request"));
+    }
+
+    /** A device reports each level a moment after it got it, when a held arrow has made the next step already. */
+    @BrowserTest
+    void everyStepOfAHeldArrowOnTheVolumeSliderCounts(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator slider = focusVolumeSliderAt(40, page);
+
+            int before = 40;
+            for (int step = 0; step < 20; step++) {
+                page.keyboard().down("ArrowRight");
+                int sent = Integer.parseInt(slider.inputValue());
+                waitUntilTheDeviceGot(sent, page);
+                reportVolume(page, before);
+                before = sent;
+            }
+            page.keyboard().up("ArrowRight");
+
+            assertThat(slider).hasValue("60");
+            reportVolume(page, 60);
+            page.clock().runFor(3_000);
+            assertThat(slider).hasValue("60");
+        }
+    }
+
+    /** The page sends one level at a time, and the last one only once the device has answered the first. */
+    @BrowserTest
+    void theLastStepReachesADeviceThatTakesItsTime(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator slider = focusVolumeSliderAt(40, page);
+            List<Route> held = new CopyOnWriteArrayList<>();
+            page.route("**/devices/den/volume", route -> {
+                if (held.isEmpty()) {
+                    held.add(route);
+                } else {
+                    route.resume();
+                }
+            });
+            for (int step = 0; step < 5; step++) {
+                page.keyboard().press("ArrowRight");
+            }
+            page.waitForCondition(() -> !held.isEmpty());
+
+            reportVolume(page, 41);
+            page.clock().runFor(5_000);
+            assertThat(slider).hasValue("45");
+            held.getFirst().resume();
+
+            waitUntilTheDeviceGot(45, page);
+            assertThat(slider).hasValue("45");
+        }
+    }
+
+    /** The second counts from the answer too: a device that took longer for it may still report the level before. */
+    @BrowserTest
+    void theVolumeSliderKeepsTheLevelForASecondAfterALateAnswer(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator slider = focusVolumeSliderAt(40, page);
+            List<Route> held = new CopyOnWriteArrayList<>();
+            page.route("**/devices/den/volume", held::add);
+            slider.press("ArrowRight");
+            page.waitForCondition(() -> !held.isEmpty());
+            page.clock().runFor(5_000);
+            held.getFirst().resume();
+            assertThat(slider).not().hasClass(Pattern.compile("htmx-request"));
+
+            reportVolume(page, 40);
+
+            page.clock().runFor(900);
+            assertThat(slider).hasValue("41");
+            page.clock().runFor(100);
+            assertThat(slider).hasValue("40");
+        }
+    }
+
+    /** Two people can change the volume of one device. The slider is only its user's while they move it. */
+    @BrowserTest
+    void theVolumeSliderFollowsAChangeMadeElsewhereOnceNobodyMovesIt(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator slider = focusVolumeSliderAt(40, page);
+            stepUpTo(41, slider);
+
+            // The device says nothing more after this one, so the slider has to keep it for later.
+            reportVolume(page, 20);
+            assertThat(slider).hasValue("41");
+            page.clock().runFor(1_000);
+            assertThat(slider).hasValue("20");
+
+            reportVolume(page, 35);
+            assertThat(slider).hasValue("35");
+            assertThat(slider).isFocused();
+        }
+    }
+
+    /** Not every device says at once that it has done so, and until then the slider shows what was asked for. */
+    @BrowserTest
+    void aStepOnTheVolumeSliderReplacesWhatTheDeviceSaidBefore(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator slider = focusVolumeSliderAt(40, page);
+            stepUpTo(41, slider);
+            reportVolume(page, 20);
+
+            stepUpTo(42, slider);
+            page.clock().runFor(3_000);
+
+            assertThat(slider).hasValue("42");
+        }
+    }
+
+    /** A thumb that is let go where it was sends nothing, so nothing follows that would put it right. */
+    @BrowserTest
+    void theVolumeSliderShowsAChangeMadeElsewhereWhileItWasHeldOnceItIsLetGo(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            Locator slider = focusVolumeSliderAt(50, page);
+            slider.scrollIntoViewIfNeeded();
+            BoundingBox box = slider.boundingBox();
+            page.mouse().move(box.x + box.width / 2, box.y + box.height / 2);
+            page.mouse().down();
+
+            reportVolume(page, 20);
+            page.clock().runFor(3_000);
+            assertThat(slider).hasValue("50");
+            page.mouse().up();
+            page.clock().runFor(1_000);
+
+            assertThat(slider).hasValue("20");
+            org.assertj.core.api.Assertions.assertThat(fakeDevices.recorded("den")).isEmpty();
         }
     }
 

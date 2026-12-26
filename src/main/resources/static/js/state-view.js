@@ -15,6 +15,34 @@ function focusStatusBeside(link) {
     else holdFocus(document.querySelector("#remote-drawer .remote-connection"));
 }
 
+// A held arrow moves the volume slider and sends every step, and the device reports each level a moment later. Shown
+// at once, such a report would move the thumb back, and the next step would start from there. So reports wait while
+// someone here moves the slider, and until a second after the last step and its answer. The last one is shown then, as
+// it may be a change made elsewhere, unless a level sent from here has replaced it.
+const SETTLE_MS = 1000;
+let movedAt = -Infinity;
+let waitingReport;
+
+function onVolumeSlider(event, react) {
+    document.addEventListener(event, ({ target }) => {
+        if (target.matches("input[id^='volume-']")) react();
+    });
+}
+
+for (const event of ["input", "htmx:afterRequest"]) onVolumeSlider(event, () => { movedAt = performance.now(); });
+onVolumeSlider("change", () => clearTimeout(waitingReport));
+
+function showVolume(slider, percent) {
+    clearTimeout(waitingReport);
+    const left = movedAt + SETTLE_MS - performance.now();
+    // While htmx sends one level, it keeps a next one waiting, and reads that from the slider only when it goes out.
+    if (left > 0 || slider.matches(":active, .htmx-request")) {
+        waitingReport = setTimeout(() => showVolume(slider, percent), left > 0 ? left : SETTLE_MS);
+    } else {
+        slider.value = percent;
+    }
+}
+
 // Paints one device's live state into whichever elements the page has for it. The device
 // strip has a badge and app label per device; the drawer additionally has a volume label
 // and, for a device with absolute volume, a volume slider for the selected device. Missing
@@ -44,10 +72,9 @@ export function applyState(deviceId, state) {
     const volume = document.getElementById(`vol-${deviceId}`);
     if (volume) volume.textContent = state.volumeLabel;
     const slider = document.getElementById(`volume-${deviceId}`);
-    // Leave the thumb alone while the user is dragging it; their change event follows.
     // The slider is always 0-100 (what SetVolume takes), like the percentage, whatever range the
     // device counts its volume in.
-    if (slider && !slider.matches(":active")) slider.value = state.volumePercent;
+    if (slider) showVolume(slider, state.volumePercent);
 }
 
 // Media reported or inferred by an adapter wins over the foreground app name.
