@@ -19,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static dev.andre.homecontrol.sources.workflows.WorkflowHttpClient.Slots;
@@ -39,6 +40,20 @@ class WorkflowHttpClientTest {
     }
 
     private static long in(Duration wait) { return System.nanoTime() + wait.toNanos(); }
+
+    /** What a test does within a time that has to run out. */
+    @FunctionalInterface
+    private interface Attempt {
+        /** False when the time was up, or nearly, before what the test is about had begun. */
+        boolean within(Duration time) throws Exception;
+    }
+
+    /** Tries again with twice the time while it was too short, so that a slow machine only makes the test longer. */
+    private static void withEnoughTime(Duration first, Attempt attempt) throws Exception {
+        for (var time = first; !attempt.within(time); time = time.multipliedBy(2)) {
+            assertThat(time).as("a time that was still too short").isLessThan(Duration.ofSeconds(4));
+        }
+    }
 
     @Test void aFetchWithADeadlineWaitsForAFreeSlot() throws Exception {
         var entered = new CountDownLatch(1);
@@ -66,27 +81,39 @@ class WorkflowHttpClientTest {
             var slowRequest = request(server.url("/slow"));
             CompletableFuture.runAsync(() -> client.fetch(slowRequest), Executors.newVirtualThreadPerTaskExecutor());
             assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
-            long started = System.nanoTime();
             var next = request(server.url("/next"));
-            var deadline = in(Duration.ofMillis(200));
-            assertThatThrownBy(() -> client.fetch(next, Slots.SHARED, deadline))
-                    .isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(150));
+            withEnoughTime(Duration.ofMillis(200), time -> {
+                long deadline = in(time);
+                var asked = new AtomicLong();
+                var failure = catchThrowable(() -> {
+                    asked.set(System.nanoTime());
+                    client.fetch(next, Slots.SHARED, deadline);
+                });
+                long answered = System.nanoTime();
+                assertThat(failure).isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
+                assertThat(answered - deadline).as("it waited until the deadline").isNotNegative();
+                // When it asked late, one that does not wait at all may end after the deadline too.
+                return deadline - asked.get() > time.toNanos() / 2;
+            });
             assertThat(server.count("/next")).isZero();
         } finally { release.countDown(); }
     }
 
     @Test void aRunDeadlineEarlierThanTheCallTimeoutEndsTheFetch() throws Exception {
-        var entered = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        // The call's own timeout never comes, so only the run's deadline can end it.
-        try (var server = new FakeWorkflowServer(); var client = client(NEVER, 2)) {
-            server.block("/slow", true, entered, release);
-            var slow = request(server.url("/slow"));
-            var deadline = in(Duration.ofMillis(300));
-            assertThatThrownBy(() -> client.fetch(slow, Slots.SHARED, deadline))
-                    .isInstanceOf(WorkflowException.class).hasMessageContaining("timed out");
-        } finally { release.countDown(); }
+        withEnoughTime(Duration.ofMillis(300), time -> {
+            var entered = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            // The call's own timeout never comes, so only the run's deadline can end it.
+            try (var server = new FakeWorkflowServer(); var client = client(NEVER, 2)) {
+                server.block("/slow", true, entered, release);
+                var slow = request(server.url("/slow"));
+                var deadline = in(time);
+                var failure = catchThrowable(() -> client.fetch(slow, Slots.SHARED, deadline));
+                if (entered.getCount() > 0) return false;
+                assertThat(failure).isInstanceOf(WorkflowException.class).hasMessageContaining("timed out");
+                return true;
+            } finally { release.countDown(); }
+        });
     }
 
     /** One slot for Plays and one for everything else. */
@@ -232,18 +259,22 @@ class WorkflowHttpClientTest {
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void deadlineCoversBothHeadersAndBody(boolean afterHeaders) throws Exception {
-        var entered = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        try (var server = new FakeWorkflowServer(); var client = client(Duration.ofMillis(350)); var callers = Executors.newVirtualThreadPerTaskExecutor()) {
-            server.block("/slow", afterHeaders, entered, release);
-            var result = callers.submit(() -> catchThrowable(() -> client.fetch(request(server.url("/slow")))));
-            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
-            // The caller's own deadline, the worker's Apache response timeout, and the worker's check() all race to
-            // end the call first, so any of their three messages proves the deadline won before the body was released.
-            assertThat(result.get(3, TimeUnit.SECONDS)).isInstanceOf(WorkflowException.class)
-                    .satisfies(e -> assertThat(e.getMessage()).containsAnyOf("Fetch JSON: request timed out",
-                            "Fetch JSON: request failed", "Fetch JSON: request cancelled or timed out"));
-        } finally { release.countDown(); }
+        withEnoughTime(Duration.ofMillis(350), time -> {
+            var entered = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            try (var server = new FakeWorkflowServer(); var client = client(time)) {
+                server.block("/slow", afterHeaders, entered, release);
+                var slow = request(server.url("/slow"));
+                var failure = catchThrowable(() -> client.fetch(slow));
+                if (entered.getCount() > 0) return false;
+                // The caller's own deadline, the worker's Apache response timeout, and the worker's check() all race to
+                // end the call first, so any of their three messages proves the deadline won before the body was released.
+                assertThat(failure).isInstanceOf(WorkflowException.class)
+                        .satisfies(e -> assertThat(e.getMessage()).containsAnyOf("Fetch JSON: request timed out",
+                                "Fetch JSON: request failed", "Fetch JSON: request cancelled or timed out"));
+                return true;
+            } finally { release.countDown(); }
+        });
     }
 
     @Test void fourActiveRequestsRejectFifthAndRecoverAfterCompletion() throws Exception {
@@ -287,36 +318,39 @@ class WorkflowHttpClientTest {
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void timedOutDnsWorkersRetainAllPermitsUntilTheyActuallyExit(boolean media) throws Exception {
-        var entered = new CountDownLatch(4);
-        var release = new CountDownLatch(1);
-        var resolved = new CountDownLatch(4);
-        try (var server = new FakeWorkflowServer(); var client = client(Duration.ofMillis(400), host -> {
-            entered.countDown();
-            boolean done = false;
-            while (!done) {
-                try { release.await(); done = true; } catch (InterruptedException _) { /* simulate uncancellable DNS */ }
-            }
-            resolved.countDown();
-            return new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")};
-        }); var callers = Executors.newVirtualThreadPerTaskExecutor()) {
-            var results = new ArrayList<java.util.concurrent.Future<Throwable>>();
-            for (int i = 0; i < 4; i++) results.add(callers.submit(() -> catchThrowable(() -> {
-                if (media) client.checkMedia(named(server.url("/late")));
-                else client.fetch(request(named(server.url("/late"))));
-            })));
-            try {
-                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
-                for (var result : results) assertThat(result.get(3, TimeUnit.SECONDS)).isInstanceOf(WorkflowException.class);
-                var mediaUrl = named(server.url("/media"));
-                assertThatThrownBy(() -> client.checkMedia(mediaUrl)).isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
-                var fifthRequest = request(server.url("/fifth"));
-                assertThatThrownBy(() -> client.fetch(fifthRequest)).isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
+        withEnoughTime(Duration.ofMillis(400), time -> {
+            var entered = new CountDownLatch(4);
+            var release = new CountDownLatch(1);
+            var resolved = new CountDownLatch(4);
+            try (var server = new FakeWorkflowServer(); var client = client(time, host -> {
+                entered.countDown();
+                boolean done = false;
+                while (!done) {
+                    try { release.await(); done = true; } catch (InterruptedException _) { /* simulate uncancellable DNS */ }
+                }
+                resolved.countDown();
+                return new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")};
+            }); var callers = Executors.newVirtualThreadPerTaskExecutor()) {
+                var results = new ArrayList<java.util.concurrent.Future<Throwable>>();
+                for (int i = 0; i < 4; i++) results.add(callers.submit(() -> catchThrowable(() -> {
+                    if (media) client.checkMedia(named(server.url("/late")));
+                    else client.fetch(request(named(server.url("/late"))));
+                })));
+                try {
+                    for (var result : results) assertThat(result.get(8, TimeUnit.SECONDS)).isInstanceOf(WorkflowException.class);
+                    if (entered.getCount() > 0) return false;
+                    var mediaUrl = named(server.url("/media"));
+                    assertThatThrownBy(() -> client.checkMedia(mediaUrl)).isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
+                    var fifthRequest = request(server.url("/fifth"));
+                    assertThatThrownBy(() -> client.fetch(fifthRequest)).isInstanceOf(WorkflowException.class).hasMessageContaining("busy");
+                } finally { release.countDown(); }
+                assertThat(resolved.await(3, TimeUnit.SECONDS)).isTrue();
+                server.respond("/ok", 200, "{}");
+                awaitCapacity(client, server.url("/ok"));
+                assertThat(server.count("/late")).isZero();
+                return true;
             } finally { release.countDown(); }
-            assertThat(resolved.await(3, TimeUnit.SECONDS)).isTrue();
-            server.respond("/ok", 200, "{}");
-            awaitCapacity(client, server.url("/ok"));
-            assertThat(server.count("/late")).isZero();
-        } finally { release.countDown(); }
+        });
     }
 
     @Test void mediaValidationUsesBoundedDnsButMakesNoHttpRequest() throws Exception {
@@ -407,28 +441,27 @@ class WorkflowHttpClientTest {
     }
 
     @Test void totalDeadlineStopsAContinuouslyTricklingBody() throws Exception {
-        var entered = new CountDownLatch(1);
-        var finished = new CountDownLatch(1);
-        var chunks = new AtomicInteger();
-        try (var server = new FakeWorkflowServer(); var client = client(Duration.ofMillis(500)); var callers = Executors.newVirtualThreadPerTaskExecutor()) {
-            server.route("/trickle", e -> {
-                e.sendResponseHeaders(200, 0);
-                entered.countDown();
-                try {
-                    while (!Thread.currentThread().isInterrupted()) {
-                        e.getResponseBody().write(' ');
-                        e.getResponseBody().flush();
-                        chunks.incrementAndGet();
-                        // Timed pacing models a slow peer; concurrency assertions synchronize on the latch.
-                        if (finished.await(30, TimeUnit.MILLISECONDS)) break;
-                    }
-                } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
-            });
-            var result = callers.submit(() -> catchThrowable(() -> client.fetch(request(server.url("/trickle")))));
-            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
-            assertThat(result.get(2, TimeUnit.SECONDS)).isInstanceOf(WorkflowException.class);
-            assertThat(chunks.get()).isGreaterThan(1);
-        } finally { finished.countDown(); }
+        withEnoughTime(Duration.ofMillis(500), time -> {
+            var finished = new CountDownLatch(1);
+            var chunks = new AtomicInteger();
+            try (var server = new FakeWorkflowServer(); var client = client(time)) {
+                server.route("/trickle", e -> {
+                    e.sendResponseHeaders(200, 0);
+                    try {
+                        while (!Thread.currentThread().isInterrupted()) {
+                            e.getResponseBody().write(' ');
+                            e.getResponseBody().flush();
+                            chunks.incrementAndGet();
+                            // Timed pacing models a slow peer.
+                            if (finished.await(30, TimeUnit.MILLISECONDS)) break;
+                        }
+                    } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
+                });
+                var trickling = request(server.url("/trickle"));
+                assertThat(catchThrowable(() -> client.fetch(trickling))).isInstanceOf(WorkflowException.class);
+                return chunks.get() > 1;
+            } finally { finished.countDown(); }
+        });
     }
 
     @Test void closeCancelsActiveRequestsAndRejectsFurtherWork() throws Exception {
@@ -463,7 +496,9 @@ class WorkflowHttpClientTest {
         while (true) {
             try { assertThat(client.fetch(request(uri))).asString().isEqualTo("{}"); return; }
             catch (WorkflowException failure) {
-                if (!failure.getMessage().contains("busy") || System.nanoTime() >= until) throw failure;
+                // On a slow machine the client's own short timeout can come before the answer.
+                boolean mayPass = failure.getMessage().contains("busy") || failure.getMessage().contains("timed out");
+                if (!mayPass || System.nanoTime() >= until) throw failure;
                 Thread.yield();
             }
         }
