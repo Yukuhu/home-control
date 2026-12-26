@@ -225,6 +225,50 @@ class DeviceSwitchingE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** The link goes once the device needs no pairing, also under the focus. The next key is not for the TV. */
+    @BrowserTest
+    void aDeviceThatIsPairedAgainTakesTheFocusOverFromItsPairingLink(String browser) {
+        fakeDevices.push("bedroom", DeviceState.unpaired());
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.navigate("/?device=living");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator pairAgain = page.locator(".chip-group > .pair-again[data-pair-again-for='bedroom']");
+            pairAgain.focus();
+
+            fakeDevices.push("bedroom", DeviceState.initial().withStatus(DeviceStatus.CONNECTING));
+
+            assertThat(pairAgain).isHidden();
+            assertThat(page.locator("a.chip[data-device='bedroom']")).isFocused();
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    @BrowserTest
+    void theRemotesStatusTakesTheFocusOverFromThePairingLink(String browser) {
+        fakeDevices.push("living", DeviceState.unpaired());
+        try (BrowserSession session = Browsers.open(browser, baseUrl(), traceName, true)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.navigate("/?device=living&remote=open");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator remote = page.locator("#remote-drawer");
+            remote.locator(".pair-again").focus();
+
+            fakeDevices.push("living", DeviceState.initial().withStatus(DeviceStatus.CONNECTING));
+
+            assertThat(remote.locator(".pair-again")).isHidden();
+            assertThat(remote.locator(".remote-connection")).hasText("Connecting…");
+            assertThat(remote.locator(".remote-connection")).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+            page.keyboard().press("Tab");
+            assertThat(page.locator("#mode-buttons")).isFocused();
+        }
+    }
+
     @BrowserTest
     void theAppInFrontIsNamedNotItsPackage(String browser) {
         try (BrowserSession session = open(browser)) {
