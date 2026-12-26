@@ -1,12 +1,15 @@
 package dev.andre.homecontrol.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -19,6 +22,8 @@ import java.util.stream.Collectors;
  */
 public final class CrossOriginGuard {
 
+    private static final Logger log = LoggerFactory.getLogger(CrossOriginGuard.class);
+
     /** Exact, case-sensitive method names: any other but OPTIONS, even {@code get}, is treated as state-changing. */
     private static final Set<String> READS = Set.of("GET", "HEAD");
     /**
@@ -28,13 +33,33 @@ public final class CrossOriginGuard {
      */
     private static final Set<String> PAGE_DESTINATIONS = Set.of("document", "empty");
 
+    /** In lower case; {@code null} is what a page without an origin of its own sends. */
+    private static final Pattern SENT_BY_BROWSERS = Pattern.compile("null|[a-z][a-z0-9+.-]*://[a-z0-9._:\\[\\]-]+");
+
     private final Set<String> trustedOrigins;
 
     public CrossOriginGuard(List<String> trustedOrigins) {
         this.trustedOrigins = trustedOrigins == null ? Set.of() : trustedOrigins.stream()
-                .filter(origin -> origin != null && !origin.isBlank())
-                .map(origin -> origin.strip().toLowerCase(Locale.ROOT))
+                .filter(entry -> entry != null && !entry.isBlank())
+                .map(CrossOriginGuard::originNamedBy)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** An entry as a browser would send it: an address copied from its address bar ends in a slash, an origin does not. */
+    private static String originNamedBy(String entry) {
+        String origin = entry.strip().toLowerCase(Locale.ROOT).replaceFirst("/$", "");
+        if (!SENT_BY_BROWSERS.matcher(origin).matches() || namesTheUsualPort(origin)) {
+            log.warn("home-control.security.trusted-origins (HOME_CONTROL_TRUSTED_ORIGINS): no browser sends \"{}\" as its"
+                    + " origin, so no request matches it. Give http:// or https:// and the host, and the port unless it"
+                    + " is the usual one, such as https://home.example.org", HostAllowlist.loggable(entry.strip()));
+        }
+        return origin;
+    }
+
+    /** The port a browser leaves out. */
+    private static boolean namesTheUsualPort(String origin) {
+        return (origin.startsWith("http://") && origin.endsWith(":80"))
+                || (origin.startsWith("https://") && origin.endsWith(":443"));
     }
 
     public boolean allows(HttpServletRequest request) {

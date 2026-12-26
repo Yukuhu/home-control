@@ -1,5 +1,8 @@
 package dev.andre.homecontrol.security;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.URI;
@@ -14,9 +17,12 @@ import java.util.regex.Pattern;
  * The host names this app answers to. A DNS-rebinding page reaches the app under the attacker's
  * own name, so Origin and Host agree and only the name gives it away: IP literals, localhost,
  * single-label names and LAN suffixes are allowed, plus the hosts of trusted origins and
- * {@code home-control.security.allowed-hosts} (exact names or {@code *.suffix}).
+ * {@code home-control.security.allowed-hosts} (exact names or {@code *.suffix}). An entry that names no host allows
+ * nothing and is named in the log.
  */
 public final class HostAllowlist {
+
+    private static final Logger log = LoggerFactory.getLogger(HostAllowlist.class);
 
     private static final List<String> LAN_SUFFIXES = List.of(".local", ".lan", ".home.arpa", ".internal");
     private static final Pattern LABEL = Pattern.compile("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?");
@@ -35,15 +41,45 @@ public final class HostAllowlist {
                     .forEach(exactHosts::add);
         }
         if (allowedHosts != null) {
-            for (String entry : allowedHosts) {
-                String host = entry == null ? "" : entry.strip().toLowerCase(Locale.ROOT);
-                if (host.startsWith("*.") && isName(host.substring(2)) && host.substring(2).contains(".")) {
-                    suffixes.add(host.substring(1));
-                } else if (isName(host)) {
-                    exactHosts.add(host);
-                }
-            }
+            allowedHosts.stream().filter(entry -> entry != null && !entry.isBlank()).map(String::strip)
+                    .forEach(this::addAllowed);
         }
+    }
+
+    private void addAllowed(String entry) {
+        String host = hostNamedBy(entry.toLowerCase(Locale.ROOT));
+        if (host.startsWith("*.") && isName(host.substring(2)) && host.substring(2).contains(".")) {
+            suffixes.add(host.substring(1));
+        } else if (isName(host)) {
+            exactHosts.add(host);
+        } else if (!allows(host.startsWith("*.") ? "any" + host.substring(1) : host)) {
+            // What is answered without an entry, such as an IPv6 address or *.local, needs no warning.
+            log.warn("home-control.security.allowed-hosts (HOME_CONTROL_ALLOWED_HOSTS): \"{}\" is not used. Give a host"
+                    + " name, such as home.example.org, or *.example.org for every name below it", loggable(entry));
+        }
+    }
+
+    /**
+     * What an entry calls its host: the host in an address as the browser shows it, and the name in a name with a port.
+     * Any other entry is given back as it is. So is an address with an @, which is then no name: to the eye its host
+     * stands before the @, to a browser after it, and only what somebody plainly named may be allowed.
+     */
+    private static String hostNamedBy(String entry) {
+        if (entry.startsWith("http://") || entry.startsWith("https://")) {
+            String host = entry.contains("@") ? null : hostOfOrigin(entry);
+            return host == null ? entry : host;
+        }
+        int colon = entry.indexOf(':');
+        return colon > 0 && validPort(entry.substring(colon + 1)) ? entry.substring(0, colon) : entry;
+    }
+
+    /**
+     * A setting's entry without what a copied address can carry: a token in the query or the fragment, or a password.
+     * Of an entry with an @ nothing else is told: a password can hold a ? or a #, and a query an @, so neither shows
+     * where the other ends.
+     */
+    static String loggable(String entry) {
+        return entry.contains("@") ? "…@…" : entry.replaceFirst("(?s)([?#]).+", "$1…");
     }
 
     /** Whether a {@code Host} header value (name or IP literal, optional port) names this app. */

@@ -218,8 +218,11 @@ The app only answers to host names that cannot be pointed at it by someone else'
 ending in `.local`, `.lan`, `.home.arpa` or `.internal`. Any other name gets
 `421 Misdirected Request`. If you reach it under a real domain, for example through a
 reverse proxy, add that name to `HOME_CONTROL_ALLOWED_HOSTS` (or its origin to
-`HOME_CONTROL_TRUSTED_ORIGINS`). Changes (POST and other non-read requests) from another
-site's page are refused with `403`, whether or not a login exists.
+`HOME_CONTROL_TRUSTED_ORIGINS`). An allowed host may also be given with its port or as an
+address, such as `https://home.example.org:8443/`: only the name in it counts. An origin is the
+address without a path. If Home Control cannot use an entry, a warning in the start log names it; one
+with an `@` can hold a password, so the log shows it only as `…@…`. Changes (POST and other non-read
+requests) from another site's page are refused with `403`, whether or not a login exists.
 
 Another site's page cannot load anything from Home Control either: no script, stylesheet, image
 or frame, so a site you visit cannot tell Home Control from any other server on your network or see

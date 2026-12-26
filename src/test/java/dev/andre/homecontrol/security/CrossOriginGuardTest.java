@@ -1,5 +1,7 @@
 package dev.andre.homecontrol.security;
 
+import ch.qos.logback.classic.Level;
+import dev.andre.homecontrol.testsupport.LoggedLines;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -88,6 +90,62 @@ class CrossOriginGuardTest {
         assertThat(guard.allows(request("POST", "Origin", "https://home.example.org", "Sec-Fetch-Site", "cross-site"))).isTrue();
         assertThat(guard.allows(request("GET", "Origin", "https://home.example.org", "Sec-Fetch-Site", "cross-site"))).isTrue();
         assertThat(guard.allows(request("DELETE", "Origin", "https://other.example.org"))).isFalse();
+    }
+
+    /** As the address bar gives it. */
+    @Test
+    void aTrustedOriginMayEndInASlash() {
+        try (LoggedLines lines = new LoggedLines(CrossOriginGuard.class)) {
+            CrossOriginGuard copied = new CrossOriginGuard(List.of("http://tv.example.net/", "http://tv.example.net:8080/"));
+
+            assertThat(copied.allows(request("POST", "Origin", "http://tv.example.net"))).isTrue();
+            assertThat(copied.allows(request("POST", "Origin", "http://tv.example.net:8080"))).isTrue();
+            assertThat(copied.allows(request("POST", "Origin", "http://tv.example.net:9000"))).isFalse();
+            assertThat(copied.allows(request("POST", "Origin", "https://tv.example.net"))).isFalse();
+            assertThat(lines.all()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tv.example.net", "tv.example.net:8080", "http://tv.example.net/setup", "http://tv.example.net//",
+            "http://tv.example.net:80", "https://tv.example.net:443/", "http://*.example.net", "*", "http://", "not a uri"})
+    void anEntryNoBrowserSendsAsItsOriginIsNamedInTheLog(String entry) {
+        try (LoggedLines lines = new LoggedLines(CrossOriginGuard.class)) {
+            CrossOriginGuard odd = new CrossOriginGuard(List.of(entry, ""));
+
+            assertThat(odd.allows(request("POST", "Origin", "http://tv.example.net"))).isFalse();
+            assertThat(lines.at(Level.WARN)).singleElement().asString()
+                    .startsWith("home-control.security.trusted-origins (HOME_CONTROL_TRUSTED_ORIGINS): ")
+                    .contains("\"" + entry + "\"").contains("such as https://home.example.org");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"https://me:swordfish@tv.example.net/, …@…",
+            "https://tv.example.net/?email=me@example.org&token=swordfish, …@…",
+            "https://tv.example.net/?token=swordfish, https://tv.example.net/?…",
+            "https://tv.example.net/#access_token=swordfish, https://tv.example.net/#…"})
+    void aPasswordOrATokenInAnEntryIsNotLogged(String entry, String logged) {
+        try (LoggedLines lines = new LoggedLines(CrossOriginGuard.class)) {
+            CrossOriginGuard odd = new CrossOriginGuard(List.of(entry));
+
+            assertThat(odd.allows(request("POST", "Origin", "https://tv.example.net"))).isFalse();
+            assertThat(lines.at(Level.WARN)).singleElement().asString().contains("\"" + logged + "\"")
+                    .doesNotContain("swordfish");
+        }
+    }
+
+    /** What works today gives no warning: any scheme, a name with an underscore, and what a sandboxed page sends. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://home.example.org", "HTTP://My_Proxy:8080", "http://[::1]:8080",
+            "chrome-extension://abcdefghijklmnop", "null"})
+    void anOriginABrowserSendsIsTrustedWithoutAWarning(String origin) {
+        try (LoggedLines lines = new LoggedLines(CrossOriginGuard.class)) {
+            CrossOriginGuard trusting = new CrossOriginGuard(List.of(origin));
+
+            assertThat(trusting.allows(request("POST", "Origin", origin))).isTrue();
+            assertThat(lines.all()).isEmpty();
+        }
     }
 
     @ParameterizedTest
