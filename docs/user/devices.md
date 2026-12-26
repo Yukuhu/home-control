@@ -436,8 +436,18 @@ interfaces: a private network first, and a bridge kept for containers or virtual
 `docker0`, only when there is nothing else. When it cannot start, the log says
 `Could not start mDNS discovery (…); use manual entry`, with the reason in the brackets.
 
+After a power cut the server is often up before the router has given it an address. So while discovery could not start,
+or listens on such a bridge only because there was nothing else, Home Control looks again every 30 seconds. It does so
+too while the interface you named (see below) has only a `169.254` address, which network cards often give themselves
+until the router answers. Once your network is there, discovery starts on it and the log names it, in a line like the
+one above. Nothing has to be restarted.
+
+Home Control knows such a bridge by the name that Docker and the like give it. If you gave a Docker network's bridge a
+name of your own, such as `br-media`, name your own network as described below; otherwise discovery may stay on that
+bridge.
+
 When the logged interface is not the TVs' network (a VPN, a Docker bridge, a second network
 card), name the right one: set `HOME_CONTROL_DISCOVERY_INTERFACE` to its name, such as `eth0`, or
 to the host's address on it, under `environment:` in `compose.yaml`, or in the app's environment
-variables on CasaOS. A value that names nothing the host can listen on leaves discovery off, and
+variables on CasaOS. While the value names nothing the host can listen on, discovery is off and
 the log says why.

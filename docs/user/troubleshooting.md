@@ -30,9 +30,10 @@ stays away from the list can often still be controlled: **add it by address**. G
 3. Its [module](configuration.md#module-switches) is on. The line with `Modules:` in the start log lists them.
 4. The container runs with `network_mode: host`, as in the bundled `compose.yaml`. Multicast does not cross a Docker
    bridge network.
-5. The start log names the right network for mDNS, or says why it could not start. See
+5. The log names the right network for mDNS, or says why it could not start. See
    [Discovery does not work](devices.md#discovery-does-not-work).
-6. Give it a minute: Home Control searches over SSDP once a minute.
+6. Give it a minute: Home Control searches over SSDP once a minute. It takes about as long to notice a network that came
+   up after it had started, as after a power cut.
 
 If the device is still missing, one of the following is the usual reason.
 
