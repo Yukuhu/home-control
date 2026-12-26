@@ -195,12 +195,15 @@ class InterfaceE2eTest extends E2eApplicationTest {
 
             Locator manualDevice = page.locator("form[action='/setup/pair']").filter(
                     new Locator.FilterOptions().setHas(page.locator("input[name='host']:not([type='hidden'])")));
-            Locator address = manualDevice.getByLabel(Pattern.compile("address|host", Pattern.CASE_INSENSITIVE));
+            // Fields only: the name of the form's button can hold the same words.
+            Locator address = manualDevice.getByRole(AriaRole.TEXTBOX, new Locator.GetByRoleOptions()
+                    .setName(Pattern.compile("address|host", Pattern.CASE_INSENSITIVE)));
             address.fill("192.168.1.50");
             assertThat(address).isFocused();
             assertThat(manualDevice.locator("input[name='host']")).hasValue("192.168.1.50");
 
-            Locator deviceName = manualDevice.getByLabel(Pattern.compile("name", Pattern.CASE_INSENSITIVE));
+            Locator deviceName = manualDevice.getByRole(AriaRole.TEXTBOX, new Locator.GetByRoleOptions()
+                    .setName(Pattern.compile("name", Pattern.CASE_INSENSITIVE)));
             deviceName.fill("Living Room TV");
             assertThat(manualDevice.locator("input[name='name']")).hasValue("Living Room TV");
 

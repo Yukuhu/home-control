@@ -14,7 +14,8 @@
 
                 <form method="post" th:action="@{'/setup/sources/preferences/' + ${row.id()} + '/enabled'}">
                     <input type="hidden" name="enabled" th:value="${!row.enabled()}">
-                    <button type="submit" th:text="${row.enabled()} ? 'Hide from dashboard' : 'Show on dashboard'">Hide from dashboard</button>
+                    <button type="submit" th:with="action=${row.enabled() ? 'Hide from dashboard' : 'Show on dashboard'}"
+                            th:text="${action}" th:aria-label="|${action}: ${row.name()}|">Hide from dashboard</button>
                 </form>
 
                 <form method="post" th:action="@{'/setup/sources/preferences/' + ${row.id()} + '/interval'}">
@@ -23,7 +24,7 @@
                                th:value="${row.refreshMinutes()}" th:placeholder="${row.defaultMinutes()}">
                         minutes
                     </label>
-                    <button type="submit">Save</button>
+                    <button type="submit" th:aria-label="|Save: refresh interval of ${row.name()}|">Save</button>
                 </form>
             </li>
         </ul>
@@ -73,7 +74,7 @@
             </fieldset>
             <p class="hint">Streaming services decide which launchers and trending titles appear; this app never reads
                 your personal watch history from them.</p>
-            <button type="submit">Save</button>
+            <button type="submit" aria-label="Save: language and services">Save</button>
         </form>
     </th:block>
 </section>

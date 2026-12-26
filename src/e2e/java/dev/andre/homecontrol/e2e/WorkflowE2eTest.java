@@ -236,7 +236,7 @@ class WorkflowE2eTest extends E2eApplicationTest {
             page.navigate("/setup#workflows");
             Locator setup = page.locator("#workflows");
             assertThat(setup).containsText("Single tile");
-            assertThat(setup.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Edit").setExact(true))).isVisible();
+            assertThat(setup.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Edit: Single News").setExact(true))).isVisible();
             assertThat(setup).containsText("Fetches fresh data");
             assertThat(setup).containsText("without playback");
             Locator testForm = setup.locator("form[action$='/test']");
@@ -248,7 +248,7 @@ class WorkflowE2eTest extends E2eApplicationTest {
                 assertFits(page, width);
                 screenshot(page, browser, width, "setup-final");
             }
-            testForm.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Test workflow")).click();
+            testForm.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Test workflow: Single News")).click();
             assertThat(page.locator(".workflow-stages")).containsText("Play");
             assertThat(page.locator(".workflow-sample")).containsText("News");
             assertThat(page.locator(".workflow-sample")).containsText("C = •••");

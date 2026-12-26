@@ -83,8 +83,10 @@
                    rel="noopener noreferrer">troubleshooting guide</a> covers firewalls, mesh Wi-Fi and
                 Docker Desktop.</p>
         </details>
+        <!--/* Many buttons on this page have the same words. The name of each starts with its words, which voice control
+               goes by, and says what it acts on: a screen reader may list the buttons without what is around them. */-->
         <ul>
-            <li th:each="device : ${discovered}">
+            <li th:each="device : ${discovered}" th:with="row=|${device.name()} (${device.host()})|">
                 <form method="post"
                       th:action="${promptAdapterIds.contains(device.adapterId())} ? @{/setup/prompt-pair} : @{/setup/pair}"
                       data-submit-once
@@ -93,8 +95,8 @@
                     <input type="hidden" name="host" th:value="${device.host()}">
                     <input type="hidden" th:name="${promptAdapterIds.contains(device.adapterId())} ? 'name' : 'announcedName'"
                            th:value="${device.name()}">
-                    <span th:text="${device.name()} + ' (' + ${device.host()} + ')'">Shield</span>
-                    <button type="submit">Pair</button>
+                    <span th:text="${row}">Shield (192.168.1.50)</span>
+                    <button type="submit" th:aria-label="|Pair: ${row}|">Pair</button>
                     <p class="hint" th:if="${promptAdapterIds.contains(device.adapterId())}"
                        th:text="${promptInstructions[device.adapterId()]}">Accept the request on the TV.</p>
                 </form>
@@ -103,14 +105,15 @@
 
         <section th:if="${!#lists.isEmpty(addable)}">
             <h2>Ready to add (no pairing needed)</h2>
+            <!--/* A TV that is both a Cast receiver and a renderer is here twice, with one name and address. */-->
             <ul>
-                <li th:each="device : ${addable}">
+                <li th:each="device : ${addable}" th:with="row=|${device.name()} (${device.host()})|">
                     <form method="post" th:action="@{/setup/add}">
                         <input type="hidden" name="adapter" th:value="${device.adapterId()}">
                         <input type="hidden" name="host" th:value="${device.host()}">
                         <input type="hidden" name="port" th:value="${device.port()}">
-                        <span th:text="${device.name()} + ' (' + ${device.host()} + ')'">Kitchen speaker</span>
-                        <button type="submit">Add</button>
+                        <span th:text="${row}">Kitchen speaker (192.168.1.60)</span>
+                        <button type="submit" th:aria-label="|Add: ${row} · ${adapterLabels.get(device.adapterId())}|">Add</button>
                     </form>
                 </li>
             </ul>
@@ -127,7 +130,7 @@
             <label>Device name (optional)
                 <input name="name" placeholder="Living Room Shield" autocomplete="off">
             </label>
-            <button type="submit" class="primary">Pair device</button>
+            <button type="submit" class="primary" aria-label="Pair device: Android TV by address">Pair device</button>
         </form>
         </details>
 
@@ -147,7 +150,7 @@
                 <label>Device name (optional)
                     <input name="name" placeholder="Living Room TV" autocomplete="off">
                 </label>
-                <button type="submit" class="primary">Pair device</button>
+                <button type="submit" class="primary" aria-label="Pair device: another device by address">Pair device</button>
             </form>
             <p class="hint" th:each="pairing : ${promptPairings}"
                th:text="${pairing.displayName()} + ': ' + ${pairing.instructions()}">LG webOS TV: Accept the request on the TV.</p>
@@ -162,13 +165,13 @@
         <p class="error" role="alert" th:if="${pairedDevicesError}" th:text="${pairedDevicesError}">These devices cannot be merged</p>
         <p class="hint" th:if="${pairedDevicesMessage}" th:text="${pairedDevicesMessage}">Forgot Kitchen speaker</p>
         <ul>
-            <li th:each="device : ${paired}">
+            <li th:each="device : ${paired}" th:with="row=|${device.name()} at ${device.host()}|">
                 <form method="post" th:action="@{/setup/forget}"
                       th:data-confirm="|Forget ${device.name()}? You will have to connect it again before you can control it.|"
                       data-submit-once data-pending="Forgetting…">
                     <input type="hidden" name="id" th:value="${device.id()}">
-                    <span th:text="${device.name()} + ' at ' + ${device.host()}">Shield</span>
-                    <button type="submit" class="danger">Forget</button>
+                    <span th:text="${row}">Shield at 192.168.1.50</span>
+                    <button type="submit" class="danger" th:aria-label="|Forget: ${row}|">Forget</button>
                 </form>
                 <p th:if="${states[device.id()].needsPairing()}"><strong th:text="${states[device.id()].statusLabel()}">Needs pairing again</strong>.
                     <!--/* A hint says what to do instead: a TV that asks on its own screen would ask twice if it were paired here too. */-->
@@ -184,7 +187,8 @@
                                 address.</th:block></th:block></th:block></p>
                 <th:block th:if="${deepLinkTestable.contains(device.id())}">
                     <button type="button" class="deep-link-test" hx-swap="innerHTML" hx-target="next .deep-link-output"
-                            th:attr="hx-post=@{/setup/devices/{id}/deep-link-test(id=${device.id()})}">Test deep link</button>
+                            th:attr="hx-post=@{/setup/devices/{id}/deep-link-test(id=${device.id()})}"
+                            th:aria-label="|Test deep link: ${row}|">Test deep link</button>
                     <div class="deep-link-output" aria-live="polite"></div>
                     <p class="hint" th:text="|Opens a YouTube test video on the device and reports what the device told us. Takes up to ${deepLinkTestSeconds} seconds; the device must be on.|">Opens a YouTube test video on the device and reports what the device told us.
                         Takes up to 10 seconds; the device must be on.</p>
@@ -194,7 +198,7 @@
                     <label>Wake-on-LAN MAC
                         <input name="mac" th:value="${wakeMacs[device.id()]}" placeholder="A8:23:FE:01:02:03">
                     </label>
-                    <button type="submit">Save</button>
+                    <button type="submit" th:aria-label="|Save: Wake-on-LAN MAC of ${row}|">Save</button>
                     <p class="hint">Learned automatically while the TV is on. Switching on over the network
                         also needs the TV's own "turn on via network" setting.</p>
                 </form>
@@ -203,7 +207,8 @@
                           th:each="adapterId, iteration : ${device.adapters().keySet()}" th:unless="${iteration.first}">
                         <input type="hidden" name="id" th:value="${device.id()}">
                         <input type="hidden" name="adapter" th:value="${adapterId}">
-                        <button type="submit" th:text="'Split ' + ${adapterLabels.get(adapterId)} + ' into its own device'">Split</button>
+                        <button type="submit" th:with="action=|Split ${adapterLabels.get(adapterId)} into its own device|"
+                                th:text="${action}" th:aria-label="|${action}: ${row}|">Split</button>
                     </form>
                 </th:block>
             </li>

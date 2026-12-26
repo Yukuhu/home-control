@@ -15,8 +15,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnModule(Module.PINNED)
 public class PinnedSetupSection extends SetupSection {
 
-    /** {@code url} names the link to a person; it is not always the whole link. */
-    public record PinView(String id, String title, String subtitle, String url, boolean first, boolean last) {
+    /**
+     * {@code url} names the link to a person; it is not always the whole link. {@code name} is what the pin's buttons
+     * call it, which tells it from the other pins.
+     */
+    public record PinView(String id, String title, String subtitle, String url, String name, boolean first,
+                          boolean last) {
     }
 
     /** What the setup page shows about pinned shortcuts; {@code problem} is why the pins cannot be read, or null. */
@@ -43,10 +47,26 @@ public class PinnedSetupSection extends SetupSection {
         List<PinView> views = new java.util.ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
             Pin pin = all.get(i);
-            views.add(new PinView(pin.id(), pin.title(), pin.subtitle(), shown(pin),
+            views.add(new PinView(pin.id(), pin.title(), pin.subtitle(), shown(pin), name(all, i),
                     i == 0, i == all.size() - 1));
         }
         return new View(List.copyOf(views), props.maxPins(), service.problem().orElse(null));
+    }
+
+    /**
+     * The title, with the link when another pin has that title too, as pins without a title of their own do, and with
+     * the place in the list when that pin's link looks the same.
+     */
+    private static String name(List<Pin> all, int index) {
+        Pin pin = all.get(index);
+        List<Pin> namesakes = all.stream().filter(other -> other.title().equals(pin.title())).toList();
+        if (namesakes.size() == 1) {
+            return pin.title();
+        }
+        String url = shown(pin);
+        String name = pin.title() + " · " + url;
+        return namesakes.stream().filter(other -> shown(other).equals(url)).count() == 1
+                ? name : name + " · number " + (index + 1);
     }
 
     /**

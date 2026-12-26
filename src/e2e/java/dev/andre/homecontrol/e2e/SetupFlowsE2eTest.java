@@ -61,7 +61,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             Locator strangerThings = pinned.locator(".pinned-list > li").filter(
                     new Locator.FilterOptions().setHasText("Stranger Things"));
             strangerThings.getByLabel("Link title").fill("Stranger Things S1");
-            button(strangerThings, "Rename").click();
+            button(strangerThings, "Rename: Stranger Things").click();
             assertThat(pinned).containsText("Renamed to Stranger Things S1");
 
             page.navigate("/?device=living");
@@ -115,7 +115,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             Locator source = page.locator("ul.source-preferences > li").filter(
                     new Locator.FilterOptions().setHasText("E2E"));
 
-            button(source, "Hide from dashboard").click();
+            button(source, "Hide from dashboard: E2E").click();
 
             assertThat(page.locator("#sources")).containsText("E2E is hidden from the dashboard and search");
             page.navigate("/?device=living");
@@ -125,7 +125,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             assertThat(page.locator("#search-results .tile")).hasCount(0);
 
             page.navigate("/setup#sources");
-            button(source, "Show on dashboard").click();
+            button(source, "Show on dashboard: E2E").click();
             assertThat(page.locator("#sources")).containsText("E2E is shown on the dashboard");
             page.navigate("/?device=living");
             assertThat(page.locator(".rail[data-rail='e2e/picks']")).isVisible();
@@ -140,6 +140,10 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
         return paired(page, "Speaker");
     }
 
+    private static Locator forget(Page page, String name) {
+        return button(paired(page, name), "Forget: " + name + " at 127.0.0.1");
+    }
+
     @BrowserTest
     void forgettingADeviceAsksFirstAndNamesIt(String browser) {
         try (BrowserSession session = open(browser)) {
@@ -151,7 +155,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
                 }
             });
             page.navigate("/setup#paired-devices");
-            Locator forget = button(speaker(page), "Forget");
+            Locator forget = forget(page, "Speaker");
             Locator dialog = page.getByRole(AriaRole.DIALOG);
 
             forget.click();
@@ -190,15 +194,15 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
                 route.fulfill(new Route.FulfillOptions().setStatus(204)); // the browser stays on the page
             });
             page.navigate("/setup#paired-devices");
-            button(speaker(page), "Forget").click();
+            forget(page, "Speaker").click();
             confirm(page, "Forget Speaker?", "Forget");
             page.waitForCondition(() -> sent.contains("id=speaker"));
 
-            button(paired(page, "Living Room"), "Forget").click();
+            forget(page, "Living Room").click();
             assertThat(page.getByRole(AriaRole.DIALOG)).containsText("Forget Living Room?");
             page.keyboard().press("Escape");
             assertThat(page.getByRole(AriaRole.DIALOG)).isHidden();
-            button(paired(page, "Bedroom"), "Forget").click();
+            forget(page, "Bedroom").click();
             confirm(page, "Forget Bedroom?", "Forget");
             page.waitForCondition(() -> sent.contains("id=bedroom"));
 
@@ -214,7 +218,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             Page page = session.page();
             page.navigate("/setup#paired-devices");
 
-            button(paired(page, name), "Forget").click();
+            forget(page, name).click();
 
             Locator dialog = page.getByRole(AriaRole.DIALOG);
             assertThat(dialog).containsText("Forget " + name);
@@ -230,7 +234,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             page.route("**/js/confirm.js", Route::abort);
             page.navigate("/setup#paired-devices");
 
-            button(speaker(page), "Forget").click();
+            forget(page, "Speaker").click();
 
             assertThat(page.locator("#paired-devices")).not().containsText("Speaker at 127.0.0.1");
         }
@@ -242,7 +246,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             Page page = session.page();
             page.navigate("/setup#paired-devices");
 
-            button(speaker(page), "Forget").click();
+            forget(page, "Speaker").click();
             confirm(page, "Forget Speaker?", "Forget");
 
             assertThat(page.locator("#paired-devices").getByText("Forgot Speaker")).isInViewport();
@@ -262,7 +266,7 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
         jellyfin.getByLabel("Jellyfin password").fill("user password");
         jellyfin.getByLabel("Home Control password (at least 10 characters)").fill(PASSWORD);
         jellyfin.getByLabel("Confirm Home Control password").fill(PASSWORD);
-        button(jellyfin, "Connect").click();
+        button(jellyfin, "Connect: Jellyfin").click();
         assertThat(jellyfin.getByText("Connected to nas as andre")).isInViewport();
         return jellyfin;
     }
@@ -277,12 +281,12 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             page.route("**/setup/sources/jellyfin/disconnect",
                     route -> route.fulfill(new Route.FulfillOptions().setStatus(204))); // the browser stays on the page
 
-            button(jellyfin, "Disconnect").click();
+            button(jellyfin, "Disconnect: Jellyfin").click();
             button(page.getByRole(AriaRole.DIALOG), "Cancel").click();
-            assertThat(button(jellyfin, "Disconnect")).isEnabled();
+            assertThat(button(jellyfin, "Disconnect: Jellyfin")).isEnabled();
             assertThat(page.locator("#pending-status")).isEmpty();
 
-            button(jellyfin, "Disconnect").click();
+            button(jellyfin, "Disconnect: Jellyfin").click();
             confirm(page, "Disconnect Jellyfin?", "Disconnect");
             assertThat(button(jellyfin, "Disconnecting…")).isDisabled();
             assertThat(page.locator("#pending-status")).hasText("Disconnecting…");
@@ -297,12 +301,13 @@ class SetupFlowsE2eTest extends E2eApplicationTest {
             Page page = session.page();
             Locator jellyfin = connectJellyfin(page, server);
 
-            jellyfin.getByLabel("Shield").selectOption("vlc");
-            button(jellyfin, "Save player").click();
+            Locator player = jellyfin.getByRole(AriaRole.COMBOBOX, new Locator.GetByRoleOptions().setName("Shield"));
+            player.selectOption("vlc");
+            button(jellyfin, "Save player: Shield").click();
 
             assertThat(jellyfin.getByText("Player preference saved")).isInViewport();
             assertThat(page).hasURL(Pattern.compile(".*/setup#jellyfin$"));
-            assertThat(jellyfin.getByLabel("Shield")).hasValue("vlc");
+            assertThat(player).hasValue("vlc");
         }
     }
 

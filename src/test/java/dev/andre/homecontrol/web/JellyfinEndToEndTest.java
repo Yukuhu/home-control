@@ -133,6 +133,7 @@ class JellyfinEndToEndTest extends FullAppTest {
                 assertThat(jellyfin.requests("GET", "/Sessions")).hasSize(sessionLookups);
                 assertThat(send(browser, get("/setup/sources/jellyfin/sessions")).body())
                         .contains("SHIELD Android TV · Android TV · 192.168.1.50")
+                        .contains("aria-label=\"Link: SHIELD Android TV · Android TV · 192.168.1.50\">Link<")
                         .contains("value=\"" + SHIELD_JELLYFIN_DEVICE + "\"");
                 jellyfin.respondJson("GET", "/Sessions", 500, "{}");
                 assertThat(send(browser, get("/setup/sources/jellyfin/sessions")).body()).contains("role=\"alert\"");

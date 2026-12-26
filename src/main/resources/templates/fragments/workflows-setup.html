@@ -8,24 +8,28 @@
         <span th:text="${workflow.name()}">Workflow</span>
         <span class="badge" th:text="${workflow.mode().name() == 'SINGLE'} ? 'Single tile' : 'Generated tiles'">Single tile</span>
         <span class="badge" th:text="${workflow.enabled()} ? 'Enabled' : 'Disabled'">Enabled</span>
-        <a th:href="@{/setup/workflows/{id}(id=${workflow.id()})}">Edit</a>
+        <a th:href="@{/setup/workflows/{id}(id=${workflow.id()})}" th:aria-label="|Edit: ${workflow.name()}|">Edit</a>
         <form method="post" th:action="@{/setup/workflows/{id}/test(id=${workflow.id()})}" data-submit-once data-pending="Testing…">
             <input type="hidden" name="expectedRevision" th:value="${workflow.revision()}">
-            <button type="submit" th:attr="aria-describedby='workflow-test-hint-' + ${workflow.id()}">Test workflow</button>
+            <button type="submit" th:aria-label="|Test workflow: ${workflow.name()}|"
+                    th:attr="aria-describedby='workflow-test-hint-' + ${workflow.id()}">Test workflow</button>
             <p class="hint" th:id="'workflow-test-hint-' + ${workflow.id()}">Fetches fresh data using the saved settings, without playback. This may request a new upstream token.</p>
         </form>
         <form method="post" th:action="@{/setup/workflows/{id}/enabled(id=${workflow.id()})}">
             <input type="hidden" name="expectedRevision" th:value="${workflow.revision()}">
             <input type="hidden" name="enabled" th:value="${!workflow.enabled()}">
-            <button type="submit" th:text="${workflow.enabled()} ? 'Disable' : 'Enable'">Disable</button>
+            <button type="submit" th:with="action=${workflow.enabled() ? 'Disable' : 'Enable'}" th:text="${action}"
+                    th:aria-label="|${action}: ${workflow.name()}|">Disable</button>
         </form>
         <form method="post" th:action="@{/setup/workflows/{id}/remove(id=${workflow.id()})}"
               th:data-confirm="|Remove the workflow ${workflow.name()}? Its settings and saved credentials are deleted.|">
-            <input type="hidden" name="expectedRevision" th:value="${workflow.revision()}"><button type="submit" class="danger">Remove workflow</button>
+            <input type="hidden" name="expectedRevision" th:value="${workflow.revision()}">
+            <button type="submit" class="danger" th:aria-label="|Remove workflow: ${workflow.name()}|">Remove workflow</button>
         </form>
-    </li><li th:each="problem : ${workflows.problems()}">
+    </li><li th:each="problem, place : ${workflows.problems()}">
         <p class="error" th:text="${problem.message()}">Stored definition cannot be loaded</p>
         <form method="post" th:if="${problem.token() != null}" th:action="@{/setup/workflows/{id}/remove-invalid(id=${problem.token()})}"
-              data-confirm="Remove this unreadable workflow? What is stored of it is deleted."><button type="submit" class="danger">Remove unreadable workflow</button></form>
+              data-confirm="Remove this unreadable workflow? What is stored of it is deleted.">
+            <button type="submit" class="danger" th:aria-label="|Remove unreadable workflow: number ${place.count}|">Remove unreadable workflow</button></form>
     </li></ul>
 </section>

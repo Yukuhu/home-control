@@ -67,13 +67,15 @@
                             <span th:if="${theme.builtIn()}"> · Built-in</span></p>
                         <p th:text="${theme.description()}">Description</p>
                         <div class="theme-actions">
-                            <button type="button" th:unless="${themeRecovery}" th:attr="data-theme-select=${theme.id()}">Use theme</button>
-                            <a class="button" th:href="@{/setup/appearance/{id}/export(id=${theme.id()})}">Export</a>
+                            <button type="button" th:unless="${themeRecovery}" th:attr="data-theme-select=${theme.id()}"
+                                    th:aria-label="|Use theme: ${theme.name()}|">Use theme</button>
+                            <a class="button" th:href="@{/setup/appearance/{id}/export(id=${theme.id()})}"
+                               th:aria-label="|Export: ${theme.name()}|">Export</a>
                             <form method="post" th:unless="${theme.builtIn()}"
                                   th:action="@{/setup/appearance/{id}/remove(id=${theme.id()})}"
                                   th:data-confirm="|Remove ${theme.name()}? Browsers that use this theme go back to Default.|">
                                 <input type="hidden" name="recovery" th:value="${themeRecovery}">
-                                <button type="submit" class="danger">Remove</button>
+                                <button type="submit" class="danger" th:aria-label="|Remove: ${theme.name()}|">Remove</button>
                             </form>
                         </div>
                     </article>
