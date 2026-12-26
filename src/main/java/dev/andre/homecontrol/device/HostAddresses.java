@@ -44,6 +44,16 @@ final class HostAddresses {
         }
     }
 
+    /** Whether {@code host} is an IP address, not a name that the network may give to another address. */
+    static boolean isLiteral(String host) {
+        try {
+            InetAddress.ofLiteral(host);
+            return true;
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
+    }
+
     /** Equal ignoring case, or both resolved to the same address. */
     boolean same(String a, String b) {
         if (a == null || b == null) {
