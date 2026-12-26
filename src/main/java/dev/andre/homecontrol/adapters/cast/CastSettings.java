@@ -40,7 +40,12 @@ public record CastSettings(int port, String castId, String model, String host) {
 
     /** Whether {@code found} is the receiver: by mDNS {@code id}, which survives an address change, else by address. */
     static boolean isReceiver(String castId, String host, DiscoveredDevice found) {
-        return (castId != null && castId.equals(found.attributes().get("id"))) || host.equalsIgnoreCase(found.host());
+        return hasId(castId, found) || host.equalsIgnoreCase(found.host());
+    }
+
+    /** Whether {@code found} announces the mDNS {@code id} stored for a receiver; false when none is stored. */
+    static boolean hasId(String castId, DiscoveredDevice found) {
+        return castId != null && castId.equals(found.attributes().get("id"));
     }
 
     /** mDNS TXT {@code id} is the receiver's stable UUID; {@code md} its model name. */

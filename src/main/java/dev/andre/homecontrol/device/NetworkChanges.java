@@ -43,7 +43,7 @@ final class NetworkChanges {
      * Automatic merge (spec §5.1): only into an existing device, never creating one. A receiver
      * a registered device already carries by a stable identity (Cast's mDNS {@code id}) rather
      * than its address is re-pointed and reconnected when it answers at a new one — an adapter
-     * matches {@link AdapterDiscovery#carries} on identity alone, so without this the device would
+     * matches {@link AdapterDiscovery#identifies} on identity alone, so without this the device would
      * otherwise keep dialling the stale address forever and the receiver could never be re-added.
      */
     void onDiscovered(DeviceDiscoveredEvent event) {
@@ -64,7 +64,9 @@ final class NetworkChanges {
     private void mergeOrRepointLocked(DiscoveredDevice found, AdapterDiscovery discovery,
                                       Map<String, String> settings, AfterLock after) {
         List<Device> registered = registry.findAll();
-        Optional<Device> carrier = registered.stream().filter(device -> discovery.carries(device, found)).findFirst();
+        // By identity first: after devices traded addresses, another one is still registered at the receiver's address.
+        Optional<Device> carrier = registered.stream().filter(device -> discovery.identifies(device, found)).findFirst()
+                .or(() -> registered.stream().filter(device -> discovery.carries(device, found)).findFirst());
         if (carrier.isPresent()) {
             reconnectIfMoved(carrier.get(), found.adapterId(), settings, after);
         } else {
