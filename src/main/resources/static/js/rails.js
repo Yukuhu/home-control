@@ -48,14 +48,31 @@ function placeIn(rail) {
     return { scrollLeft: rail.querySelector(".tiles")?.scrollLeft ?? 0, item: items[position]?.dataset.item, position };
 }
 
+// The item that has the focus, once its rail has shown any of it. When the rail no longer does, someone has scrolled it
+// on; until then it may still be on the way to the item, as the rails scroll smoothly.
+let seen = null;
+
+function inSight(item) {
+    const { left, right } = item.getBoundingClientRect();
+    const rail = item.closest(".tiles").getBoundingClientRect();
+    return right > rail.left && left < rail.right;
+}
+
+function noteSeen() {
+    const item = document.activeElement;
+    if (item !== seen && item?.matches("#rails .tile[data-item]") && inSight(item)) seen = item;
+}
+
 // The places in every rail that goes with an element, which is a rail or the whole list, and what has the focus in it.
 function remember(el) {
     const swapped = el.matches(".rail") ? [el] : [...el.querySelectorAll(".rail")];
     const focused = el.contains(document.activeElement) ? document.activeElement : null;
+    const onItem = focused?.matches(".tile[data-item]");
     return {
         places: new Map(swapped.map((rail) => [rail.dataset.rail, placeIn(rail)])),
         focusedRail: focused?.closest(".rail")?.dataset.rail,
-        onItem: focused?.matches(".tile[data-item]"),
+        onItem,
+        scrolledAway: onItem && focused === seen && !inSight(focused),
         atKeyboard: keyboardIn(el),
     };
 }
@@ -75,19 +92,37 @@ function restore(before) {
     focusAgain(before);
 }
 
-// Whoever was on an item gets it again, or the one in its place, and nothing scrolls. Only someone at the keyboard gets
-// anything else, and sees where the focus goes (focus.js). Whoever pressed Retry gets the new Retry, or the first item
-// once it has worked. A rail that loads has none of them and takes the focus itself. One with nothing to show is hidden,
-// and one that is gone takes nothing: then the list does.
-function focusAgain({ places, focusedRail, onItem, atKeyboard }) {
+// Brings all of an item into view in its rail, and leaves the page where it is: someone may have read on above or below.
+// The rails snap to the start of an item, so this goes on to the first start with which the item is whole. From anywhere
+// short of it the rail would snap back.
+function showInRail(item) {
+    const tiles = item.closest(".tiles");
+    const rail = tiles.getBoundingClientRect();
+    const { left, right } = item.getBoundingClientRect();
+    if (left >= rail.left && right <= rail.right) return;
+    const starts = itemsIn(tiles).map((tile) => tile.getBoundingClientRect().left - rail.left);
+    const by = left < rail.left ? left - rail.left : starts.find((start) => start >= right - rail.right);
+    tiles.scrollBy({ left: by, behavior: "instant" });
+}
+
+// Whoever was on an item gets it again, or the one in its place, and the page does not scroll. Someone at the keyboard
+// goes on seeing it in its rail too, unless they had scrolled the rail on from it: new ones before it may have pushed it
+// over the edge, or the rail was still scrolling to it. Only they get anything else, and see where the focus goes
+// (focus.js). Whoever pressed Retry gets the new Retry, or the first item once it has worked. A rail that loads has none
+// of them and takes the focus itself. One with nothing to show is hidden, and one that is gone takes nothing: then the
+// list does.
+function focusAgain({ places, focusedRail, onItem, scrolledAway, atKeyboard }) {
     const rail = focusedRail && railOf(focusedRail);
     const items = rail ? itemsIn(rail) : [];
     const { item, position } = places.get(focusedRail) ?? {};
     const again = items.find((tile) => tile.dataset.item === item)
         ?? (item && items[Math.min(position, items.length - 1)]);
     const next = again ?? rail?.querySelector(".retry") ?? items[0];
-    if (onItem && again) again.focus({ preventScroll: true });
-    else if (atKeyboard && next) handFocus(next);
+    if (onItem && again) {
+        again.focus({ preventScroll: true });
+        if (atKeyboard && !scrolledAway) showInRail(again);
+        seen = again;
+    } else if (atKeyboard && next) handFocus(next);
     else if (atKeyboard) holdFocus(rail && !rail.hidden ? rail : document.getElementById("rails"));
 }
 
@@ -198,6 +233,8 @@ function answerRetry({ sourceId, railId, status, error }) {
 
 export function watchRails() {
     newlyFailed(); // those that had failed when the page opened interrupt nobody
+    document.addEventListener("focusin", noteSeen);
+    document.addEventListener("scroll", noteSeen, { capture: true, passive: true });
     document.body.addEventListener("htmx:beforeRequest", (event) => {
         const key = retriedRail(event);
         if (key) retried.add(key);
