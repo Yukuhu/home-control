@@ -159,7 +159,9 @@ install and remove custom themes; see [Themes](themes.md) for sharing and recove
 
 Keyboard shortcuts on a desktop browser work when nothing on the page is focused: arrow keys and Enter drive the D-pad,
 Backspace is Back, Space is Play/Pause, `h` is Home and `m` toggles mute, aimed at whichever
-device is selected. **Retry** goes away once it has worked, and **Search YouTube** once it has an answer. If you pressed
+device is selected. They are for a device with a remote: on the page of one that takes no remote keys, such as a
+Chromecast or a speaker, the arrows and Space scroll the page.
+**Retry** goes away once it has worked, and **Search YouTube** once it has an answer. If you pressed
 one with the keyboard, what came in its place is focused then, even if that is only a message, so your next key does not
 go to the device; after a click nothing is focused, and the shortcuts work. While the play sheet is open, no key goes to
 the device, not even while the sheet waits for it to start something. The arrows and Backspace also work while one of the

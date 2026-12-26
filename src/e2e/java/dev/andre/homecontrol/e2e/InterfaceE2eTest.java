@@ -99,6 +99,24 @@ class InterfaceE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** A speaker has no remote and takes no key, so the arrows and Space scroll the page, as on any other. */
+    @BrowserTest
+    void theKeysScrollThePageOfADeviceWithoutARemote(String browser) {
+        try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.setViewportSize(1200, 600);
+            page.navigate("/?device=speaker");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+
+            pressTvKeys(page);
+
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+            page.waitForFunction("() => window.scrollY > 0");
+            assertThat(page.locator("#toast")).isHidden();
+        }
+    }
+
     @BrowserTest
     void arrowKeysSwitchRemoteTabsWithoutSendingATvKey(String browser) {
         try (BrowserSession session = open(browser)) {

@@ -54,6 +54,8 @@ document.addEventListener("keydown", (event) => {
         event.preventDefault();
         return;
     }
+    // Without a remote, as for a speaker, there is nothing to send: the keys stay the page's own, and scroll it.
+    if (!document.querySelector("[data-remote]")) return;
     // The play sheet lies over the page: while it is open a key is meant for it, also when nothing in it has the focus.
     if (document.querySelector("#play-sheet[open]")) return;
     const passedOn = PAST_A_REMOTE_BUTTON.has(event.key) && event.target.closest("[data-remote] button[data-key]");
