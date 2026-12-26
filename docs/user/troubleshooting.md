@@ -168,11 +168,12 @@ After you press **Play**, the message at the bottom of the page says how it went
 it is at the top of that sheet. There, and once you have started something else, it begins with the title it is about.
 
 - `Open in the Netflix app on Shield`: the device accepted it. A TV may accept a link even if no app on it can open
-  it, so five seconds later `If nothing started on Shield, the app for this link may not be installed.` may follow. It
-  only means that the TV reported no change. If the TV did not open the title, install the app or sign in to it, then
-  try again. **Test deep link** on **Setup** checks with a YouTube video whether links reach the device at all.
+  it, so five seconds later `If nothing started on Shield, the app for this link may not be installed.` may follow,
+  unless you have started something else by then. It only means that the TV reported no change. If the TV did not open
+  the title, install the app or sign in to it, then try again. **Test deep link** on **Setup** checks with a YouTube
+  video whether links reach the device at all.
 - `… failed: … Next: …`: the first way failed, for the reason named, and there is another. **Try …** takes it; Home
-  Control never does that by itself.
+  Control never does that by itself. The message then says `Starting playback…` until the device has answered.
 - `… failed: … There is no other way to play this on …`: that was the only or the last way.
 - `Cannot reach the server`: your browser got no answer from Home Control. Look at the device before you press
   **Play** again.

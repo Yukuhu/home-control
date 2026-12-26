@@ -1,6 +1,6 @@
 // One toast at a time. A failure's toast may carry an action ("Try Cast with …"); that one stays until someone uses it,
-// closes it, or another message replaces it. Any other goes after a few seconds, but never while the pointer or the
-// focus is on it, and then only after the same time again.
+// closes it, or another message replaces it. So does the one about a play that is starting. Any other goes after a few
+// seconds, but never while the pointer or the focus is on it, and then only after the same time again.
 //
 // Screen readers do not hear the toast itself: they ignore a text that changes while its element is hidden. They listen
 // to the announcer, whose two live regions are always in the page: a failure interrupts, anything else waits its turn.
@@ -98,7 +98,10 @@ element.addEventListener("focusin", ({ relatedTarget }) => {
     if (relatedTarget && !element.contains(relatedTarget)) focusedBefore = relatedTarget;
 });
 
-/** `ok` marks a success. A message that is neither a success nor a failure is not `urgent`. */
+/**
+ * `ok` marks a success. A message that is neither a success nor a failure is not `urgent`. One without a `duration`
+ * (null) stays until it is closed or replaced.
+ */
 export function toast(message, { action, onAction, duration = SHOWN_MS, ok = false, urgent = !ok } = {}) {
     element.querySelector(".toast-text").textContent = message;
     const button = element.querySelector(".toast-action");

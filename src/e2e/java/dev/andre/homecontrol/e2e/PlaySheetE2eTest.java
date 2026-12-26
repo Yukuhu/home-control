@@ -419,7 +419,8 @@ class PlaySheetE2eTest extends E2eApplicationTest {
 
             page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(TRY_CASTING)).click();
             page.waitForCondition(() -> attempts.size() == 2);
-            assertThat(page.locator("#sheet-play")).isEnabled();
+            assertSintelsSheetShows(page, "Big Buck Bunny: Starting playback…");
+            assertThat(page.locator("#sheet-play")).hasText("Play on Living Room");
             succeed(attempts.getLast());
             assertSintelsSheetShows(page, "Big Buck Bunny: Play in Jellyfin on Living Room");
 
@@ -431,6 +432,62 @@ class PlaySheetE2eTest extends E2eApplicationTest {
             org.assertj.core.api.Assertions.assertThat(attempts).extracting(route -> route.request().postData())
                     .containsExactly("source=e2e&item=clip-1", "source=e2e&item=clip-1&skip=jellyfin-app",
                             "source=e2e&item=clip-2");
+        }
+    }
+
+    /** No sheet is open to say it, and a cast takes its time. */
+    @BrowserTest
+    void anotherWayToPlaySaysThatItIsStartingUntilItHasItsAnswer(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.clock().install();
+            List<Route> attempts = holdAttempts(page);
+            page.navigate("/?device=living");
+            openSheet(page, "clip-1");
+            page.locator("#sheet-play").click();
+            page.waitForCondition(() -> attempts.size() == 1);
+            fail(attempts.getLast());
+
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(TRY_CASTING)).click();
+            page.waitForCondition(() -> attempts.size() == 2);
+
+            Locator message = page.locator("#toast .toast-text");
+            assertThat(message).hasText("Starting playback…");
+            assertThat(page.locator("#toast .toast-action")).isHidden();
+            assertThat(page.locator("#toast-status")).hasText("Starting playback…");
+            assertThat(page.locator("#toast-alert")).hasText("");
+            page.clock().fastForward(20_000);
+            assertThat(message).isVisible();
+            succeed(attempts.getLast());
+            assertThat(message).hasText("Play in Jellyfin on Living Room");
+            page.clock().fastForward(5_000);
+            assertThat(message).isHidden();
+        }
+    }
+
+    /** The first title may have opened nothing. Said now, that would take the place of the play that is starting. */
+    @BrowserTest
+    void theHintAboutAnEarlierPlayDoesNotHideThatAnotherIsStarting(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.clock().install();
+            page.navigate("/?device=living");
+            openSheet(page, "clip-1");
+            page.locator("#sheet-play").click();
+            Locator message = page.locator("#toast .toast-text");
+            assertThat(message).hasText("Open in the YouTube app on Living Room");
+            List<Route> attempts = holdAttempts(page);
+            openSheet(page, "clip-2");
+            page.locator("#sheet-play").click();
+            page.waitForCondition(() -> attempts.size() == 1);
+            fail(attempts.getLast());
+            page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(TRY_CASTING)).click();
+            page.waitForCondition(() -> attempts.size() == 2);
+
+            page.clock().runFor(5_100);
+
+            assertThat(message).hasText("Starting playback…");
+            assertThat(message).isVisible();
         }
     }
 

@@ -7,6 +7,7 @@ import { giveFocusBack, holdFocus } from "./focus.js";
 export const APP_LINK_HINT_MS = 5000;
 
 const UNREACHABLE = "Cannot reach the server";
+const STARTING = "Starting playback…";
 
 const sheet = () => document.getElementById("play-sheet");
 let current = null;   // { source, item, title }
@@ -200,7 +201,8 @@ function watchAppLink(play, deviceName) {
     document.addEventListener("homecontrol:state", listener);
     setTimeout(() => {
         document.removeEventListener("homecontrol:state", listener);
-        if (!changed) {
+        // Whoever has started another play has moved on, and the hint would replace what is said about that one.
+        if (!changed && play === latest) {
             tell(play, `If nothing started on ${deviceName}, the app for this link may not be installed.`,
                 { urgent: false });
         }
@@ -212,7 +214,10 @@ function watchAppLink(play, deviceName) {
 async function attempt(play, skip) {
     if (inItsSheet(play)) {
         allowPlay(false);
-        document.getElementById("sheet-play").textContent = "Starting playback…";
+        document.getElementById("sheet-play").textContent = STARTING;
+    } else {
+        // Until the answer replaces it, which for a cast can take 20 seconds.
+        tell(play, STARTING, { urgent: false, duration: null });
     }
     let response;
     let data;
