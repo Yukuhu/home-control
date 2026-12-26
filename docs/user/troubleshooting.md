@@ -164,7 +164,8 @@ Before anything plays, the play sheet says what it is going to do, for example
 | `a Bluetooth speaker plays audio streams only` | Videos belong on a TV. |
 | `This item has nothing playable` | The source knows the title but no link to it. If the sheet offers it, paste the link to pin it. |
 
-After you press **Play**, the message at the bottom of the page says how it went:
+After you press **Play**, the message at the bottom of the page says how it went. With another play sheet open by then,
+it is at the top of that sheet. There, and once you have started something else, it begins with the title it is about.
 
 - `Open in the Netflix app on Shield`: the device accepted it. A TV may accept a link even if no app on it can open
   it, so five seconds later `If nothing started on Shield, the app for this link may not be installed.` may follow. It

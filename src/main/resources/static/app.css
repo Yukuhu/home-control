@@ -245,7 +245,14 @@ kbd { font: var(--font-size-caption) var(--font-mono); padding: .15rem .25rem; b
     display: grid; grid-template-columns: minmax(0, 1fr) auto;
 }
 .drawer:modal .toast-close { align-self: start; }
-/* In a grid, on a phone and over the remote, the action goes below the text and the close button. */
+/* A theme may cut the play sheet to a shape, and on a phone the sheet may fill the screen. So a message in it takes up
+   room of its own, at the top, and stays in sight when the sheet is scrolled. */
+#sheet-message { position: sticky; top: 0; z-index: 1; }
+#sheet-message #toast { position: static; transform: none; width: auto; max-width: none; margin-bottom: .5rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+#sheet-message .toast-close { align-self: start; }
+/* The message pushes the sheet's close button down: whoever reaches for that just then must not meet the action. */
+#sheet-message .toast-action { grid-column: 1; }
+/* In a grid, on a phone, in the play sheet and over the remote, the action goes below the text and the close button. */
 .toast-text { grid-area: 1 / 1; min-width: 0; }
 .toast-action { grid-area: 2 / 1 / auto / -1; flex-shrink: 0; font-size: var(--font-size-small); }
 .toast-close { grid-area: 1 / 2; flex: none; width: 44px; min-height: 44px; margin: -.45rem -.6rem -.45rem 0; padding: 0; border-color: transparent; border-radius: var(--radius-round); background: transparent; }
