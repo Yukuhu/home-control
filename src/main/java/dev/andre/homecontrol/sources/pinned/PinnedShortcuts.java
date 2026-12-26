@@ -245,15 +245,19 @@ public class PinnedShortcuts implements PinnedLinks {
     }
 
     public void remove(String id) {
+        Pin removed;
         synchronized (this) {
             List<Pin> current = ensureLoaded();
             int index = indexOf(current, id);
             List<Pin> next = new ArrayList<>(current);
-            next.remove(index);
+            removed = next.remove(index);
             store.save(next);
             pins = next;
         }
         events.publishEvent(new ContentChangedEvent(PINNED));
+        if (removed.upgradeOf() != null) { // the source's own rows hold the link too
+            events.publishEvent(new ContentChangedEvent(removed.upgradeOf().substring(0, removed.upgradeOf().indexOf('/'))));
+        }
     }
 
     private static int indexOf(List<Pin> current, String id) {

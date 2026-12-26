@@ -240,6 +240,25 @@ class PinnedShortcutsTest {
         assertThat(shortcuts.linkFor("tmdb", "tv-1")).isEmpty();
     }
 
+    /** A Mac plays from the source's cached row, which holds the link until the source is asked again. */
+    @Test
+    void removingAnUpgradeRefreshesTheItemsSourceTooAndRemovingALinkOfItsOwnDoesNot() {
+        Pin upgrade = shortcuts.addUpgrade("https://www.netflix.com/title/80057281", "tmdb/tv-66732");
+        Pin link = shortcuts.add("https://example.org/a", "A");
+        clearInvocations(events);
+
+        shortcuts.remove(upgrade.id());
+
+        verify(events).publishEvent(new ContentChangedEvent("pinned"));
+        verify(events).publishEvent(new ContentChangedEvent("tmdb"));
+        clearInvocations(events);
+
+        shortcuts.remove(link.id());
+
+        verify(events).publishEvent(new ContentChangedEvent("pinned"));
+        verifyNoMoreInteractions(events);
+    }
+
     @Test
     void upgradingAgainReplacesThePin() {
         Pin first = shortcuts.addUpgrade("https://www.netflix.com/title/80057281", "tmdb/tv-66732");
