@@ -63,6 +63,8 @@ public class SubscriptionsFeed {
         }
         // Before ever succeeding once, a failure is memoized with a timestamp too — otherwise
         // every scheduled refresh tick would hammer a source that is, say, not yet configured.
+        // Not when Google could not be reached, as after a power cut: it refused nothing, the rail cache
+        // spaces its own tries, and the row should come back soon after the network does.
         if (lastResult == null && firstRefreshFailure != null
                 && now.isBefore(firstRefreshFailedAt.plus(properties.minRefreshSpacing()))) {
             throw firstRefreshFailure;
@@ -74,8 +76,10 @@ public class SubscriptionsFeed {
             pollChannels(now);
         } catch (YouTubeException e) {
             if (e.kind() != ContentSourceException.Kind.QUOTA_EXHAUSTED || polled.isEmpty()) {
-                firstRefreshFailure = e;
-                firstRefreshFailedAt = now;
+                if (e.kind() != ContentSourceException.Kind.UNREACHABLE) {
+                    firstRefreshFailure = e;
+                    firstRefreshFailedAt = now;
+                }
                 throw e;
             }
         }
