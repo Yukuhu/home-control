@@ -321,6 +321,20 @@ class SubscriptionsFeedTest {
         assertThat(fake.requests("/youtube/v3/subscriptions")).hasSizeGreaterThan(requestsAfterFirstFailure);
     }
 
+    /** After a power cut the server is up before the router is: nothing reached Google, so there is nothing to space. */
+    @Test
+    void aFirstRefreshThatReachedNobodyIsTriedAgainAtTheNextCall() {
+        given(tokens.accessToken())
+                .willThrow(new YouTubeException(ContentSourceException.Kind.UNREACHABLE, "Could not reach Google"))
+                .willReturn("ya29.t");
+        SubscriptionsFeed feed = feed(api());
+        assertThatThrownBy(feed::refresh).isInstanceOf(YouTubeException.class).hasMessage("Could not reach Google");
+
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(feed.refresh()).isNotEmpty();
+    }
+
     private static YouTubeProperties withChannelsPerRefresh(YouTubeProperties p, int channelsPerRefresh) {
         return new YouTubeProperties(p.enabled(), p.oauthBaseUrl(), p.apiBaseUrl(), p.loungeBaseUrl(), p.thumbnailBaseUrl(),
                 p.connectTimeout(), p.requestTimeout(), p.dailyQuotaUnits(), p.searchesPerDay(), p.railSize(),
