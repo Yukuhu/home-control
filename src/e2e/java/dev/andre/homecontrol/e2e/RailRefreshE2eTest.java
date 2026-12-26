@@ -4,6 +4,7 @@ import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.ReducedMotion;
 import dev.andre.homecontrol.content.RailSnapshot;
 import dev.andre.homecontrol.content.SourcePreferencesService;
@@ -35,6 +36,8 @@ class RailRefreshE2eTest extends E2eApplicationTest {
     private static final String SHELF = ".rail[data-rail='e2e/shelf']";
     private static final String FOCUSED_ITEM = "shelf-10";
     private static final Pattern REFRESHING = Pattern.compile("\\brefreshing\\b");
+    private static final LocatorAssertions.IsInViewportOptions WHOLE =
+            new LocatorAssertions.IsInViewportOptions().setRatio(0.99);
 
     @Autowired
     private SourcePreferencesService sourcePreferences;
@@ -68,18 +71,26 @@ class RailRefreshE2eTest extends E2eApplicationTest {
         assertThat(page.locator("#connection-status")).hasText("Live updates");
     }
 
+    /** Instant, not the rails' smooth scrolling, so the position has landed before the test reads it. */
+    private static void scrollTo(Locator tile) {
+        tile.evaluate("el => el.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' })");
+    }
+
     /** Opens the dashboard on a live stream, with the shelf scrolled to its tenth film and that film focused. */
     private static void openScrolledAndFocused(Page page) {
         openDashboard(page);
         Locator tile = film(page, FOCUSED_ITEM);
-        // Instant, not the rails' smooth scrolling, so the position has landed before the test reads it.
-        tile.evaluate("el => el.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' })");
+        scrollTo(tile);
         tile.evaluate("el => el.focus({ preventScroll: true })");
         assertThat(tile).isFocused();
     }
 
     private static double scrollLeft(Page page) {
         return ((Number) page.locator(SHELF + " .tiles").evaluate("el => el.scrollLeft")).doubleValue();
+    }
+
+    private static double scrollTop(Page page) {
+        return ((Number) page.evaluate("() => window.scrollY")).doubleValue();
     }
 
     private static List<String> railFetches(Page page) {
@@ -140,6 +151,103 @@ class RailRefreshE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** A new film at the front pushes the one with the focus over the edge. */
+    @BrowserTest
+    void aFocusedFilmThatNewOnesPushOverTheEdgeIsBroughtBackIntoView(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openScrolledAndFocused(page);
+            page.keyboard().press("Tab");
+            assertThat(film(page, "shelf-11")).isFocused();
+            assertThat(film(page, "shelf-11")).isInViewport(WHOLE);
+
+            fakeContent.stockShelf(0, 16);
+            refreshShelf();
+
+            assertThat(page.locator(SHELF + " .tile")).hasCount(17);
+            assertThat(film(page, "shelf-11")).isFocused();
+            assertThat(film(page, "shelf-11")).isInViewport(WHOLE);
+        }
+    }
+
+    /** The shelf stops only at the start of a film. Here that leaves the last one in it cut off at the other end. */
+    @BrowserTest
+    void aFocusedFilmIsBroughtIntoViewAlsoWhereTheRailEndsInTheMiddleOfOne(String browser) {
+        fakeContent.stockShelf(1, 24);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            page.setViewportSize(900, 700);
+            openScrolledAndFocused(page);
+            film(page, "shelf-14").focus();
+            assertThat(film(page, "shelf-14")).isInViewport(WHOLE);
+            assertThat(film(page, "shelf-15")).isInViewport();
+            assertThat(film(page, "shelf-15")).not().isInViewport(WHOLE);
+
+            fakeContent.stockShelf(0, 24);
+            refreshShelf();
+
+            assertThat(page.locator(SHELF + " .tile")).hasCount(25);
+            assertThat(film(page, "shelf-14")).isFocused();
+            assertThat(film(page, "shelf-14")).isInViewport(WHOLE);
+        }
+    }
+
+    /** The rails scroll smoothly to a film that Tab leads to. This is how it is before the shelf has moved. */
+    @BrowserTest
+    void aFocusedFilmThatTheRailStillScrollsToIsBroughtIntoView(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openDashboard(page);
+            scrollTo(film(page, "shelf-1"));
+            film(page, FOCUSED_ITEM).evaluate("el => el.focus({ preventScroll: true })");
+            assertThat(film(page, FOCUSED_ITEM)).not().isInViewport();
+
+            fakeContent.stockShelf(1, 17);
+            refreshShelf();
+
+            assertThat(page.locator(SHELF + " .tile")).hasCount(17);
+            assertThat(film(page, FOCUSED_ITEM)).isFocused();
+            assertThat(film(page, FOCUSED_ITEM)).isInViewport(WHOLE);
+        }
+    }
+
+    /** The focus that the mouse gives does not show, so whoever holds it would only see the rail jump. */
+    @BrowserTest
+    void aFilmFocusedWithTheMouseThatNewOnesPushOverTheEdgeIsNotScrolledTo(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            // Without it the rails scroll smoothly, and an unwanted scroll would only have begun when the test looks.
+            page.emulateMedia(new Page.EmulateMediaOptions().setReducedMotion(ReducedMotion.REDUCE));
+            openDashboard(page);
+            scrollTo(film(page, FOCUSED_ITEM));
+            // Pressed on the film and let go elsewhere: a click would open the play sheet.
+            film(page, "shelf-11").hover();
+            page.mouse().down();
+            page.locator(SHELF + " h2").hover();
+            page.mouse().up();
+            assertThat(film(page, "shelf-11")).isFocused();
+            double scrolled = scrollLeft(page);
+
+            fakeContent.stockShelf(0, 16);
+            refreshShelf();
+
+            assertThat(page.locator(SHELF + " .tile")).hasCount(17);
+            assertThat(film(page, "shelf-11")).isFocused();
+            org.assertj.core.api.Assertions.assertThat(scrollLeft(page)).isCloseTo(scrolled, within(1.0));
+        }
+    }
+
     /** Someone looks at the start of the rail while the tenth film, far off to the right, still has the focus. */
     @BrowserTest
     void aFocusedFilmOutOfSightGetsTheFocusBackWithoutBeingScrolledTo(String browser) {
@@ -159,6 +267,30 @@ class RailRefreshE2eTest extends E2eApplicationTest {
             assertThat(page.locator(SHELF + " .tile")).hasCount(15);
             assertThat(film(page, FOCUSED_ITEM)).isFocused();
             assertThat(film(page, FOCUSED_ITEM)).not().isInViewport();
+        }
+    }
+
+    /** Someone at the keyboard has read on in the rails above, until only the top of their film still shows. */
+    @BrowserTest
+    void aFocusedFilmThatSomeoneHasReadOnFromLeavesThePageWhereItIs(String browser) {
+        fakeContent.stockShelf(1, 16);
+        refreshShelf();
+
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openScrolledAndFocused(page);
+            film(page, FOCUSED_ITEM).evaluate(
+                    "el => window.scrollBy({ top: el.getBoundingClientRect().top + 30 - window.innerHeight })");
+            assertThat(film(page, FOCUSED_ITEM)).isInViewport();
+            assertThat(film(page, FOCUSED_ITEM)).not().isInViewport(WHOLE);
+            double readTo = scrollTop(page);
+
+            fakeContent.stockShelf(1, 17);
+            refreshShelf();
+
+            assertThat(page.locator(SHELF + " .tile")).hasCount(17);
+            assertThat(film(page, FOCUSED_ITEM)).isFocused();
+            org.assertj.core.api.Assertions.assertThat(scrollTop(page)).isCloseTo(readTo, within(1.0));
         }
     }
 
@@ -201,8 +333,7 @@ class RailRefreshE2eTest extends E2eApplicationTest {
             refreshShelf();
             page.waitForCondition(() -> fetch.get() != null);
 
-            film(page, "shelf-3")
-                    .evaluate("el => el.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' })");
+            scrollTo(film(page, "shelf-3"));
             double moved = scrollLeft(page);
             org.assertj.core.api.Assertions.assertThat(moved).isPositive().isLessThan(before);
             page.locator("#search-q").focus();
