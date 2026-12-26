@@ -283,6 +283,7 @@ export function openPlaySheet(tile) {
     art.hidden = !d.artwork;
     if (d.artwork) art.src = d.artwork; else art.removeAttribute("src");
     offerStartOver(false);   // the last item's
+    document.getElementById("sheet-pin")?.reset();   // empties it of a link typed for that one
     sheet().showModal();
     announceToastsIn(sheet());
     selectDevice(target && sheet().querySelector(`[data-sheet-device="${CSS.escape(target)}"]`)

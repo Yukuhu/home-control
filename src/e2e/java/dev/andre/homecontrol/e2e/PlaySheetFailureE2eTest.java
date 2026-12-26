@@ -3,6 +3,7 @@ package dev.andre.homecontrol.e2e;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.AriaRole;
 import dev.andre.homecontrol.core.DeviceState;
 import dev.andre.homecontrol.core.DeviceStatus;
 
@@ -21,6 +22,10 @@ class PlaySheetFailureE2eTest extends E2eApplicationTest {
 
     private static void openFromSearch(Page page, String query, String itemId) {
         page.navigate("/?device=living");
+        searchAndOpen(page, query, itemId);
+    }
+
+    private static void searchAndOpen(Page page, String query, String itemId) {
         page.locator("#search-q").fill(query);
         page.locator("#search-results .tile[data-item='" + itemId + "']").click();
     }
@@ -161,6 +166,29 @@ class PlaySheetFailureE2eTest extends E2eApplicationTest {
 
             assertThat(page.locator("#sheet-pin-text")).hasText("Home Control cannot open this event directly. Paste a "
                     + "link to it (for example the event's page on your streaming service) to pin it.");
+        }
+    }
+
+    /** Pinned from there, it would open the first title in place of the next one. */
+    @BrowserTest
+    void aLinkTypedForOneTitleIsNotOfferedForTheNext(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            openFromSearch(page, "Indie", "unlinked-1");
+            Locator link = page.locator("#sheet-pin-url");
+            link.fill("https://www.netflix.com/title/11111");
+
+            // The same title on another device can still use it.
+            page.getByRole(AriaRole.RADIO, new Page.GetByRoleOptions().setName("Bedroom")).check();
+            assertThat(page.locator("#sheet-route")).containsText("Cannot play on Bedroom");
+            assertThat(link).isVisible();
+            assertThat(link).hasValue("https://www.netflix.com/title/11111");
+            page.locator("#play-sheet .sheet-close").click();
+
+            searchAndOpen(page, "Cup Final", "event-1");
+            assertThat(page.locator("#sheet-title")).hasText("Cup Final");
+            assertThat(link).isVisible();
+            assertThat(link).hasValue("");
         }
     }
 
