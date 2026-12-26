@@ -11,11 +11,11 @@
     <th:block th:if="${tmdb.configured()}">
         <p th:text="'Connected (' + ${tmdb.credentialKind()} + ')'">Connected (read access token)</p>
         <form method="post" th:action="@{/setup/sources/tmdb/test}" data-submit-once data-pending="Testing…">
-            <button type="submit">Test connection</button>
+            <button type="submit" aria-label="Test connection: TMDB">Test connection</button>
         </form>
         <form method="post" th:action="@{/setup/sources/tmdb/disconnect}"
               data-confirm="Disconnect TMDB? Connecting again needs the read access token or API key.">
-            <button type="submit" class="danger">Disconnect</button>
+            <button type="submit" class="danger" aria-label="Disconnect: TMDB">Disconnect</button>
         </form>
     </th:block>
 
@@ -29,7 +29,8 @@
             <p>Create a Home Control password to keep your connected accounts private. You will use it to log in from now on.</p>
             <th:block th:replace="~{fragments/layout :: firstPassword(null)}"></th:block>
         </th:block>
-        <button type="submit" class="primary" th:text="${tmdb.configured()} ? 'Reconnect' : 'Connect'">Connect</button>
+        <button type="submit" class="primary" th:with="action=${tmdb.configured() ? 'Reconnect' : 'Connect'}"
+                th:text="${action}" th:aria-label="|${action}: TMDB|">Connect</button>
     </form>
 
     <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data by JustWatch.</p>

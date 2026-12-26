@@ -9,12 +9,12 @@
         <p th:text="${(youtube.channelTitle() != null and !youtube.channelTitle().isEmpty()) ? 'Connected as ' + youtube.channelTitle() : 'Connected'}">Connected as Andre</p>
         <p class="error" role="alert" th:if="${youtube.revoked()}">Google no longer accepts the saved authorization. Connect again below.</p>
         <form method="post" th:action="@{/setup/sources/youtube/test}" data-submit-once data-pending="Testing…">
-            <button type="submit">Test connection</button>
+            <button type="submit" aria-label="Test connection: YouTube">Test connection</button>
         </form>
         <form method="post" th:action="@{/setup/sources/youtube/disconnect}"
               data-confirm="Disconnect YouTube? Your playlist choices are removed as well, and connecting again needs the OAuth client ID and secret."
               data-submit-once data-pending="Disconnecting…">
-            <button type="submit" class="danger">Disconnect</button>
+            <button type="submit" class="danger" aria-label="Disconnect: YouTube">Disconnect</button>
         </form>
 
         <fieldset>
@@ -70,7 +70,8 @@
             <input type="hidden" name="device" th:value="${d.id()}">
             <input type="hidden" name="enabled" th:value="${!d.enabled()}">
             <span th:text="|${d.name()}: YouTube Cast ${d.enabled() ? 'on' : 'off'}|">Kitchen: YouTube Cast off</span>
-            <button type="submit" th:text="${d.enabled()} ? 'Switch YouTube Cast off' : 'Switch YouTube Cast on'">Switch YouTube Cast on</button>
+            <button type="submit" th:with="action=${d.enabled() ? 'Switch YouTube Cast off' : 'Switch YouTube Cast on'}"
+                    th:text="${action}" th:aria-label="|${action}: ${d.name()}|">Switch YouTube Cast on</button>
         </form>
     </details>
 

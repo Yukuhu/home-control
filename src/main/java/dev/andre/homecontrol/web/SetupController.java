@@ -10,6 +10,7 @@ import dev.andre.homecontrol.core.DeviceEnrollment;
 import dev.andre.homecontrol.core.DeviceQueries;
 import dev.andre.homecontrol.core.DeviceSettings;
 import dev.andre.homecontrol.core.DeviceState;
+import dev.andre.homecontrol.core.DiscoveredDevice;
 import dev.andre.homecontrol.core.Hosts;
 import dev.andre.homecontrol.core.PromptPairing;
 import dev.andre.homecontrol.core.PromptPairingResult;
@@ -46,6 +47,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Controller
 public class SetupController {
@@ -263,15 +265,17 @@ public class SetupController {
         model.addAttribute("codePairing", codePairing().isPresent());
         model.addAttribute("awaitingCode", codePairing().map(CodePairing::inProgress).orElse(false));
         model.addAttribute("discovered", enrollment.pairable());
-        model.addAttribute("addable", enrollment.addable());
+        List<DiscoveredDevice> addable = enrollment.addable();
+        model.addAttribute("addable", addable);
         List<Device> paired = devices.devices();
         model.addAttribute("paired", paired);
         Map<String, DeviceState> known = devices.states();
         // From the list the page shows: a device paired between the two reads has no state yet.
         model.addAttribute("states", paired.stream().collect(Collectors.toMap(Device::id,
                 device -> DeviceStateView.of(known.getOrDefault(device.id(), DeviceState.initial())))));
-        model.addAttribute("adapterLabels", paired.stream()
-                .flatMap(device -> device.adapters().keySet().stream()).distinct()
+        model.addAttribute("adapterLabels", Stream.concat(
+                        paired.stream().flatMap(device -> device.adapters().keySet().stream()),
+                        addable.stream().map(DiscoveredDevice::adapterId)).distinct()
                 .collect(Collectors.toMap(Function.identity(), AdapterNames::of)));
         model.addAttribute("promptPairings", promptPairings);
         model.addAttribute("promptAdapterIds", promptPairings.stream()

@@ -8,13 +8,19 @@ function showPending(form, pressed) {
     // A button that was already disabled, such as a sign-in this address cannot use, is not enabled again.
     const buttons = [...form.querySelectorAll("button[type='submit']")].filter((button) => !button.disabled);
     const label = pressed.textContent;
+    // An aria-label counts for more than the words on the button: left there, it would name what is no longer shown.
+    const name = pressed.getAttribute("aria-label");
     buttons.forEach((button) => { button.disabled = true; });
     pressed.textContent = form.dataset.pending;
+    pressed.removeAttribute("aria-label");
     pressed.setAttribute("aria-busy", "true");
     liveRegion.textContent = form.dataset.pending;
     putBack.push(() => {
         buttons.forEach((button) => { button.disabled = false; });
         pressed.textContent = label;
+        if (name) {
+            pressed.setAttribute("aria-label", name);
+        }
         pressed.removeAttribute("aria-busy");
     });
 }

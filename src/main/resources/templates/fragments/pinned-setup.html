@@ -29,23 +29,23 @@
                 <label>Link title
                     <input name="title" maxlength="120" th:value="${pin.title()}">
                 </label>
-                <button type="submit">Rename</button>
+                <button type="submit" th:aria-label="|Rename: ${pin.name()}|">Rename</button>
             </form>
 
             <form method="post" th:action="@{/setup/sources/pinned/{id}/move(id=${pin.id()})}">
                 <input type="hidden" name="direction" value="up">
                 <button type="submit" th:disabled="${pin.first()}"
-                        th:aria-label="|Move up: ${pin.title()}|">Move up</button>
+                        th:aria-label="|Move up: ${pin.name()}|">Move up</button>
             </form>
             <form method="post" th:action="@{/setup/sources/pinned/{id}/move(id=${pin.id()})}">
                 <input type="hidden" name="direction" value="down">
                 <button type="submit" th:disabled="${pin.last()}"
-                        th:aria-label="|Move down: ${pin.title()}|">Move down</button>
+                        th:aria-label="|Move down: ${pin.name()}|">Move down</button>
             </form>
 
             <form method="post" th:action="@{/setup/sources/pinned/{id}/remove(id=${pin.id()})}"
                   th:data-confirm="|Remove ${pin.title()} from your pinned links?|">
-                <button type="submit" class="danger" th:aria-label="|Remove: ${pin.title()}|">Remove</button>
+                <button type="submit" class="danger" th:aria-label="|Remove: ${pin.name()}|">Remove</button>
             </form>
         </li>
     </ol>

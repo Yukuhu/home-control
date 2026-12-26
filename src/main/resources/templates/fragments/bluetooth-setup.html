@@ -29,7 +29,9 @@
         <button type="submit" class="primary">Scan for speakers</button>
     </form>
     <ul class="bluetooth-scan" th:if="${bluetooth.scan().ran()}">
-        <li th:each="found : ${bluetooth.scan().speakers()}">
+        <!--/* A speaker that has not said its name yet goes by its address alone. */-->
+        <li th:each="found : ${bluetooth.scan().speakers()}"
+            th:with="row=${found.displayName() == found.address() ? found.address() : found.displayName() + ' at ' + found.address()}">
             <span th:text="${found.displayName()}">JBL Flip 5</span>
             <code th:text="${found.address()}">AA:BB:CC:DD:EE:FF</code>
             <span class="badge" th:text="${found.audioSink()} ? 'speaker'
@@ -40,7 +42,7 @@
                   th:unless="${bluetooth.registeredAddresses().contains(found.address())}"
                   data-submit-once data-pending="Pairing…">
                 <input type="hidden" name="address" th:value="${found.address()}">
-                <button type="submit">Pair and add</button>
+                <button type="submit" th:aria-label="|Pair and add: ${row}|">Pair and add</button>
             </form>
         </li>
     </ul>
@@ -49,24 +51,24 @@
 
     <h3 th:if="${!#lists.isEmpty(bluetooth.speakers())}">Paired speakers</h3>
     <ul class="bluetooth-speakers">
-        <li th:each="speaker : ${bluetooth.speakers()}">
+        <li th:each="speaker : ${bluetooth.speakers()}" th:with="row=|${speaker.name()} at ${speaker.address()}|">
             <span th:text="${speaker.name()}">JBL Flip 5</span>
             <code th:text="${speaker.address()}">AA:BB:CC:DD:EE:FF</code>
             <span class="badge" th:text="${states[speaker.id()]?.statusLabel()}">Connected</span>
             <form method="post" th:action="@{/setup/bluetooth/connect}" data-submit-once data-pending="Connecting…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
-                <button type="submit">Connect</button>
+                <button type="submit" th:aria-label="|Connect: ${row}|">Connect</button>
             </form>
             <form method="post" th:action="@{/setup/bluetooth/disconnect}" data-submit-once data-pending="Disconnecting…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
-                <button type="submit" class="danger">Disconnect</button>
+                <button type="submit" class="danger" th:aria-label="|Disconnect: ${row}|">Disconnect</button>
             </form>
             <form method="post" th:action="@{/setup/bluetooth/audio-device}" data-submit-once data-pending="Saving…">
                 <input type="hidden" name="id" th:value="${speaker.id()}">
                 <label>Audio output
                     <input name="audioDevice" th:value="${speaker.audioDevice()}" placeholder="automatic" autocomplete="off">
                 </label>
-                <button type="submit">Save</button>
+                <button type="submit" th:aria-label="|Save: audio output of ${row}|">Save</button>
             </form>
         </li>
     </ul>

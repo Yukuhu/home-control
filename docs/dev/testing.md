@@ -328,6 +328,11 @@ background, as on the selected device's card in Default, that colour is the page
 finds what can be read off a page. What a screen reader says as something changes, and where the keyboard focus goes, is
 checked by the tests of each feature.
 
+`ButtonNamesTest` renders the setup and the appearance page with everything there twice that can be, and fails when two
+buttons share a name, as axe does not. A button that comes once per row or section gets an `aria-label` that starts with
+the button's own words and says what it acts on: `Rename: Stranger Things`. A row or section with a button that is new
+belongs in that test.
+
 The pages send a Content-Security-Policy that allows scripts only from this server. Every `BrowserSession` records what
 the policy blocks, and a test whose pages broke it fails when its session closes, listing each violation. A page's
 code belongs in its ES module under `static/js`; `InlineCodeTest` also refuses inline scripts, `on…=` handler

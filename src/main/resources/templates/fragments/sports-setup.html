@@ -21,7 +21,7 @@
             <option value="America/New_York"></option>
             <option value="UTC"></option>
         </datalist>
-        <button type="submit">Save</button>
+        <button type="submit" aria-label="Save: time zone">Save</button>
         <p class="hint" th:text="|Times are shown in ${sports.timeZone()}|">Times are shown in Europe/Berlin</p>
         <p class="hint" th:if="${sports.timeZoneLooksUnset()}">
             The server's clock is set to UTC. Choose your time zone so kick-off times are right.
@@ -37,7 +37,7 @@
             <span class="hint" th:text="${calendar.status()}">Not loaded yet</span>
             <form method="post" th:action="@{/setup/sources/sports/calendars/{id}/remove(id=${calendar.id()})}"
                   th:data-confirm="|Remove ${calendar.label()} from your calendars? Adding it again needs its link.|">
-                <button type="submit" class="danger" th:attr="aria-label=|Remove ${calendar.label()}|">Remove</button>
+                <button type="submit" class="danger" th:aria-label="|Remove: ${calendar.label()} · Calendar|">Remove</button>
             </form>
         </li>
     </ul>
@@ -119,7 +119,7 @@
                     <form th:unless="${league.added()}" method="post" th:action="@{/setup/sources/sports/competitions}"
                           data-submit-once data-pending="Adding…">
                         <input type="hidden" name="leagueId" th:value="${league.id()}">
-                        <button type="submit">Add</button>
+                        <button type="submit" th:aria-label="|Add: ${league.name()}|">Add</button>
                     </form>
                 </li>
             </ul>
@@ -141,7 +141,7 @@
                 <span class="hint" th:text="${competition.status()}">Not loaded yet</span>
                 <form method="post" th:action="@{/setup/sources/sports/competitions/{id}/remove(id=${competition.leagueId()})}"
                       th:data-confirm="|Remove ${competition.name()} from your competitions?|">
-                    <button type="submit" class="danger" th:attr="aria-label=|Remove ${competition.name()}|">Remove</button>
+                    <button type="submit" class="danger" th:aria-label="|Remove: ${competition.name()} · TheSportsDB|">Remove</button>
                 </form>
             </li>
         </ul>

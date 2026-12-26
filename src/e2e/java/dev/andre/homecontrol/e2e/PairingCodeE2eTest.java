@@ -48,10 +48,12 @@ class PairingCodeE2eTest extends E2eApplicationTest {
             Locator form = page.locator("form[action='/setup/pair']");
             form.getByLabel("IP address").fill("192.0.2.10");
             Locator pair = form.getByRole(AriaRole.BUTTON);
+            assertThat(pair).hasAccessibleName("Pair device: Android TV by address");
 
             pair.click();
             assertThat(pair).isDisabled();
             assertThat(pair).hasText("Connecting…");
+            assertThat(pair).hasAccessibleName("Connecting…");
             assertThat(pair).hasAttribute("aria-busy", "true");
             assertThat(page.getByRole(AriaRole.STATUS)).hasText("Connecting…");
 
@@ -59,6 +61,7 @@ class PairingCodeE2eTest extends E2eApplicationTest {
             page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
             assertThat(pair).isEnabled();
             assertThat(pair).hasText("Pair device");
+            assertThat(pair).hasAccessibleName("Pair device: Android TV by address");
             assertThat(pair).not().hasAttribute("aria-busy", "true");
             assertThat(page.getByRole(AriaRole.STATUS)).isEmpty();
         }

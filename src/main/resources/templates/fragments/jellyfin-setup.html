@@ -21,12 +21,12 @@
             below, then revoke the key in Jellyfin's dashboard. Disconnecting here does not revoke it.
         </p>
         <form method="post" th:action="@{/setup/sources/jellyfin/test}" data-submit-once data-pending="Testing…">
-            <button type="submit">Test connection</button>
+            <button type="submit" aria-label="Test connection: Jellyfin">Test connection</button>
         </form>
         <form method="post" th:action="@{/setup/sources/jellyfin/disconnect}"
               data-confirm="Disconnect Jellyfin? Your devices' player choices and links are removed as well, and connecting again needs the password or API key."
               data-submit-once data-pending="Disconnecting…">
-            <button type="submit" class="danger">Disconnect</button>
+            <button type="submit" class="danger" aria-label="Disconnect: Jellyfin">Disconnect</button>
         </form>
 
         <h3>Device playback</h3>
@@ -43,7 +43,7 @@
                     <option value="vlc" th:selected="${device.player() == 'vlc'}">VLC</option>
                 </select>
             </label>
-            <button type="submit">Save player</button>
+            <button type="submit" th:aria-label="|Save player: ${device.name()}|">Save player</button>
         </form>
 
         <h3>Jellyfin apps</h3>
@@ -90,7 +90,8 @@
             <p>Create a Home Control password to keep your connected accounts private. You will use it to log in from now on.</p>
             <th:block th:replace="~{fragments/layout :: firstPassword(null)}"></th:block>
         </th:block>
-        <button type="submit" class="primary" th:text="${jellyfin.configured()} ? 'Reconnect' : 'Connect'">Connect</button>
+        <button type="submit" class="primary" th:with="action=${jellyfin.configured() ? 'Reconnect' : 'Connect'}"
+                th:text="${action}" th:aria-label="|${action}: Jellyfin|">Connect</button>
     </form>
 </section>
 
@@ -111,6 +112,6 @@
                     th:selected="${device.id() == jellyfinSession.linkedDeviceId()}">Living Room</option>
         </select>
         </label>
-        <button type="submit">Link</button>
+        <button type="submit" th:aria-label="|Link: ${jellyfinSession.label()}|">Link</button>
     </form>
 </div>
