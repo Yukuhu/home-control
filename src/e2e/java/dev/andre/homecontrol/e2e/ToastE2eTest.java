@@ -42,13 +42,6 @@ class ToastE2eTest extends E2eApplicationTest {
         assertThat(page.locator("#toast")).isHidden();
     }
 
-    /** Opens a page whose clock only the test moves from here on. */
-    private static void navigateWithAStoppedClock(Page page, String path) {
-        page.clock().install();
-        page.navigate(path);
-        page.clock().pauseAt(((Number) page.evaluate("Date.now()")).longValue() + 10_000);
-    }
-
     private static void failWithAnOfferToTryAnotherWay(Page page) {
         page.locator("button.tile[data-item='clip-1']").click();
         page.locator("#sheet-play").click();

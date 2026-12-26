@@ -104,6 +104,13 @@ public abstract class E2eApplicationTest {
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(action).setExact(true)).click();
     }
 
+    /** Opens a page whose clock only the test moves from here on. */
+    protected static void navigateWithAStoppedClock(Page page, String path) {
+        page.clock().install();
+        page.navigate(path);
+        page.clock().pauseAt(((Number) page.evaluate("Date.now()")).longValue() + 10_000);
+    }
+
     /** From here on the page's documents note each remote key as they send it, before any answer; see {@link #sentKeys}. */
     protected static void noteSentKeys(Page page) {
         page.addInitScript("""
