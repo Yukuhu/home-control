@@ -158,16 +158,17 @@ along. Default and Cyberpunk are always available. **Setup → Appearance** lets
 install and remove custom themes; see [Themes](themes.md) for sharing and recovery.
 
 Keyboard shortcuts on a desktop browser work when nothing on the page is focused: arrow keys and Enter drive the D-pad,
-Backspace is Back, Space is Play/Pause, `h` is Home and `m` toggles mute, aimed at whichever
-device is selected. They are for a device with a remote: on the page of one that takes no remote keys, such as a
-Chromecast or a speaker, the arrows and Space scroll the page.
-**Retry** goes away once it has worked, and **Search YouTube** once it has an answer. If you pressed
-one with the keyboard, what came in its place is focused then, even if that is only a message, so your next key does not
-go to the device; after a click nothing is focused, and the shortcuts work. While the play sheet is open, no key goes to
-the device, not even while the sheet waits for it to start something. The arrows and Backspace also work while one of the
-remote's keys, such as **OK** or **Vol +**, is focused, for example after you clicked it; Enter and Space press that key.
-A held arrow repeats like a held button of the remote, and any other held key counts once. The touchpad takes the arrows,
-Enter and Space (both OK) while it is focused, by the same rule.
+Backspace is Back, Space is Play/Pause, `h` is Home and `m` toggles mute, aimed at whichever device is selected. They
+are for a device with a remote: on the page of one that takes no remote keys, such as a Chromecast or a speaker, the
+arrows and Space scroll the page. **Retry** goes away once it has worked, and **Search YouTube** once it has an answer.
+If you pressed one with the keyboard, what came in its place is focused then, even if that is only a message, so your
+next key does not go to the device; after a click nothing is focused, and the shortcuts work. The same goes for the
+remote beside the page: opened or closed with the mouse, it leaves nothing focused, and with the keyboard, the focus
+goes into it and back to **Remote**. While the play sheet is open, no key goes to the device, not even while the sheet
+waits for it to start something. The arrows and Backspace also work while one of the remote's keys, such as **OK** or
+**Vol +**, is focused, for example after you clicked it; Enter and Space press that key. A held arrow repeats like a
+held button of the remote, and any other held key counts once. The touchpad takes the arrows, Enter and Space (both OK)
+while it is focused, by the same rule.
 
 ## Opening links on a device
 

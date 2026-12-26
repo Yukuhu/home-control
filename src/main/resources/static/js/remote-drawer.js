@@ -55,12 +55,13 @@ export function initRemoteDrawer() {
         }
         document.querySelectorAll('[aria-controls="remote-drawer"].drawer-toggle')
             .forEach((b) => b.setAttribute("aria-expanded", String(open)));
-        if (open && takeFocus) drawer.querySelector(".drawer-close")?.focus({ preventScroll: true });
-        else if (!open) document.querySelector(".drawer-toggle")?.focus({ preventScroll: true });
+        if (!takeFocus) return;
+        document.querySelector(open ? ".drawer-close" : ".drawer-toggle")?.focus({ preventScroll: true });
     }
     drawer.addEventListener("close", () => {
-        // close events are queued; a breakpoint change may already have reopened the dialog.
-        if (!drawer.open) setDrawer(false);
+        // close events are queued; a breakpoint change may already have reopened the dialog. A remote that is hidden
+        // was closed by setDrawer, and any other by the browser, such as with Android's Back.
+        if (!drawer.open && !drawer.hidden) setDrawer(false);
     });
 
     function updateRemoteLayout() {
@@ -91,8 +92,13 @@ export function initRemoteDrawer() {
     // A page that opens with the remote beside it leaves the focus alone, so the keyboard drives the device at once.
     if (!drawer.hidden) setDrawer(true, !shouldDockRemote());
     document.addEventListener("click", (event) => {
-        if (event.target.closest(".drawer-toggle")) setDrawer(document.getElementById("remote-drawer").hidden);
-        if (event.target.closest(".drawer-close")) setDrawer(false);
+        if (!event.target.closest(".drawer-toggle, .drawer-close")) return;
+        // With the remote beside the page, whoever clicks drives the TV with the next key (focus.js). So nothing keeps
+        // the focus: neither the button, nor what the browser gives it back to as the remote closes. The keyboard and
+        // assistive technology click without a pointer (detail 0), and the focus goes along with them.
+        const leavesFocus = event.detail > 0 && shouldDockRemote();
+        setDrawer(drawer.hidden, !leavesFocus);
+        if (leavesFocus) document.activeElement.blur();
     });
 
     // Escape closes the drawer, docked or modal, unless another dialog is open: that one takes Escape first.

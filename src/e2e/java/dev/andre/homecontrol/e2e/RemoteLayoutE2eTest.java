@@ -171,6 +171,75 @@ class RemoteLayoutE2eTest extends E2eApplicationTest {
         }
     }
 
+    /** Whoever uses the mouse sees no focus, and drives the TV with the next key, as the help in the remote says. */
+    @BrowserTest
+    void openingAndClosingTheDockedRemoteWithTheMouseLeavesTheKeysToTheTv(String browser) {
+        try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.setViewportSize(1440, 900);
+            page.navigate("/?device=living");
+            Locator toggle = page.locator(".drawer-toggle");
+            Locator close = page.locator(".drawer-close");
+            Locator drawer = page.locator("#remote-drawer");
+
+            toggle.click();
+            assertThat(drawer).isVisible();
+            page.keyboard().press("ArrowDown");
+            page.keyboard().press("Enter");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("DPAD_DOWN", "DPAD_CENTER");
+            assertThat(drawer).isVisible();
+
+            close.click();
+            assertEnterGoesToTheTvWithTheRemoteClosed(page, 3);
+
+            // The browser would give the focus back to where it was when the keyboard opened the remote.
+            toggle.focus();
+            page.keyboard().press("Enter");
+            assertThat(drawer).isVisible();
+            close.click();
+            assertEnterGoesToTheTvWithTheRemoteClosed(page, 4);
+        }
+    }
+
+    private static void assertEnterGoesToTheTvWithTheRemoteClosed(Page page, int keysSent) {
+        assertThat(page.locator("#remote-drawer")).isHidden();
+        // A dialog says that it closed a moment after it did, and that must not bring the focus back.
+        waitForTwoFrames(page);
+        page.keyboard().press("Enter");
+        org.assertj.core.api.Assertions.assertThat(sentKeys(page)).hasSize(keysSent).endsWith("DPAD_CENTER");
+        assertThat(page.locator("#remote-drawer")).isHidden();
+        assertThat(page.locator(".drawer-toggle")).hasAttribute("aria-expanded", "false");
+    }
+
+    @BrowserTest
+    void openingAndClosingTheDockedRemoteWithTheKeyboardMovesTheFocus(String browser) {
+        try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.setViewportSize(1440, 900);
+            page.navigate("/?device=living");
+            Locator toggle = page.locator(".drawer-toggle");
+            Locator drawer = page.locator("#remote-drawer");
+
+            toggle.focus();
+            page.keyboard().press("Enter");
+            assertThat(drawer).isVisible();
+            assertThat(page.locator(".drawer-close")).isFocused();
+            page.keyboard().press("Space");
+            assertThat(drawer).isHidden();
+            assertThat(toggle).isFocused();
+
+            // Escape is a key as well, also when the mouse has opened the remote.
+            toggle.click();
+            assertThat(drawer).isVisible();
+            page.keyboard().press("Escape");
+            assertThat(drawer).isHidden();
+            assertThat(toggle).isFocused();
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
     @BrowserTest
     void finePointerResizeKeepsTheModeAndFocusAcrossModalAndDock(String browser) {
         try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
@@ -313,8 +382,12 @@ class RemoteLayoutE2eTest extends E2eApplicationTest {
         assertElementInVisualViewport(page, ".drawer-close");
     }
 
-    private static void assertElementInVisualViewport(Page page, String selector) {
+    private static void waitForTwoFrames(Page page) {
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    }
+
+    private static void assertElementInVisualViewport(Page page, String selector) {
+        waitForTwoFrames(page);
         Map<?, ?> bounds = (Map<?, ?>) page.evaluate("""
                 selector => {
                     const visual = window.visualViewport;
