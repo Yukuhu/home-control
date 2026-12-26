@@ -202,12 +202,26 @@ public class SonosSession implements DeviceHandle, GroupListing {
                 SonosActions.getZoneGroupState()).getOrDefault("ZoneGroupState", "");
         try {
             ZoneGroupState parsed = ZoneGroupState.parse(xml, SonosEndpoints.isLoopback(device.host()));
+            if (addressTaken(parsed)) {
+                topologyReadAt = Instant.EPOCH; // when a command found out, the poll after it does too
+                throw new IOException("another speaker has this address now");
+            }
             topology = parsed;
             topologyReadAt = clock.instant();
             return parsed;
         } catch (IllegalArgumentException _) {
             throw new SoapFault(0, "Unreadable zone group state");
         }
+    }
+
+    /**
+     * Any player answers for its whole household, so an answer alone does not say that this room gave it. When the
+     * household has this room elsewhere and another speaker here, the router has dealt the addresses out anew, and what
+     * is sent to the registered address reaches that one. A room the household does not list is taken to be here.
+     */
+    private boolean addressTaken(ZoneGroupState household) {
+        return household.member(settings.uuid()).filter(self -> !self.host().equals(device.host())).isPresent()
+                && household.hosts().contains(device.host());
     }
 
     /**

@@ -140,7 +140,8 @@ What makes a device **Offline**:
 - **The device is off or in standby.** It reconnects by itself when it is back.
 - **Its address changed.** Android TVs and Cast receivers are followed when they announce themselves over mDNS. For
   the others press **Forget** on **Setup** and add the device again. An address reservation in your router keeps it
-  from happening again.
+  from happening again. A Sonos room is **Offline** also when another Sonos speaker answers at its address now, so that
+  nothing plays in the wrong room. When two rooms traded addresses, forget both before you add them again.
 - **A Samsung TV waits for an answer.** Choose **Allow** on its screen. Home Control asks again at growing intervals,
   of up to five minutes.
 - **A Bluetooth speaker** was switched on after Home Control started, or was out of range: play something on it, or
