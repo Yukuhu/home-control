@@ -119,11 +119,14 @@ public class JsonFileSourceSettings {
         file.update(document -> document.withSource(sourceId, MAPPER.valueToTree(settings)));
     }
 
-    public synchronized void remove(String sourceId) {
+    /** True when the source had settings: for one of two callers at once. */
+    public synchronized boolean remove(String sourceId) {
         Document document = file.read();
-        if (document.sources().containsKey(sourceId) || document.unmigrated().containsKey(sourceId)) {
+        boolean stored = document.sources().containsKey(sourceId) || document.unmigrated().containsKey(sourceId);
+        if (stored) {
             file.update(current -> current.without(sourceId));
         }
+        return stored;
     }
 
     /** Deletes the file. Exists for the shared test context. */

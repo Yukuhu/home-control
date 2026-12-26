@@ -85,7 +85,8 @@ class JsonFileSourceSettingsTest {
         settings.put("jellyfin", new Probe("a", Map.of()));
         settings.put("other", new Probe("b", Map.of()));
 
-        settings.remove("jellyfin");
+        assertThat(settings.remove("jellyfin")).isTrue();
+        assertThat(settings.remove("jellyfin")).as("nothing is left to remove").isFalse();
 
         assertThat(probe(settings, "jellyfin")).isEmpty();
         assertThat(probe(settings, "other")).contains(new Probe("b", Map.of()));

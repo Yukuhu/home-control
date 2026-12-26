@@ -23,10 +23,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 class TmdbSetupServiceTest {
 
@@ -178,12 +183,32 @@ class TmdbSetupServiceTest {
         assertThat(loginService.loginRequired()).isTrue();
     }
 
+    /** A double click, or two tabs: the security log gets a line for every one that ended a connection. */
+    @Test
+    void onlyOneOfTwoDisconnectsAtOnceEndedTheConnection() {
+        setup.connect(new TmdbSetupService.ConnectRequest(FakeTmdbServer.READ_TOKEN, LOGIN_PASSWORD, LOGIN_PASSWORD),
+                new RequestLoginContext(new MockHttpServletRequest(), loginService));
+        // The first to remove the credential waits here until the other has come as far.
+        AtomicInteger underWay = new AtomicInteger();
+        loginService.onChange(() -> {
+            underWay.incrementAndGet();
+            await().until(() -> underWay.get() == 2);
+        });
+        Executor ownThread = Thread::startVirtualThread;
+
+        var first = CompletableFuture.supplyAsync(setup::disconnect, ownThread);
+        var second = CompletableFuture.supplyAsync(setup::disconnect, ownThread);
+
+        assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(true, false);
+        assertThat(setup.settings()).isEmpty();
+    }
+
     @Test
     void credentialNeedsBothSettingsAndSecret() {
         setup.connect(new TmdbSetupService.ConnectRequest(FakeTmdbServer.READ_TOKEN, LOGIN_PASSWORD, LOGIN_PASSWORD),
                 new RequestLoginContext(new MockHttpServletRequest(), loginService));
 
-        loginService.removeSecrets(java.util.List.of(TmdbSettings.CREDENTIAL_SECRET));
+        loginService.removeSecrets(List.of(TmdbSettings.CREDENTIAL_SECRET));
 
         assertThat(setup.credential()).isEmpty();
     }
