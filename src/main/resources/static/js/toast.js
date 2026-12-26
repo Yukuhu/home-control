@@ -5,6 +5,8 @@
 // Screen readers do not hear the toast itself: they ignore a text that changes while its element is hidden. They listen
 // to the announcer, whose two live regions are always in the page: a failure interrupts, anything else waits its turn.
 // The words leave the regions after a few seconds, also when the toast stays: whoever reads on finds them once.
+import { giveFocusBack, keyboardIn } from "./focus.js";
+
 const SHOWN_MS = 4000;
 
 // A region says nothing when its text changes together with its own arrival, as when a dialog closes and the page behind
@@ -66,8 +68,12 @@ function dismiss() {
     clearTimeout(timer);
     silence();
     const focused = element.contains(document.activeElement);
+    const atKeyboard = keyboardIn(element);
     element.hidden = true;
-    if (focused) focusedBefore?.focus({ preventScroll: true });
+    // Only someone at the keyboard needs another place when the one before is gone (focus.js).
+    if (atKeyboard) giveFocusBack(focusedBefore, atKeyboard);
+    else if (focused) focusedBefore?.focus({ preventScroll: true });
+    focusedBefore = null;
 }
 
 function inUse() {
@@ -82,9 +88,14 @@ function countDown() {
 
 closeButton.addEventListener("click", dismiss);
 element.addEventListener("mouseleave", countDown);
-element.addEventListener("focusout", countDown);
+element.addEventListener("focusout", ({ relatedTarget }) => {
+    // A button here stays the active element when only the window has lost the focus, for now.
+    if (!element.contains(relatedTarget) && !element.contains(document.activeElement)) focusedBefore = null;
+    countDown();
+});
 element.addEventListener("focusin", ({ relatedTarget }) => {
-    if (!element.contains(relatedTarget)) focusedBefore = relatedTarget;
+    // Nothing is named when the focus comes from the top of the page, nor when the window has it back.
+    if (relatedTarget && !element.contains(relatedTarget)) focusedBefore = relatedTarget;
 });
 
 /** `ok` marks a success. A message that is neither a success nor a failure is not `urgent`. */
