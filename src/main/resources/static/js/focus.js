@@ -42,3 +42,26 @@ export function holdFocus(element) {
         element.removeEventListener("blur", letGo);
     });
 }
+
+// The tile that a changed rail has put in the place of {@code tile}, which still sits in the old rail: the same item's,
+// in the same rail. Nothing but a tile has one.
+function newTileOf(tile) {
+    const { source, item } = tile.dataset;
+    const rail = tile.closest(".rail")?.dataset.rail;
+    const scope = rail ? document.querySelector(`.rail[data-rail="${CSS.escape(rail)}"]`) : document;
+    return scope?.querySelector(`button.tile[data-source="${CSS.escape(source)}"][data-item="${CSS.escape(item)}"]`);
+}
+
+/**
+ * Gives the focus back to {@code before}, if anything had it, after a dialog or a message has closed. A rail that
+ * changed meanwhile has replaced its tiles: then the same item's new tile gets it. Like the browser's own return of the
+ * focus, this scrolls nothing. When neither can take it, being gone, hidden or disabled, someone at the keyboard gets
+ * what else is there: the dialog that covers the page, the search results that cover the rails, or the list of rails.
+ */
+export function giveFocusBack(before, atKeyboard) {
+    const again = before?.isConnected === false ? newTileOf(before) : before;
+    again?.focus({ preventScroll: true });
+    if (!atKeyboard || (again && again === document.activeElement)) return;
+    holdFocus(document.querySelector("dialog:modal")
+        ?? document.querySelector("#search-results:not(:empty), #rails"));
+}

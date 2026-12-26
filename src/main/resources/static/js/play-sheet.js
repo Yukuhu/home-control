@@ -2,7 +2,7 @@ import { stateOf } from "./state-view.js";
 import { announceToastsIn, toast } from "./toast.js";
 import { bindChoiceKeys } from "./choice-keys.js";
 import { failureText } from "./failure-text.js";
-import { holdFocus } from "./focus.js";
+import { giveFocusBack, holdFocus } from "./focus.js";
 
 export const APP_LINK_HINT_MS = 5000;
 
@@ -14,7 +14,7 @@ let target = null;    // device id
 let previewSeq = 0;
 let pinOffer = null;
 let sheetKind = null; // the open item's ContentKind, e.g. "LIVE_EVENT"
-let opener = null;    // the tile that opened the sheet, the rail it was in, and how: { tile, rail, atKeyboard }
+let opener = null;    // the tile that opened the sheet, and how: { tile, atKeyboard }
 
 function showPin(offer) {
     const form = document.getElementById("sheet-pin");
@@ -235,27 +235,19 @@ function playbackFailed() {
 }
 
 // Closing the sheet gives focus back to the tile that opened it. A rail that changed while the sheet was open has
-// replaced that tile, so the browser had nothing to give focus to: the same item's new tile, in the same rail, gets it.
-// Focus may still sit in the closed sheet then, until the browser moves it to the page at its next rendering. Like the
-// browser's own return of the focus, this scrolls nothing. When the item is gone, or is only left in a rail that search
-// results cover, whoever opened the sheet with the keyboard gets those results, or else the list of rails (focus.js).
+// replaced that tile, so the browser had nothing to give focus to, and focus.js finds what took its place. Focus may
+// still sit in the closed sheet then, until the browser moves it to the page at its next rendering.
 function focusOpener() {
     if (!opener || opener.tile.isConnected) return;
     const active = document.activeElement;
     if (active && active !== document.body && !sheet().contains(active)) return;
-    const { source, item } = opener.tile.dataset;
-    const scope = opener.rail ? document.querySelector(`.rail[data-rail="${CSS.escape(opener.rail)}"]`) : document;
-    const again = scope?.querySelector(`button.tile[data-source="${CSS.escape(source)}"][data-item="${CSS.escape(item)}"]`);
-    again?.focus({ preventScroll: true });
-    if (opener.atKeyboard && document.activeElement !== again) {
-        holdFocus(document.querySelector("#search-results:not(:empty), #rails"));
-    }
+    giveFocusBack(opener.tile, opener.atKeyboard);
 }
 
 export function openPlaySheet(tile) {
     const d = tile.dataset;
     current = { source: d.source, item: d.item, title: d.title };
-    opener = { tile, rail: tile.closest(".rail")?.dataset.rail, atKeyboard: tile.matches(":focus-visible") };
+    opener = { tile, atKeyboard: tile.matches(":focus-visible") };
     sheetKind = d.kind || null;
     document.getElementById("sheet-title").textContent = d.title || "";
     document.getElementById("sheet-subtitle").textContent = d.subtitle || "";

@@ -5,6 +5,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import dev.andre.homecontrol.core.Device;
 import dev.andre.homecontrol.core.DeviceKind;
+import dev.andre.homecontrol.core.DeviceState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 
@@ -273,6 +274,152 @@ class ToastE2eTest extends E2eApplicationTest {
             page.clock().runFor(2_000);
             assertThat(page.locator("#toast")).isHidden();
             assertThat(page.locator("#search-q")).isFocused();
+        }
+    }
+
+    /** Shift+Tab at the top of the page goes to its end, where the message is: then nothing had the focus before it. */
+    @BrowserTest
+    void closingAMessageReachedFromTheTopOfThePageLeavesTheFocusWithTheRails(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            navigateWithAStoppedClock(page, "/?device=den");
+            page.keyboard().press("h");
+            Locator close = toastButton(page, "Close this message");
+            assertThat(close).isVisible();
+            page.keyboard().press("Shift+Tab");
+            assertThat(close).isFocused();
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator("#toast")).isHidden();
+            assertThat(page.locator("#rails")).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("HOME");
+        }
+    }
+
+    /** A rail that changes replaces its tiles, also the one that the focus came from. */
+    @BrowserTest
+    void takingAnOfferGivesTheFocusToTheFilmsNewTileWhenItsRailHasChanged(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.navigate("/?device=bedroom");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            String tile = ".rail[data-rail='e2e/picks'] .tile[data-item='clip-1']";
+            Locator film = page.locator(tile);
+            film.focus();
+            page.keyboard().press("Enter");
+            assertThat(page.locator("#sheet-play")).isEnabled();
+            page.locator("#sheet-play").press("Enter");
+            Locator offer = toastButton(page, "Try Cast with the Default Media Receiver");
+            assertThat(offer).isVisible();
+            assertThat(film).isFocused();
+            offer.focus();
+            film.evaluate("el => { el.dataset.probe = 'the tile from before'; }");
+            rails.railChanged("e2e", "picks");
+            assertThat(page.locator(tile + ":not([data-probe])")).isVisible();
+            assertThat(offer).isFocused();
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator("#toast .toast-text")).hasText("Cast with the Default Media Receiver on Bedroom");
+            assertThat(film).isFocused();
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    /** The browser takes the focus from the page meanwhile and gives it back, and names nothing that had it before. */
+    @BrowserTest
+    void closingAMessageAfterAnotherWindowWasInFrontGivesTheFocusBack(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            navigateWithAStoppedClock(page, "/?device=den");
+            showAnotherMessage(page);
+            Locator film = page.locator(".rail[data-rail='e2e/picks'] .tile[data-item='clip-1']");
+            Locator close = toastButton(page, "Close this message");
+            film.focus();
+            close.focus();
+            close.evaluate("""
+                    el => {
+                        el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+                        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+                    }""");
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator("#toast")).isHidden();
+            assertThat(film).isFocused();
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+        }
+    }
+
+    /** On a phone nothing outside the open remote can take the focus. */
+    @BrowserTest
+    void closingAMessageInTheRemoteKeepsTheFocusThereWhenWhatHadItIsGone(String browser) {
+        fakeDevices.push("den", DeviceState.unpaired());
+        try (BrowserSession session = Browsers.open(browser, baseUrl(), traceName, true)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            navigateWithAStoppedClock(page, "/?device=den&remote=open");
+            assertThat(page.locator("#connection-status")).hasText("Live updates");
+            Locator remote = page.locator("#remote-drawer");
+            Locator pairAgain = remote.locator(".pair-again");
+            showAnotherMessage(page);
+            pairAgain.focus();
+            toastButton(page, "Close this message").focus();
+            fakeDevices.push("den", DeviceState.initial());
+            assertThat(pairAgain).isHidden();
+
+            page.keyboard().press("Enter");
+
+            assertThat(page.locator("#toast")).isHidden();
+            assertThat(remote).isFocused();
+            pressTvKeys(page);
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).isEmpty();
+            page.keyboard().press("Tab");
+            assertThat(remote.locator(".drawer-close")).isFocused();
+        }
+    }
+
+    /** Whoever clicks a message away sees no focus, and drives the TV with the next key. */
+    @BrowserTest
+    void closingAMessageWithTheMouseLeavesTheKeysToTheTv(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            noteSentKeys(page);
+            page.navigate("/?device=den");
+            pressARefusedKey(page);
+
+            toastButton(page, "Close this message").click();
+
+            assertThat(page.locator("#toast")).isHidden();
+            page.waitForFunction("() => document.activeElement === document.body");
+            page.keyboard().press("ArrowDown");
+            org.assertj.core.api.Assertions.assertThat(sentKeys(page)).containsExactly("HOME", "DPAD_DOWN");
+        }
+    }
+
+    /** What had the focus before the message is no use any more once the focus has left the message by itself. */
+    @BrowserTest
+    void closingAMessageWithTheMouseAfterTheFocusHasLeftItGivesTheFocusToNothing(String browser) {
+        try (BrowserSession session = open(browser)) {
+            Page page = session.page();
+            navigateWithAStoppedClock(page, "/?device=den");
+            pressARefusedKey(page);
+            Locator close = toastButton(page, "Close this message");
+            page.locator("#search-q").focus();
+            close.focus();
+            page.locator("main h1").click();
+
+            close.click();
+
+            assertThat(page.locator("#toast")).isHidden();
+            page.waitForFunction("() => document.activeElement === document.body");
         }
     }
 }
