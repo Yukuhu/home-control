@@ -49,9 +49,10 @@ public final class CrossOriginGuard {
     private static String originNamedBy(String entry) {
         String origin = entry.strip().toLowerCase(Locale.ROOT).replaceFirst("/$", "");
         if (!SENT_BY_BROWSERS.matcher(origin).matches() || namesTheUsualPort(origin)) {
+            String shown = HostAllowlist.loggable(entry.strip());
             log.warn("home-control.security.trusted-origins (HOME_CONTROL_TRUSTED_ORIGINS): no browser sends \"{}\" as its"
                     + " origin, so no request matches it. Give http:// or https:// and the host, and the port unless it"
-                    + " is the usual one, such as https://home.example.org", HostAllowlist.loggable(entry.strip()));
+                    + " is the usual one, such as https://home.example.org", shown);
         }
         return origin;
     }
