@@ -5,6 +5,14 @@ import { showToastsIn } from "./toast.js";
 
 const DESKTOP_REMOTE = "(min-width: 64rem) and (hover: hover) and (pointer: fine)";
 
+/**
+ * Where toasts go once the remote does not cover the page: into the play sheet if that still does, as when the docked
+ * remote became a dialog above it for a while (play-sheet.js).
+ */
+function besideTheRemote() {
+    return document.querySelector("#play-sheet[open] > #sheet-message") ?? document.body;
+}
+
 export function initRemoteDrawer() {
     const drawer = document.getElementById("remote-drawer");
     if (!drawer) return;
@@ -30,7 +38,7 @@ export function initRemoteDrawer() {
         if (!docked) drawer.showModal();
         else if (takeFocus) drawer.show();
         else drawer.open = true; // show() moves the focus into the remote
-        showToastsIn(docked ? document.body : drawer);
+        showToastsIn(docked ? besideTheRemote() : drawer);
     }
 
     /** The next device's page opens with the remote as this one shows it. */
@@ -51,7 +59,7 @@ export function initRemoteDrawer() {
             drawer.scrollTop = 0;
         } else if (!open) {
             drawer.close();
-            showToastsIn(document.body);
+            showToastsIn(besideTheRemote());
         }
         document.querySelectorAll('[aria-controls="remote-drawer"].drawer-toggle')
             .forEach((b) => b.setAttribute("aria-expanded", String(open)));

@@ -544,8 +544,7 @@ class PlaySheetE2eTest extends E2eApplicationTest {
             openSheet(page, "clip-1");
             Route late = playAndCloseTheSheet(page, attempts);
             openSheet(page, "clip-2");
-            page.setViewportSize(800, 900);
-            page.waitForFunction("() => document.getElementById('remote-drawer').matches(':modal')");
+            narrowUntilTheRemoteCoversTheSheet(page);
 
             fail(late);
 
@@ -553,6 +552,42 @@ class PlaySheetE2eTest extends E2eApplicationTest {
             page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(TRY_CASTING))
                     .click(new Locator.ClickOptions().setTrial(true));
         }
+    }
+
+    /** Behind the sheet, which still covers the page, nobody could read the message or press its button. */
+    @BrowserTest
+    void aMessageInTheRemoteMovesIntoTheSheetThatIsLeftWhenTheRemoteGoes(String browser) {
+        try (BrowserSession session = Browsers.openDesktop(browser, baseUrl(), traceName)) {
+            Page page = session.page();
+            page.setViewportSize(1440, 900);
+            List<Route> attempts = holdAttempts(page);
+            page.navigate("/?device=living&remote=open");
+            openSheet(page, "clip-1");
+            Route late = playAndCloseTheSheet(page, attempts);
+            openSheet(page, "clip-2");
+            narrowUntilTheRemoteCoversTheSheet(page);
+            fail(late);
+            assertThat(page.locator("#remote-drawer .toast-text")).hasText(LATE_FAILURE);
+
+            page.setViewportSize(1440, 900);
+
+            assertSintelsSheetShows(page, LATE_FAILURE);
+
+            narrowUntilTheRemoteCoversTheSheet(page);
+            assertThat(page.locator("#remote-drawer .toast-text")).hasText(LATE_FAILURE);
+            page.locator("#remote-drawer .drawer-close").click();
+
+            assertSintelsSheetShows(page, LATE_FAILURE);
+
+            page.locator("#play-sheet .sheet-close").click();
+
+            assertThat(page.locator("body > #toast .toast-text")).hasText(LATE_FAILURE);
+        }
+    }
+
+    private static void narrowUntilTheRemoteCoversTheSheet(Page page) {
+        page.setViewportSize(800, 900);
+        page.waitForFunction("() => document.getElementById('remote-drawer').matches(':modal')");
     }
 
     @BrowserTest
