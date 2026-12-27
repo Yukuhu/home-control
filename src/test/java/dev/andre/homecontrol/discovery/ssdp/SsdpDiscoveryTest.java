@@ -201,8 +201,15 @@ class SsdpDiscoveryTest {
             tv.setNetworkInterface(loopback);
             early.watch("urn:x:1");
             early.start();
-            byte[] alive = ("NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: urn:x:1\r\nNTS: ssdp:alive\r\n"
-                    + "USN: uuid:tv::urn:x:1\r\nCACHE-CONTROL: max-age=120\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+            byte[] alive = """
+                    NOTIFY * HTTP/1.1
+                    HOST: 239.255.255.250:1900
+                    NT: urn:x:1
+                    NTS: ssdp:alive
+                    USN: uuid:tv::urn:x:1
+                    CACHE-CONTROL: max-age=120
+
+                    """.replace("\n", "\r\n").getBytes(StandardCharsets.US_ASCII);
             DatagramPacket announcement = new DatagramPacket(alive, alive.length,
                     new InetSocketAddress("239.255.255.250", early.listenPort()));
 

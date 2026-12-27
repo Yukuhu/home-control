@@ -54,8 +54,9 @@ public final class HostAllowlist {
             exactHosts.add(host);
         } else if (!allows(host.startsWith("*.") ? "any" + host.substring(1) : host)) {
             // What is answered without an entry, such as an IPv6 address or *.local, needs no warning.
+            String shown = loggable(entry);
             log.warn("home-control.security.allowed-hosts (HOME_CONTROL_ALLOWED_HOSTS): \"{}\" is not used. Give a host"
-                    + " name, such as home.example.org, or *.example.org for every name below it", loggable(entry));
+                    + " name, such as home.example.org, or *.example.org for every name below it", shown);
         }
     }
 
